@@ -42,11 +42,12 @@
     <Reference Include="System.Xml" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="Microsoft.CSharp" />
+    <Reference Include="Microsoft.VisualBasic" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Contensive.CPBaseClass" Version="26.11.27.21422-dev" />
-    <PackageReference Include="Contensive.DbModels" Version="26.11.27.21422-dev" />
-    <PackageReference Include="Contensive.Processor" Version="26.11.27.21422-dev" />
+    <PackageReference Include="Contensive.CPBaseClass" Version="26.11.28.32485" />
+    <PackageReference Include="Contensive.DbModels" Version="26.11.28.32485" />
+    <PackageReference Include="Contensive.Processor" Version="26.11.28.32485" />
     <PackageReference Include="StrongNamer" Version="0.2.5" />
   </ItemGroup>
   <ItemGroup>
