@@ -369,12 +369,15 @@ public class RenderProfilerTests {
         using (CPClass cp = new(testAppName, TestHttpContext.createForRoute(route))) {
             if (!cp.ServerConfig.enableLocalFileCache && !cp.ServerConfig.enableLocalMemoryCache && !cp.ServerConfig.enableRemoteCache) { Assert.Inconclusive("cache not enabled"); }
             info = createTestPage(cp, pageName);
+        }
+        // -- a fresh core for the cold render: createTestPage loads the route map into its own core, which invalidateAll does not clear
+        using (CPClass cp = new(testAppName, TestHttpContext.createForRoute(route))) {
             cp.core.cache.invalidateAll();
             var cold = new RenderProfilerController();
             cp.core.profiler = cold;
             cp.executeRoute(route);
             Assert.IsTrue(cold.cold, "after invalidateAll something is rebuilt");
-            Assert.IsTrue(cold.rebuilds.Contains("routeMap") || cold.rebuilds.Contains("addonCache"));
+            Assert.IsTrue(cold.rebuilds.Contains("routeMap") || cold.rebuilds.Contains("addonCache"), $"rebuilds: {string.Join(",", cold.rebuilds)}");
         }
         using (CPClass cp = new(testAppName, TestHttpContext.createForRoute(route))) {
             var warm = new RenderProfilerController();
