@@ -335,6 +335,18 @@ public class AllowRecordCachingTests {
     // -- review m3: the host shortcut trusts only the real Processor CPClass from the Processor assembly, not any CPBaseClass implementation
     //
     /// <summary>
+    /// Create an instance without calling a constructor. RuntimeHelpers.GetUninitializedObject exists only in .NET 5+;
+    /// net48 (used for the item 3 net48 check, test-script A5) has FormatterServices.GetUninitializedObject instead.
+    /// </summary>
+    private static object createUninitialized(Type type) {
+#if NETFRAMEWORK
+        return System.Runtime.Serialization.FormatterServices.GetUninitializedObject(type);
+#else
+        return System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+#endif
+    }
+    //
+    /// <summary>
     /// Build a CPBaseClass subclass in a dynamic Acme.* assembly. Every abstract member throws. Returns an instance created without a constructor call.
     /// </summary>
     private static CPBaseClass buildFakeCp() {
@@ -353,7 +365,7 @@ public class AllowRecordCachingTests {
             }
         }
         Type fakeType = tb.CreateType();
-        return (CPBaseClass)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(fakeType);
+        return (CPBaseClass)createUninitialized(fakeType);
     }
     //
     [TestMethod]
@@ -362,7 +374,7 @@ public class AllowRecordCachingTests {
         MethodInfo getCallerTrust = typeof(DbBaseModel).GetMethod("getCallerTrust", BindingFlags.NonPublic | BindingFlags.Static);
         Assert.IsNotNull(isHostCall);
         // -- the real host: Processor's CPClass, called from the Processor assembly (no constructor call, no database)
-        CPBaseClass hostCp = (CPBaseClass)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(CPClass));
+        CPBaseClass hostCp = (CPBaseClass)createUninitialized(typeof(CPClass));
         Assembly processorAssembly = typeof(CPClass).Assembly;
         Assert.IsTrue((bool)isHostCall.Invoke(null, [hostCp, processorAssembly]));
         Assert.AreEqual("Allow", getCallerTrust.Invoke(null, [hostCp, processorAssembly]).ToString());
