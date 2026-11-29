@@ -132,6 +132,31 @@ namespace Contensive.Processor.Controllers {
         //
         //===================================================================================================
         /// <summary>
+        /// The current UTC time, strictly increasing within this process (each call returns a later value than the previous call).
+        /// Used for cache saveDates. A cache entry is invalid when a dependency's saveDate is the same or later than the entry's,
+        /// and DbBaseModel.save invalidates the table key and then stores the record immediately. On net48 DateTime.UtcNow only
+        /// advances every 1-15 ms, so the two saveDates tied and the record was stale as soon as it was stored.
+        /// When the time is mocked, the mocked value is returned unchanged.
+        /// Job 20261126-contensive-render-speed.
+        /// </summary>
+        public DateTime dateTimeNowMonotonic {
+            get {
+                if (_mockNow != null) {
+                    return (DateTime)_mockNow;
+                }
+                while (true) {
+                    long last = System.Threading.Interlocked.Read(ref lastMonotonicTicks);
+                    long next = Math.Max(DateTime.UtcNow.Ticks, last + 1);
+                    if (System.Threading.Interlocked.CompareExchange(ref lastMonotonicTicks, next, last) == last) {
+                        return new DateTime(next, DateTimeKind.Utc);
+                    }
+                }
+            }
+        }
+        private static long lastMonotonicTicks;
+        //
+        //===================================================================================================
+        /// <summary>
         /// todo - remove this simple wrapper
         /// </summary>
         public string sqlDateTimeMockable {

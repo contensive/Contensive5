@@ -585,7 +585,7 @@ namespace Contensive.Processor.Controllers {
                 if (!allowCache) { return; }
                 var cacheDocument = new CacheDocumentClass(core.dateTimeNowMockable) {
                     content = content,
-                    saveDate = core.dateTimeNowMockable,
+                    saveDate = core.dateTimeNowMonotonic,
                     invalidationDate = invalidationDate,
                     dependentKeyHashList = dependentKeyHashList
                 };
@@ -700,7 +700,7 @@ namespace Contensive.Processor.Controllers {
             try {
                 if (!allowCache) { return; }
                 CacheDocumentClass cacheDocument = new CacheDocumentClass(core.dateTimeNowMockable) {
-                    saveDate = core.dateTimeNowMockable,
+                    saveDate = core.dateTimeNowMonotonic,
                     invalidationDate = core.dateTimeNowMockable.AddDays(invalidationDaysDefault),
                     keyPtrHash = keyHash
                 };
@@ -737,7 +737,7 @@ namespace Contensive.Processor.Controllers {
                     if (core.profiler != null) { core.profiler.l1Entries = 0; }
                 }
                 CacheKeyHashClass keyHash = createKeyHash(cacheNameGlobalInvalidationDate);
-                storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMockable });
+                storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMonotonic });
                 _globalInvalidationDate = null;
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
@@ -771,7 +771,7 @@ namespace Contensive.Processor.Controllers {
                     if (cacheDocument == null) {
                         //
                         // no cache for this key, if this is a dependency for another key, save invalidated
-                        storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMockable });
+                        storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMonotonic });
                     } else {
                         if (cacheDocument.keyPtrHash != null) {
                             //
@@ -780,7 +780,7 @@ namespace Contensive.Processor.Controllers {
                         } else {
                             //
                             // key is a valid cache, invalidate it
-                            storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMockable });
+                            storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMonotonic });
                         }
                     }
                 }
