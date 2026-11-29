@@ -92,6 +92,10 @@ public class AllowRecordCachingTests {
         MethodBuilder mb = tb.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, returnType, parameterTypes);
         ILGenerator il = mb.GetILGenerator();
         body(il);
+        // -- dup/pop keeps the call out of tail position. Otherwise the net48 JIT tail-calls the model method, the caller's frame
+        //    disappears from the stack, and the walk (old and new code alike) sees the test method instead of the addon caller.
+        //    A real addon frame would be visible whenever it does any work after the call.
+        if (returnType != typeof(void)) { il.Emit(OpCodes.Dup); il.Emit(OpCodes.Pop); }
         il.Emit(OpCodes.Ret);
     }
     //
