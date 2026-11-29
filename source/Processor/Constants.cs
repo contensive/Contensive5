@@ -884,9 +884,9 @@ namespace Contensive.Processor {
         internal const string rnCutClear = "dp29a7dsa6clear";
         internal const string RequestNameFolderId = "FolderID";
         internal const string rnEmailMemberId = "emi8s9Kj";
-        internal const string rnEmailOpenFlag = "eof9as88";
+        public const string rnEmailOpenFlag = "eof9as88";
         internal const string rnEmailOpenCssFlag = "8aa41pM3";
-        internal const string rnEmailClickFlag = "ecf34Msi";
+        public const string rnEmailClickFlag = "ecf34Msi";
         internal const string rnEmailBlockRecipientEmail = "9dq8Nh61";
         internal const string rnEmailBlockRequestDropId = "BlockEmailRequest";
         internal const string rnVisitTracking = "s9lD1088";

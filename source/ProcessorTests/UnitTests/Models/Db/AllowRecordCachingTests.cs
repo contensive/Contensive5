@@ -254,8 +254,11 @@ public class AllowRecordCachingTests {
             if (!cacheEnabled(cp)) { Assert.Inconclusive("cache not enabled"); }
             var callers = buildCallers(new CallerDef { typeNamespace = "Acme.Addon", typeName = "Saver", kind = "save" });
             var denySave = (Func<CPBaseClass, PersonModel, int>)callers["Acme.Addon.Saver.save"];
-            using var probe = new Probe(cp);
             using var other = new Probe(cp);
+            using var probe = new Probe(cp);
+            //
+            // -- probe was created second, so its save is the most recent table dependency update
+            // -- and its cached record (with oldName) is still valid.
             //
             // -- save other from a denied caller. The table key is not advanced, so probe's cached record is still served (stale)
             var otherModel = DbBaseModel.create<PersonModel>(cp, other.person.id);
