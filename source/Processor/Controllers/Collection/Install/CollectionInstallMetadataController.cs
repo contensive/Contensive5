@@ -613,7 +613,6 @@ namespace Contensive.Processor.Controllers {
                     }
                     core.cacheRuntime.clear();
                     core.cache.invalidateAll();
-                    PageCacheController.bumpEpoch(core, "collection install metadata");
                 }
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -661,7 +660,6 @@ namespace Contensive.Processor.Controllers {
                 }
                 core.cacheRuntime.clear();
                 core.cache.invalidateAll();
-                PageCacheController.bumpEpoch(core, "collection install metadata");
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                 logger.Info($"{core.logCommonMessage},metadata Load, stage 4: Verify content records required for Content Server");
@@ -671,7 +669,6 @@ namespace Contensive.Processor.Controllers {
                 BuildController.verifyContentFieldTypes(core);
                 core.cacheRuntime.clear();
                 core.cache.invalidateAll();
-                PageCacheController.bumpEpoch(core, "collection install metadata");
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                 logger.Info($"{core.logCommonMessage},metadata Load, stage 5: verify 'Content' content definition");
@@ -699,7 +696,6 @@ namespace Contensive.Processor.Controllers {
                 }
                 core.cacheRuntime.clear();
                 core.cache.invalidateAll();
-                PageCacheController.bumpEpoch(core, "collection install metadata");
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                 logger.Info($"{core.logCommonMessage},metadata Load, stage 6: Verify all definitions and fields");
@@ -720,7 +716,6 @@ namespace Contensive.Processor.Controllers {
                 }
                 core.cacheRuntime.clear();
                 core.cache.invalidateAll();
-                PageCacheController.bumpEpoch(core, "collection install metadata");
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                 logger.Info($"{core.logCommonMessage},metadata Load, stage 7: Verify all field help");
@@ -761,7 +756,6 @@ namespace Contensive.Processor.Controllers {
                 }
                 core.cacheRuntime.clear();
                 core.cache.invalidateAll();
-                PageCacheController.bumpEpoch(core, "collection install metadata");
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                 logger.Info($"{core.logCommonMessage},metadata Load, stage 8: create SQL indexes");
@@ -775,7 +769,6 @@ namespace Contensive.Processor.Controllers {
                 }
                 core.cacheRuntime.clear();
                 core.cache.invalidateAll();
-                PageCacheController.bumpEpoch(core, "collection install metadata");
                 //
                 // -------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                 logger.Info($"{core.logCommonMessage},metadata Load, stage 9: Verify All Menu Names, then all Menus");

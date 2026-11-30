@@ -239,7 +239,10 @@ namespace Contensive.Processor.Controllers {
                         //
                         // -- Redis was down and invalidations were skipped. Clear the whole cache once so no stale entry survives the outage
                         logger.Warn($"{core.logCommonMessage},Redis shared connection was restored, invalidating all cache once for the invalidations missed during the outage.");
-                        invalidateAll();
+                        //
+                        // -- no page cache epoch bump here: this runs inside core.cache's constructor, and the bump reads site properties and writes
+                        // -- through core.cache (recursion). The new global invalidation date already invalidates every page entry and the epoch key.
+                        invalidateAll(false);
                     }
                 } else if (!string.IsNullOrEmpty(cacheEndpoint)) {
                     //
@@ -741,6 +744,15 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         /// <remarks></remarks>
         public void invalidateAll() {
+            invalidateAll(true);
+        }
+        //
+        /// <summary>
+        /// invalidates the entire cache. With bumpPageCacheEpoch (every caller except the constructor's Redis-restore path) the page cache
+        /// epoch is also bumped (S4 m3), so every invalidateAll caller (installs, build, metadata, tools, cp.Cache) makes cached pages miss
+        /// at once on every server. The bump does nothing in page cache mode off and never throws.
+        /// </summary>
+        private void invalidateAll(bool bumpPageCacheEpoch) {
             try {
                 if (!allowCache) { return; }
                 if (l1 != null) {
@@ -754,7 +766,18 @@ namespace Contensive.Processor.Controllers {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
             }
+            if (bumpPageCacheEpoch && !pageCacheEpochBumpInProgress) {
+                //
+                // -- guard: the mode read (site properties) must never re-enter invalidateAll and bump again
+                pageCacheEpochBumpInProgress = true;
+                try {
+                    PageCacheController.bumpEpoch(core, this, "invalidateAll");
+                } finally {
+                    pageCacheEpochBumpInProgress = false;
+                }
+            }
         }
+        private bool pageCacheEpochBumpInProgress;
         //
         //====================================================================================================
         /// <summary>

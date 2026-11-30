@@ -693,6 +693,40 @@ public class PageCacheIntegrationTests {
         }
     }
     //
+    [TestMethod]
+    public void CoreInvalidateAll_BumpsEpoch_NextRequestMisses() {
+        // -- S4 m3: every core.cache.invalidateAll caller bumps (collection install, build, metadata, tools), not only cp.Cache
+        using Fixture f = newFixture("on");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            Assert.IsNotNull(f.storedEntry(cp, path), reasons(cp));
+        }
+        using (CPClass cp = new(testAppName)) {
+            cp.core.cache.storeObject(PageCachePolicy.epochCacheKey, "epoch-before-invalidate-all");
+            cp.core.cache.invalidateAll();
+            string epochAfter = cp.core.cache.getText(PageCachePolicy.epochCacheKey);
+            Assert.AreNotEqual("", epochAfter, "a new epoch was written after the invalidation");
+            Assert.AreNotEqual("epoch-before-invalidate-all", epochAfter);
+        }
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            Assert.IsFalse(cp.core.doc.pageCacheHit);
+        }
+    }
+    //
+    [TestMethod]
+    public void CoreInvalidateAll_ModeOff_NoEpochWrite() {
+        // -- S4 m3: the bump inside invalidateAll is mode-guarded. In off the epoch key is only invalidated (empty), never rewritten
+        using Fixture f = newFixture("off");
+        using (CPClass cp = new(testAppName)) {
+            cp.core.cache.storeObject(PageCachePolicy.epochCacheKey, "epoch-before-off");
+            cp.core.cache.invalidateAll();
+            Assert.AreEqual("", cp.core.cache.getText(PageCachePolicy.epochCacheKey), "no bump in mode off");
+        }
+    }
+    //
     //====================================================================================================
     // -- step 12: observe outcome, admin Clear Page Cache, profiler tagging, aoStatus
     //

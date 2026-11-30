@@ -39,14 +39,15 @@ namespace Contensive.Processor.Controllers {
         /// here first, and any exception makes the read throw, which the engine turns into a miss (fail closed).
         /// </summary>
         private sealed class CoreStore : IPageCacheStore {
-            private readonly CoreController core;
-            public CoreStore(CoreController core) { this.core = core; }
+            private readonly CacheController cache;
+            public CoreStore(CoreController core) : this(core.cache) { }
+            public CoreStore(CacheController cache) { this.cache = cache; }
             public string read(string key) {
-                if (!core.cache.tryReadGlobalInvalidationDate()) { throw new InvalidOperationException("page cache, global invalidation date could not be read"); }
-                return core.cache.getText(key);
+                if (!cache.tryReadGlobalInvalidationDate()) { throw new InvalidOperationException("page cache, global invalidation date could not be read"); }
+                return cache.getText(key);
             }
             public void write(string key, string value, DateTime invalidationDate) {
-                core.cache.storeObject(key, value, invalidationDate);
+                cache.storeObject(key, value, invalidationDate);
             }
         }
         //
@@ -272,11 +273,25 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// Bump the epoch now (S0 C6: collection install, cp.Cache.ClearAll/InvalidateAll). Clock independent, so a fixed or
-        /// un-flagged addon takes effect at once on every server. Does nothing in mode off. Never throws.
+        /// Bump the epoch now. Clock independent, so a fixed or un-flagged addon takes effect at once on every server. Does nothing in mode off. Never throws.
+        /// Every CacheController.invalidateAll bumps through the overload with the cache (S4 m3: installs, build, metadata, tools, cp.Cache.ClearAll/InvalidateAll).
         /// </summary>
         public static void bumpEpoch(CoreController core, string reason) {
             bumpEpoch(core, reason, false);
+        }
+        //
+        /// <summary>
+        /// Bump the epoch through the given cache (CacheController.invalidateAll passes itself). Does nothing in mode off. Never throws.
+        /// </summary>
+        internal static void bumpEpoch(CoreController core, CacheController cache, string reason) {
+            try {
+                if (core == null || cache == null) { return; }
+                if (getMode(core) == PageCacheMode.off) { return; }
+                bool bumped = PageCacheEngine.bumpEpoch(new CoreStore(cache), core.dateTimeNowMockable);
+                logger.Debug($"{core.logCommonMessage},page cache, epoch bump [{bumped}], reason [{reason}]");
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core?.logCommonMessage},page cache epoch bump failed, reason [{reason}]");
+            }
         }
         //
         /// <summary>
