@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using static Contensive.Processor.Tests.TestConstants;
 
 namespace Contensive.Processor.Tests.UnitTests.PageCache;
@@ -88,11 +89,21 @@ public class PageCacheIntegrationTests {
             cp.Cache.InvalidateAll();
         }
         //
+        /// <summary>
+        /// F3: pages render their addonList, not copyfilename (unless the site property "PageController Render Legacy Copy" is set),
+        /// so the copy goes into a flagged copy widget (an addon whose Copy field is the html), first on the page. Addon copy is
+        /// rendered with content commands, so {% user "name" %} still runs. copyfilename is kept for legacy-copy sites.
+        /// </summary>
         public PageContentModel addPage(CPClass cp, string name, string copy, List<AddonModel> widgets) {
+            AddonModel copyWidget = addAddon(cp, $"PageCache copy widget {name}", "", true);
+            copyWidget.copy = copy;
+            copyWidget.save(cp);
             PageContentModel page = DbBaseModel.addDefault<PageContentModel>(cp);
             page.name = name;
             page.copyfilename.content = copy;
-            var addonList = new List<AddonListItemModel>();
+            var addonList = new List<AddonListItemModel> {
+                new AddonListItemModel { designBlockTypeGuid = copyWidget.ccguid, designBlockTypeName = copyWidget.name }
+            };
             foreach (AddonModel widget in widgets) {
                 addonList.Add(new AddonListItemModel { designBlockTypeGuid = widget.ccguid, designBlockTypeName = widget.name });
             }
@@ -133,9 +144,28 @@ public class PageCacheIntegrationTests {
         /// Render the page once (in mode on) and flag every unflagged addon the page manager ran that this test did not create
         /// (the dependencies from other collections), so a plain page can be stored on the test site. Restored in Dispose.
         /// </summary>
-        public void flagPageManagerDependencies(string path) {
+        public void flagPageManagerDependencies(string path) => flagPageManagerDependencies(path, true);
+        //
+        /// <summary>
+        /// F3: with requireCleanRender, a detector that fires inside an addon from another collection (not core, not created by this
+        /// test) makes the test inconclusive: such an addon reads per-request data on every plain page of this app, so nothing can
+        /// be stored here until it is reviewed (P5). The message names the addons. Tests that expect a block anyway pass false.
+        /// </summary>
+        public void flagPageManagerDependencies(string path, bool requireCleanRender) {
+            var siteAddonReasons = new List<string>();
             using (CPClass cp = new(testAppName, request(path))) {
                 cp.executeRoute();
+                AddonCollectionModel baseCollection = DbBaseModel.create<AddonCollectionModel>(cp, Constants.baseCollectionGuid);
+                foreach (string reason in cp.core.doc.pageCacheBlockReasons) {
+                    Match match = Regex.Match(reason, @" in addon \[(\d+)\]$");
+                    if (!match.Success) { continue; }
+                    int reasonAddonId = int.Parse(match.Groups[1].Value);
+                    if (deleteAddonIds.Contains(reasonAddonId)) { continue; }
+                    AddonModel reasonAddon = DbBaseModel.create<AddonModel>(cp, reasonAddonId);
+                    if (reasonAddon == null || reasonAddon.collectionId == (baseCollection?.id ?? -1)) { continue; }
+                    AddonCollectionModel reasonCollection = DbBaseModel.create<AddonCollectionModel>(cp, reasonAddon.collectionId);
+                    siteAddonReasons.Add($"{reason} = '{reasonAddon.name}' (collection '{reasonCollection?.name ?? reasonAddon.collectionId.ToString()}')");
+                }
                 foreach (int addonId in cp.core.doc.pageCacheAddonIds) {
                     if (deleteAddonIds.Contains(addonId) || restoreFlags.ContainsKey(addonId)) { continue; }
                     AddonModel addon = DbBaseModel.create<AddonModel>(cp, addonId);
@@ -149,9 +179,23 @@ public class PageCacheIntegrationTests {
                 cp.core.cacheRuntime.clear();
                 cp.Cache.InvalidateAll();
             }
+            if (requireCleanRender && siteAddonReasons.Count > 0) {
+                Assert.Inconclusive($"addons from other collections on this app read per-request data on a plain page, so this app can store nothing until they are reviewed (P5). Disable them on the test app to run this test: {string.Join("; ", siteAddonReasons)}");
+            }
         }
         //
         public HttpContextModel request(string rawUrl) => request(rawUrl, host, 80, "GET", false);
+        //
+        /// <summary>
+        /// F3: a request for a test that logs in or recognizes a person. A cookie-less request with a remote IP is a fingerprinted
+        /// session (SessionController), and AuthController refuses to recognize or authenticate on it, so this request has no REMOTE_ADDR,
+        /// like a browser session that will hold the visit cookie.
+        /// </summary>
+        public HttpContextModel loginRequest(string rawUrl, string method) {
+            HttpContextModel context = request(rawUrl, host, 80, method, false);
+            context.Request.ServerVariables.Remove("REMOTE_ADDR");
+            return context;
+        }
         //
         /// <summary>iisStyleQuery true: the parsed QueryString drops segments without a name (/a?junk, /a?=x), like IIS and ASP.NET</summary>
         public HttpContextModel request(string rawUrl, bool iisStyleQuery) => request(rawUrl, host, 80, "GET", iisStyleQuery);
@@ -224,6 +268,12 @@ public class PageCacheIntegrationTests {
         return fixture;
     }
     //
+    /// <summary>
+    /// F3: the profiler is null unless serverConfig.enableRenderProfiler is on. Its log json and comment read only core.doc, so a
+    /// profiler attached after the render reports the page cache outcome the same way.
+    /// </summary>
+    private static RenderProfilerController profiler(CPClass cp) => cp.core.profiler ??= new RenderProfilerController();
+    //
     private static string reasons(CPClass cp) => $"block reasons [{cp.core.doc.pageCacheBlockReason}], addons [{string.Join(",", cp.core.doc.pageCacheAddonIds)}]";
     //
     //====================================================================================================
@@ -258,9 +308,9 @@ public class PageCacheIntegrationTests {
         string path = $"/{f.aliasName}";
         f.flagPageManagerDependencies(path);
         using (CPClass cp = new(testAppName, f.request(path))) { cp.executeRoute(); }
-        using (CPClass cp = new(testAppName, f.request(path))) {
+        using (CPClass cp = new(testAppName, f.loginRequest(path, "GET"))) {
             PersonModel contact = f.addPerson(cp, (int)PersonTypeEnum.Contact, false);
-            cp.User.Recognize(contact.id);
+            Assert.IsTrue(cp.User.Recognize(contact.id), "recognize (a fingerprinted session cannot recognize)");
             Assert.IsFalse(cp.User.IsAuthenticated);
             string body = cp.executeRoute();
             Assert.IsFalse(cp.core.doc.pageCacheHit, "a Contact is never served from the cache");
@@ -275,9 +325,9 @@ public class PageCacheIntegrationTests {
         string path = $"/{f.aliasName}";
         f.flagPageManagerDependencies(path);
         using (CPClass cp = new(testAppName, f.request(path))) { cp.executeRoute(); }
-        using (CPClass cp = new(testAppName, f.request(path))) {
+        using (CPClass cp = new(testAppName, f.loginRequest(path, "GET"))) {
             PersonModel member = f.addPerson(cp, (int)PersonTypeEnum.Contact, false);
-            cp.User.LoginByID(member.id);
+            Assert.IsTrue(cp.User.LoginByID(member.id), "login (a fingerprinted session cannot log in)");
             Assert.IsTrue(cp.User.IsAuthenticated);
             cp.executeRoute();
             Assert.IsFalse(cp.core.doc.pageCacheHit, "an authenticated visitor is never served from the cache");
@@ -460,7 +510,7 @@ public class PageCacheIntegrationTests {
     public void HostCaseOrPort_ServedNeverStored() {
         using Fixture f = newFixture("on");
         string path = $"/{f.aliasName}";
-        f.flagPageManagerDependencies(path);
+        f.flagPageManagerDependencies(path, false);
         using (CPClass cp = new(testAppName, f.request(path, f.host.ToUpperInvariant(), 80, "GET"))) {
             string body = cp.executeRoute();
             StringAssert.Contains(body, aliasMarker, "the domain lookup is case-insensitive, the page renders");
@@ -505,7 +555,7 @@ public class PageCacheIntegrationTests {
             f.domain.save(cp);
             cp.Cache.InvalidateAll();
         }
-        f.flagPageManagerDependencies("/");
+        f.flagPageManagerDependencies("/", false);
         using (CPClass cp = new(testAppName, f.request("/"))) {
             cp.executeRoute();
             StringAssert.Contains(cp.core.doc.pageCacheBlockReason, "user property read [name]");
@@ -546,7 +596,7 @@ public class PageCacheIntegrationTests {
             cp.core.cacheRuntime.clear();
             cp.Cache.InvalidateAll();
         }
-        f.flagPageManagerDependencies("/");
+        f.flagPageManagerDependencies("/", false);
         using (CPClass cp = new(testAppName, f.request("/"))) {
             cp.executeRoute();
             Assert.IsTrue(cp.core.doc.pageCacheAddonIds.Contains(unflagged.id), "recorded again during the render");
@@ -567,7 +617,7 @@ public class PageCacheIntegrationTests {
             cp.core.cacheRuntime.clear();
             cp.Cache.InvalidateAll();
         }
-        f.flagPageManagerDependencies("/");
+        f.flagPageManagerDependencies("/", false);
         using (CPClass cp = new(testAppName, f.request("/"))) {
             cp.executeRoute();
             StringAssert.Contains(cp.core.doc.pageCacheBlockReason, expectedReason, reasons(cp));
@@ -597,7 +647,7 @@ public class PageCacheIntegrationTests {
         // -- The first page of the visit is the miss that would be stored, so it must not be stored
         using Fixture f = newFixture("on");
         string path = $"/{f.aliasName}";
-        f.flagPageManagerDependencies(path);
+        f.flagPageManagerDependencies(path, false);
         AddonModel onNewVisit;
         using (CPClass cp = new(testAppName)) {
             onNewVisit = f.addAddon(cp, "PageCache unflagged OnNewVisit head tag", "Contensive.Processor.Addons.TestPageCacheVisitHeadTagAddon", false);
@@ -620,7 +670,7 @@ public class PageCacheIntegrationTests {
         // -- F2 / S4b: an encoded %23 on WebApi reaches RawUrl as '#' while the cache key is cut at it
         using Fixture f = newFixture("on");
         string path = $"/{f.aliasName}";
-        f.flagPageManagerDependencies(path);
+        f.flagPageManagerDependencies(path, false);
         using (CPClass cp = new(testAppName, f.request($"{path}#junk"))) {
             cp.executeRoute();
             Assert.IsFalse(cp.core.doc.pageCacheArmed);
@@ -634,7 +684,7 @@ public class PageCacheIntegrationTests {
         // -- S4 M1: /alias?junk and /alias?=x are dropped by the query parser, but the raw url still reaches addons (LinkSource)
         using Fixture f = newFixture("on");
         string path = $"/{f.aliasName}";
-        f.flagPageManagerDependencies(path);
+        f.flagPageManagerDependencies(path, false);
         foreach (string rawUrl in new[] { $"{path}?junk", $"{path}?=x" }) {
             // -- IIS style: the parsed query string has no key for these, so only the raw query can make the request not eligible
             using (CPClass cp = new(testAppName, f.request(rawUrl, true))) {
@@ -746,8 +796,9 @@ public class PageCacheIntegrationTests {
         Assert.AreEqual("epoch-before-admin-post", epochBefore);
         PersonModel admin;
         using (CPClass cp = new(testAppName)) { admin = f.addPerson(cp, (int)PersonTypeEnum.Contact, true); }
-        using (CPClass cp = new(testAppName, f.request($"/{f.aliasName}", f.host, 80, "POST"))) {
-            cp.User.LoginByID(admin.id);
+        using (CPClass cp = new(testAppName, f.loginRequest($"/{f.aliasName}", "POST"))) {
+            Assert.IsTrue(cp.User.LoginByID(admin.id), "login (a fingerprinted session cannot log in)");
+            Assert.IsTrue(cp.core.session.isAuthenticatedAdmin());
             cp.executeRoute();
         }
         using (CPClass cp = new(testAppName)) {
@@ -843,8 +894,8 @@ public class PageCacheIntegrationTests {
         using (CPClass cp = new(testAppName, f.request("/?not-allowlisted-key=1"))) {
             cp.executeRoute();
             Assert.AreEqual(PageCacheObserveAggregator.decisionNotEligible, cp.core.doc.pageCacheOutcome);
-            Assert.IsFalse(cp.core.profiler.getLogJson(cp.core).Length == 0);
-            StringAssert.Contains(cp.core.profiler.getLogJson(cp.core), "\"pageCache\":\"not-eligible\"");
+            Assert.IsFalse(profiler(cp).getLogJson(cp.core).Length == 0);
+            StringAssert.Contains(profiler(cp).getLogJson(cp.core), "\"pageCache\":\"not-eligible\"");
         }
     }
     //
@@ -853,7 +904,7 @@ public class PageCacheIntegrationTests {
         using Fixture f = newFixture("off");
         using (CPClass cp = new(testAppName, f.request($"/{f.aliasName}"))) {
             cp.executeRoute();
-            string json = cp.core.profiler.getLogJson(cp.core);
+            string json = profiler(cp).getLogJson(cp.core);
             Assert.IsFalse(json.Contains("pageCache"), json);
         }
     }
@@ -865,12 +916,12 @@ public class PageCacheIntegrationTests {
         f.flagPageManagerDependencies(path);
         using (CPClass cp = new(testAppName, f.request(path))) {
             cp.executeRoute();
-            StringAssert.Contains(cp.core.profiler.getLogJson(cp.core), "\"pageCache\":\"stored\",\"pageCacheHit\":false");
+            StringAssert.Contains(profiler(cp).getLogJson(cp.core), "\"pageCache\":\"stored\",\"pageCacheHit\":false");
         }
         using (CPClass cp = new(testAppName, f.request(path))) {
             cp.executeRoute();
-            StringAssert.Contains(cp.core.profiler.getLogJson(cp.core), "\"pageCache\":\"hit\",\"pageCacheHit\":true");
-            StringAssert.Contains(cp.core.profiler.getHtmlComment(cp.core), "pageCache=hit");
+            StringAssert.Contains(profiler(cp).getLogJson(cp.core), "\"pageCache\":\"hit\",\"pageCacheHit\":true");
+            StringAssert.Contains(profiler(cp).getHtmlComment(cp.core), "pageCache=hit");
         }
     }
     //
