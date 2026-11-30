@@ -233,6 +233,9 @@ namespace Contensive.Processor.Controllers {
                 return "";
             }
             //
+            // -- page cache (S0 C1): record every addon executed while armed, on every entry (repeats, dependencies, addons that ran before the lookup)
+            if (core.doc.pageCacheArmed) { core.doc.pageCacheAddonIds.Add(addon.id); }
+            //
             // -- test dependency-recursion (where a depends on b, and b depends on a)
             // -- block the second running on any dependency
             if (executeContext.isDependency && executeContext.dependencyRecursionTestStack.Contains(addon.id)) {

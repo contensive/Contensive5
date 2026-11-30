@@ -597,6 +597,11 @@ namespace Contensive.Processor.Controllers {
                     return;
                 }
                 //
+                // -- page cache detector (row 12): a cookie other than the session cookies set during an armed render blocks storing
+                if (core.doc.pageCacheArmed && !PageCacheController.getSessionCookieNames(core).Exists(n => n.Equals(name ?? "", StringComparison.OrdinalIgnoreCase))) {
+                    core.doc.pageCacheBlock($"response cookie set [{name}]");
+                }
+                //
                 // -- add cookie to httpContext response
                 if (!httpContext.Response.cookies.ContainsKey(name)) {
                     httpContext.Response.cookies.Add(name, new HttpContextResponseCookie());

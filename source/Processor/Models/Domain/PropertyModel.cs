@@ -311,9 +311,26 @@ namespace Contensive.Processor.Models.Domain {
         /// <param name="defaultValue"></param>
         /// <param name="keyId"></param>
         /// <returns></returns>
+        /// <summary>
+        /// Page cache (S0 C4): visit property keys core reads on every render (debug, edit flags) that never vary for an eligible visitor
+        /// (eligibility excludes debugging and authenticated visits), and csrfToken, which has its own detector in getCsrfToken.
+        /// </summary>
+        private static readonly HashSet<string> pageCacheExemptVisitKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "AllowDebugging", "AllowAdvancedEditor", "AllowEditing", "AllowTemplateEditing", "AllowQuickEditor", "csrfToken"
+        };
+        //
+        internal static bool isPageCacheExemptKey(PropertyTypeEnum propertyType, string propertyName) {
+            return propertyType == PropertyTypeEnum.visit && !string.IsNullOrEmpty(propertyName) && pageCacheExemptVisitKeys.Contains(propertyName);
+        }
+        //
         public string getText(string propertyName, string defaultValue, int keyId) {
             try {
                 string returnString = "";
+                //
+                // -- page cache detector (B3, rows 16 and 20): a user, visitor or visit property read while armed, except the core keys read on every render (S0 C4)
+                if (core.doc.pageCacheArmed && !isPageCacheExemptKey(propertyType, propertyName)) {
+                    core.doc.pageCacheBlock($"{propertyType} property read [{propertyName}]");
+                }
                 //
                 if (propertyKeyId <= 0) { return ""; }
                 //

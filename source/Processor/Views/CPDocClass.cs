@@ -120,6 +120,14 @@ namespace Contensive.Processor {
         //
         //====================================================================================================
         /// <summary>
+        /// Prevent the current render from being stored in the anonymous page cache (records a block reason while the cache is armed).
+        /// </summary>
+        public override void BlockPageCache(string reason) {
+            cp?.core?.doc?.pageCacheBlock($"cp.Doc.BlockPageCache [{reason}]");
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Set the page context for this document. Used when rendering addons outside the normal
         /// page rendering pipeline (e.g., edit-mode widget previews via remote methods like /GetAddonList).
         /// </summary>
