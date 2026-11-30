@@ -225,15 +225,20 @@ namespace Contensive.Processor.Controllers {
                         logger.Debug($"{core.logCommonMessage},Redis connect is in back-off after a failed attempt, will continue with remote cache disabled for this request.");
                         return;
                     }
+                    // -- mark shared first: dispose must never close the pool's multiplexer, even on the early return below
                     redisConnectionIsShared = true;
+                    if (!redisConnectionGroup.IsConnected) {
+                        //
+                        // -- the shared connection is reconnecting (Redis down). Skip remote cache for this request; the multiplexer reconnects in the background
+                        logger.Debug($"{core.logCommonMessage},Redis shared connection is not connected, will continue with remote cache disabled for this request.");
+                        return;
+                    }
                     redisDb = redisConnectionGroup.GetDatabase();
                     remoteCacheInitialized = true;
                 } else if (!string.IsNullOrEmpty(cacheEndpoint)) {
                     //
                     // -- enableSharedRedisConnection=false: one connection per CacheController, disposed with it (behaviour before A1)
-                    var options = ConfigurationOptions.Parse(cacheEndpoint);
-                    options.AbortOnConnectFail = false;
-                    options.ConnectTimeout = 5000;
+                    var options = SharedRedisConnectionPool.createOptions(cacheEndpoint);
                     long redisConnectStart = core.profiler == null ? 0 : System.Diagnostics.Stopwatch.GetTimestamp();
                     redisConnectionGroup = ConnectionMultiplexer.Connect(options);
                     if (redisConnectStart != 0) { core.profiler?.recordRedisConnect(System.Diagnostics.Stopwatch.GetTimestamp() - redisConnectStart); }

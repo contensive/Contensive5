@@ -74,6 +74,8 @@ namespace Contensive.Processor.Controllers {
             var options = ConfigurationOptions.Parse(endpoint);
             options.AbortOnConnectFail = false;
             options.ConnectTimeout = 5000;
+            // -- while Redis is down, fail commands at once instead of queueing each one until the 5 s sync timeout (a page with many reads would hang)
+            options.BacklogPolicy = BacklogPolicy.FailFast;
             return options;
         }
         //
