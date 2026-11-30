@@ -230,6 +230,36 @@ namespace Contensive.Processor.Controllers {
         //
         // ====================================================================================================
         /// <summary>
+        /// The HTTP method of the current request in upper case (GET, POST, HEAD, ...), or empty when unknown (no http context, or the host did not provide it).
+        /// Read from the REQUEST_METHOD server variable only, never from doc properties: request headers are copied into
+        /// doc properties after server variables, so a header named REQUEST_METHOD would overwrite a doc property of the same name.
+        /// IIS copies all server variables (including REQUEST_METHOD); the WebApi host adds REQUEST_METHOD in ConfigurationClass.buildContext.
+        /// </summary>
+        public string requestMethod {
+            get {
+                if (local_requestMethod != null) { return local_requestMethod; }
+                local_requestMethod = getRequestMethod(httpContext);
+                return local_requestMethod;
+            }
+        }
+        private string local_requestMethod = null;
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// The HTTP method from the REQUEST_METHOD server variable of a request context, upper case, or empty when not available.
+        /// Pure function (no core access) so both hosts' context shapes can be unit tested.
+        /// </summary>
+        /// <param name="httpContext"></param>
+        /// <returns></returns>
+        public static string getRequestMethod(HttpContextModel httpContext) {
+            var serverVariables = httpContext?.Request?.ServerVariables;
+            if (serverVariables == null) { return string.Empty; }
+            if (!serverVariables.TryGetValue("REQUEST_METHOD", out string method) || string.IsNullOrWhiteSpace(method)) { return string.Empty; }
+            return method.Trim().ToUpperInvariant();
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
         /// true if the current request is secure
         /// </summary>
         public bool requestSecure {
