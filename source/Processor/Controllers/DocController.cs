@@ -315,6 +315,12 @@ namespace Contensive.Processor.Controllers {
             if (!pageCacheArmed) { return; }
             //
             // -- S4 m6: reasons reach the logs and may carry visitor or addon text (cookie and header names)
+            if (string.IsNullOrEmpty(reason)) { reason = "blocked"; }
+            //
+            // -- F3: name the innermost addon running when the detector fired (core code inside an addon is attributed to that addon),
+            // -- so observe data and tests show which addon read per-request data. Same text in observe and on.
+            AddonModel runningAddon = (addonExecutionStack.Count > 0) ? addonExecutionStack.Peek() : null;
+            if (runningAddon != null) { reason = $"{reason} in addon [{runningAddon.id}]"; }
             reason = PageCachePolicy.sanitizeForLog(reason, pageCacheMaxBlockReasonLength);
             if (string.IsNullOrEmpty(reason)) { reason = "blocked"; }
             if (pageCacheBlockReasons.Count >= pageCacheMaxBlockReasons) { return; }
