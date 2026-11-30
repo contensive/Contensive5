@@ -235,6 +235,12 @@ namespace Contensive.Processor.Controllers {
                     }
                     redisDb = redisConnectionGroup.GetDatabase();
                     remoteCacheInitialized = true;
+                    if (SharedRedisConnectionPool.takeInvalidateAllPending()) {
+                        //
+                        // -- Redis was down and invalidations were skipped. Clear the whole cache once so no stale entry survives the outage
+                        logger.Warn($"{core.logCommonMessage},Redis shared connection was restored, invalidating all cache once for the invalidations missed during the outage.");
+                        invalidateAll();
+                    }
                 } else if (!string.IsNullOrEmpty(cacheEndpoint)) {
                     //
                     // -- enableSharedRedisConnection=false: one connection per CacheController, disposed with it (behaviour before A1)

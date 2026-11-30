@@ -167,7 +167,16 @@ namespace Contensive.Processor.Controllers {
         //
         private static void onConnectionRestored(object sender, ConnectionFailedEventArgs e) {
             logger.Info($"Redis shared connection restored, endpoint [{e.EndPoint}]");
+            // -- invalidations made while Redis was down were skipped (FailFast). The next CacheController clears the whole cache once.
+            Interlocked.Exchange(ref invalidateAllPending, 1);
         }
+        //
+        private static int invalidateAllPending;
+        //
+        /// <summary>
+        /// true once after the shared connection was restored, so exactly one caller runs invalidateAll for the missed invalidations
+        /// </summary>
+        public static bool takeInvalidateAllPending() => Interlocked.Exchange(ref invalidateAllPending, 0) == 1;
         //
         //====================================================================================================
         /// <summary>
