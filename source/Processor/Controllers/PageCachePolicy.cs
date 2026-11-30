@@ -40,7 +40,7 @@ namespace Contensive.Processor.Controllers {
         public string routeOverride { get; set; } = "";
         /// <summary>the remotemethodaddon argument from doc properties (can come from a header)</summary>
         public string remoteMethodAddonArgument { get; set; } = "";
-        /// <summary>names of the query string keys</summary>
+        /// <summary>names of the query string segments, from the raw query (parseRawQueryKeys). An empty name is a segment without a name and makes the request not eligible (S4 M1)</summary>
         public IEnumerable<string> queryKeys { get; set; } = Array.Empty<string>();
         /// <summary>site property Page Cache Ignore Query Keys (comma list). Keys in this list do not make a request ineligible, but a request carrying them is never stored</summary>
         public string ignoreQueryKeys { get; set; } = "";
@@ -219,7 +219,9 @@ namespace Contensive.Processor.Controllers {
             var ignoreQueryKeys = new HashSet<string>(splitList(facts.ignoreQueryKeys), StringComparer.OrdinalIgnoreCase);
             bool allowlistedQueryKeyPresent = false;
             foreach (string key in facts.queryKeys ?? Array.Empty<string>()) {
-                if (string.IsNullOrEmpty(key)) { continue; }
+                //
+                // -- S4 M1: a segment without a name (/about?junk, /about?=x, a=1&&b=2) is dropped by the host's query parser but stays in the raw url that addons can print
+                if (string.IsNullOrEmpty(key)) { return notEligible("query segment without a name"); }
                 if (ignoreQueryKeys.Contains(key)) {
                     allowlistedQueryKeyPresent = true;
                     continue;
@@ -230,6 +232,41 @@ namespace Contensive.Processor.Controllers {
                 return new PageCacheRequestDecision { eligible = true, storeAllowed = false, reason = "allowlisted query key present" };
             }
             return new PageCacheRequestDecision { eligible = true, storeAllowed = true, reason = "" };
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// S4 M1: the query segment names from the raw url (everything after the first '?'), url-decoded, in order, repeats kept.
+        /// A segment without a name gives an empty entry: "junk" (no '='), "=x", and the empty segments of "?", "a=1&amp;&amp;b=2" and "a=1&amp;".
+        /// No '?' gives an empty list. Hosts drop nameless segments from the parsed query string, so eligibility must use this list.
+        /// </summary>
+        internal static List<string> parseRawQueryKeys(string rawUrl) {
+            var result = new List<string>();
+            if (string.IsNullOrEmpty(rawUrl)) { return result; }
+            int queryStart = rawUrl.IndexOf('?');
+            if (queryStart < 0) { return result; }
+            string query = rawUrl.Substring(queryStart + 1);
+            int fragmentStart = query.IndexOf('#');
+            if (fragmentStart >= 0) { query = query.Substring(0, fragmentStart); }
+            foreach (string segment in query.Split('&')) {
+                int equalsAt = segment.IndexOf('=');
+                if (equalsAt < 0) {
+                    //
+                    // -- "junk" has no name, only a value-less token. Treated as a nameless segment
+                    result.Add("");
+                    continue;
+                }
+                result.Add(decodeQueryName(segment.Substring(0, equalsAt)));
+            }
+            return result;
+        }
+        //
+        private static string decodeQueryName(string name) {
+            try {
+                return Uri.UnescapeDataString(name.Replace('+', ' '));
+            } catch (Exception) {
+                return name;
+            }
         }
         //
         //====================================================================================================

@@ -563,6 +563,42 @@ public class PageCacheIntegrationTests {
         }
     }
     //
+    [TestMethod]
+    public void RawQueryWithoutName_NotEligible_NotStored() {
+        // -- S4 M1: /alias?junk and /alias?=x are dropped by the query parser, but the raw url still reaches addons (LinkSource)
+        using Fixture f = newFixture("on");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        foreach (string rawUrl in new[] { $"{path}?junk", $"{path}?=x" }) {
+            using (CPClass cp = new(testAppName, f.request(rawUrl))) {
+                cp.executeRoute();
+                Assert.IsFalse(cp.core.doc.pageCacheArmed, rawUrl);
+                Assert.AreEqual("not-eligible", cp.core.doc.pageCacheOutcome, $"not eligible [{rawUrl}]");
+                Assert.AreEqual("", f.storedEntryJson(cp, path), $"not stored [{rawUrl}]");
+            }
+        }
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonReadingLinkSource_NotStored() {
+        // -- S4 M1: cp.Request.LinkSource is a detector
+        using Fixture f = newFixture("on");
+        using (CPClass cp = new(testAppName)) {
+            AddonModel linkSource = f.addAddon(cp, "PageCache flagged LinkSource", "Contensive.Processor.Addons.TestPageCacheLinkSourceAddon", true);
+            PageContentModel page = f.addPage(cp, $"{f.aliasName}-linksource", "<p>linksource</p>", new List<AddonModel> { f.flaggedWidget, linkSource });
+            f.domain.rootPageId = page.id;
+            f.domain.save(cp);
+            cp.core.cacheRuntime.clear();
+            cp.Cache.InvalidateAll();
+        }
+        f.flagPageManagerDependencies("/");
+        using (CPClass cp = new(testAppName, f.request("/"))) {
+            cp.executeRoute();
+            StringAssert.Contains(cp.core.doc.pageCacheBlockReason, "cp.Request.LinkSource read");
+            Assert.AreEqual("", f.storedEntryJson(cp, "/"));
+        }
+    }
+    //
     //====================================================================================================
     // -- modes
     //

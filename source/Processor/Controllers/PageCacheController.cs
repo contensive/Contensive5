@@ -383,7 +383,7 @@ namespace Contensive.Processor.Controllers {
                 hasAuthorizationHeader = core.webServer.requestHeaders != null && core.webServer.requestHeaders.ContainsKey("Authorization"),
                 routeOverride = routeOverride ?? "",
                 remoteMethodAddonArgument = routeRequest ?? "",
-                queryKeys = request?.QueryString != null ? new List<string>(request.QueryString.Keys) : new List<string>(),
+                queryKeys = getQueryKeys(request),
                 ignoreQueryKeys = core.siteProperties.getText(spPageCacheIgnoreQueryKeys, PageCachePolicy.defaultIgnoreQueryKeys),
                 cookieNames = new List<string>(core.webServer.requestCookies.Keys),
                 sessionCookieNames = getSessionCookieNames(core),
@@ -391,6 +391,16 @@ namespace Contensive.Processor.Controllers {
                 isAdminRoute = routeType == RouteMapModel.RouteTypeEnum.admin,
                 isRemoteMethodOrLinkForwardRoute = routeType == RouteMapModel.RouteTypeEnum.remoteMethod || routeType == RouteMapModel.RouteTypeEnum.linkForward
             };
+        }
+        //
+        /// <summary>
+        /// S4 M1: the query segment names from the raw url (nameless segments included as empty names), plus the parsed query string keys
+        /// (default-deny: a key in either list must be allowlisted).
+        /// </summary>
+        private static List<string> getQueryKeys(HttpContextRequest request) {
+            List<string> result = PageCachePolicy.parseRawQueryKeys(request?.RawUrl);
+            if (request?.QueryString != null) { result.AddRange(request.QueryString.Keys); }
+            return result;
         }
         //
         internal static List<string> getSessionCookieNames(CoreController core) {

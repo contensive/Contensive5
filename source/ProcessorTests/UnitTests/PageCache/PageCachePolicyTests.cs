@@ -275,6 +275,50 @@ public class PageCachePolicyTests {
     }
     //
     //====================================================================================================
+    // -- raw query (S4 M1)
+    //
+    [TestMethod]
+    public void RawQuery_ParseNames() {
+        CollectionAssert.AreEqual(new List<string>(), PageCachePolicy.parseRawQueryKeys(null));
+        CollectionAssert.AreEqual(new List<string>(), PageCachePolicy.parseRawQueryKeys("/about"));
+        CollectionAssert.AreEqual(new List<string> { "" }, PageCachePolicy.parseRawQueryKeys("/about?"));
+        CollectionAssert.AreEqual(new List<string> { "" }, PageCachePolicy.parseRawQueryKeys("/about?junk"));
+        CollectionAssert.AreEqual(new List<string> { "" }, PageCachePolicy.parseRawQueryKeys("/about?=x"));
+        CollectionAssert.AreEqual(new List<string> { "gclid", "", "utm_source" }, PageCachePolicy.parseRawQueryKeys("/about?gclid=1&&utm_source=2"));
+        CollectionAssert.AreEqual(new List<string> { "gclid", "" }, PageCachePolicy.parseRawQueryKeys("/about?gclid=1&"));
+        CollectionAssert.AreEqual(new List<string> { "utm_source", "a b" }, PageCachePolicy.parseRawQueryKeys("/about?utm%5Fsource=1&a+b=2#frag"));
+        CollectionAssert.AreEqual(new List<string> { "bad%zz" }, PageCachePolicy.parseRawQueryKeys("/about?bad%zz=1"));
+    }
+    //
+    [TestMethod]
+    public void Request_RawQueryWithoutName_NotEligible() {
+        foreach (string rawUrl in new[] { "/alias?junk", "/alias?=x", "/alias?", "/alias?gclid=1&&fbclid=2", "/alias?gclid=1&junk" }) {
+            var facts = eligibleRequest();
+            facts.queryKeys = PageCachePolicy.parseRawQueryKeys(rawUrl);
+            PageCacheRequestDecision decision = PageCachePolicy.getRequestDecision(facts);
+            Assert.IsFalse(decision.eligible, rawUrl);
+            Assert.IsFalse(decision.storeAllowed, rawUrl);
+            Assert.AreEqual("query segment without a name", decision.reason, rawUrl);
+        }
+    }
+    //
+    [TestMethod]
+    public void Request_RawQueryAllowlistedOnly_ServeAllowedStoreRefused() {
+        var facts = eligibleRequest();
+        facts.queryKeys = PageCachePolicy.parseRawQueryKeys("/alias?gclid=abc&utm_source=x");
+        PageCacheRequestDecision decision = PageCachePolicy.getRequestDecision(facts);
+        Assert.IsTrue(decision.eligible);
+        Assert.IsFalse(decision.storeAllowed);
+    }
+    //
+    [TestMethod]
+    public void Request_RawQueryUnknownName_NotEligible() {
+        var facts = eligibleRequest();
+        facts.queryKeys = PageCachePolicy.parseRawQueryKeys("/alias?bid=5");
+        assertNotEligible(facts);
+    }
+    //
+    //====================================================================================================
     // -- cookie allowlist (B3)
     //
     [TestMethod]

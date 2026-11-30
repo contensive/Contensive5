@@ -270,6 +270,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string LinkForwardSource {
             get {
+                // -- page cache detector (S4 M1): the raw requested url, including any query text, read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.LinkForwardSource read");
                 return cp.core.webServer.requestLinkForwardSource;
             }
         }
@@ -280,6 +282,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string LinkSource {
             get {
+                // -- page cache detector (S4 M1): the raw requested url, including any query text, read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.LinkSource read");
                 return cp.core.webServer.requestUrlSource;
             }
         }
