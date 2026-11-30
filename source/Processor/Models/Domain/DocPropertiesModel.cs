@@ -214,7 +214,7 @@ namespace Contensive.Processor.Models.Domain {
         private void pageCacheDetectHeaderSource(string key, DocPropertyModel property) {
             if (property == null) { return; }
             if (property.propertyType != DocPropertyModel.DocPropertyTypesEnum.header && property.propertyType != DocPropertyModel.DocPropertyTypesEnum.serverVariable) { return; }
-            core.doc.pageCacheBlock($"header-sourced doc property {key}");
+            core.doc.pageCacheBlock($"header-sourced doc property {PageCachePolicy.sanitizeForLog(key)}");
         }
         //
         //====================================================================================================

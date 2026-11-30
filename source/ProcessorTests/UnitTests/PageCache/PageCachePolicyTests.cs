@@ -275,6 +275,51 @@ public class PageCachePolicyTests {
     }
     //
     //====================================================================================================
+    // -- log text (S4 m6)
+    //
+    [TestMethod]
+    public void SanitizeForLog_RemovesControlCharactersAndCapsLength() {
+        Assert.AreEqual("", PageCachePolicy.sanitizeForLog(null));
+        Assert.AreEqual("abc", PageCachePolicy.sanitizeForLog("abc"));
+        Assert.AreEqual("evilFAKE LINE", PageCachePolicy.sanitizeForLog("evil\r\nFAKE LINE"));
+        Assert.AreEqual("ab", PageCachePolicy.sanitizeForLog("a\tb\u0000\u0085\u2028\u2029\u001b"));
+        string longText = new string('x', 500);
+        string capped = PageCachePolicy.sanitizeForLog(longText);
+        Assert.AreEqual(PageCachePolicy.logTextMaxLength, capped.Length);
+        Assert.IsTrue(capped.EndsWith("..."));
+        Assert.AreEqual(new string('y', 64), PageCachePolicy.sanitizeForLog(new string('y', 64)), "exactly the cap is kept");
+        Assert.AreEqual(10, PageCachePolicy.sanitizeForLog($"{new string('z', 20)}\n", 10).Length);
+    }
+    //
+    [TestMethod]
+    public void Request_CookieNameWithNewline_ReasonSanitized() {
+        var facts = eligibleRequest();
+        facts.cookieNames = new List<string> { $"bad\r\n{new string('c', 200)}" };
+        PageCacheRequestDecision decision = PageCachePolicy.getRequestDecision(facts);
+        Assert.IsFalse(decision.eligible);
+        Assert.IsTrue(decision.reason.IndexOf('\n') < 0 && decision.reason.IndexOf('\r') < 0, "no CR or LF");
+        Assert.IsTrue(decision.reason.Length < 64 + 40, "capped");
+    }
+    //
+    [TestMethod]
+    public void Request_QueryKeyWithNewline_ReasonSanitized() {
+        var facts = eligibleRequest();
+        facts.queryKeys = PageCachePolicy.parseRawQueryKeys("/about?x%0D%0Ainjected=1");
+        PageCacheRequestDecision decision = PageCachePolicy.getRequestDecision(facts);
+        Assert.IsFalse(decision.eligible);
+        Assert.AreEqual("query key [xinjected] not allowed", decision.reason);
+    }
+    //
+    [TestMethod]
+    public void Store_PathWithNewline_ReasonSanitized() {
+        var facts = storableRender();
+        facts.canonicalRoute = false;
+        facts.requestPathPage = "/a\nb";
+        PageCacheStoreDecision decision = PageCachePolicy.getStoreDecision(facts);
+        CollectionAssert.Contains(decision.reasons, "request path [/ab] is not the canonical path of the page");
+    }
+    //
+    //====================================================================================================
     // -- user errors at store (S4 m5)
     //
     [TestMethod]

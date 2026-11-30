@@ -80,7 +80,18 @@ public class PageCacheObserveAggregatorTests {
         StringAssert.Contains(line, "page cache observe, app [myapp], page [57], decision [would-not-store], reason [addons not page cache safe [*]], count [2]");
         StringAssert.Contains(line, "unflagged addons [Event List; Hero Slider]");
         StringAssert.Contains(line, "samples [addons not page cache safe [12,34] | addons not page cache safe [12]]");
-        Assert.IsFalse(line.Contains('\n'));
+        Assert.IsFalse(line.IndexOf('\n') >= 0);
+    }
+    //
+    [TestMethod]
+    public void VisitorTextWithNewlines_LineHasNoControlCharacters() {
+        // -- S4 m6: a reason with CR/LF from visitor text (a decoded query key) cannot forge a log line
+        var agg = new PageCacheObserveAggregator();
+        agg.record(t0, "app", 0, PageCacheObserveAggregator.decisionNotEligible, new[] { "query key\r\nFAKE LOG LINE" }, null);
+        string line = agg.flush(t0).Single();
+        Assert.IsFalse(line.IndexOf('\n') >= 0, line);
+        Assert.IsFalse(line.IndexOf('\r') >= 0, line);
+        StringAssert.Contains(line, "query keyFAKE LOG LINE");
     }
     //
     [TestMethod]

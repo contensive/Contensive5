@@ -74,7 +74,10 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         internal static string normalizeReason(string reason) {
             if (string.IsNullOrWhiteSpace(reason)) { return "(none)"; }
-            string result = reason.Trim();
+            //
+            // -- S4 m6: no control characters (CR, LF) from visitor text in a log line
+            string result = PageCachePolicy.sanitizeForLog(reason, int.MaxValue - 1).Trim();
+            if (result.Length == 0) { return "(none)"; }
             //
             // -- header-sourced doc property has the (visitor chosen) header name unbracketed
             const string headerPrefix = "header-sourced doc property";
@@ -148,7 +151,7 @@ namespace Contensive.Processor.Controllers {
                     foreach (string name in names) {
                         if (group.addonNames.Count < maxAddonNamesPerGroup) { group.addonNames.Add(name); }
                     }
-                    string sample = rawReason.Length > maxSampleLength ? rawReason.Substring(0, maxSampleLength) : rawReason;
+                    string sample = PageCachePolicy.sanitizeForLog(rawReason, maxSampleLength);
                     if (sample.Length > 0 && group.samples.Count < maxSamplesPerGroup && !group.samples.Contains(sample)) { group.samples.Add(sample); }
                 }
                 requestsSinceFlush++;

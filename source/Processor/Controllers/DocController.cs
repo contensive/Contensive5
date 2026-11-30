@@ -300,6 +300,7 @@ namespace Contensive.Processor.Controllers {
         public string pageCacheBlockReason => string.Join("; ", pageCacheBlockReasons);
         //
         private const int pageCacheMaxBlockReasons = 20;
+        private const int pageCacheMaxBlockReasonLength = 256;
         //
         //====================================================================================================
         /// <summary>
@@ -307,6 +308,9 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         internal void pageCacheBlock(string reason) {
             if (!pageCacheArmed) { return; }
+            //
+            // -- S4 m6: reasons reach the logs and may carry visitor or addon text (cookie and header names)
+            reason = PageCachePolicy.sanitizeForLog(reason, pageCacheMaxBlockReasonLength);
             if (string.IsNullOrEmpty(reason)) { reason = "blocked"; }
             if (pageCacheBlockReasons.Count >= pageCacheMaxBlockReasons) { return; }
             if (pageCacheBlockReasons.Contains(reason)) { return; }

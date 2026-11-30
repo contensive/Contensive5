@@ -195,7 +195,7 @@ namespace Contensive.Processor.Controllers {
             if (facts.anonymousUserResponseId != 0) { return notEligible("site-wide anonymous blocking"); }
             if (facts.stagingGateActive) { return notEligible("staging gate active"); }
             if (string.IsNullOrWhiteSpace(facts.domainName) || facts.domainName.Equals(wildcardDomainName, StringComparison.Ordinal)) { return notEligible("wildcard or unknown domain"); }
-            if (!"GET".Equals(facts.requestMethod, StringComparison.Ordinal)) { return notEligible($"request method [{facts.requestMethod}] is not GET"); }
+            if (!"GET".Equals(facts.requestMethod, StringComparison.Ordinal)) { return notEligible($"request method [{sanitizeForLog(facts.requestMethod)}] is not GET"); }
             if (facts.formCount > 0) { return notEligible("form fields present"); }
             if (facts.fileCount > 0) { return notEligible("uploaded files present"); }
             if (facts.hasAuthorizationHeader) { return notEligible("authorization header present"); }
@@ -214,7 +214,7 @@ namespace Contensive.Processor.Controllers {
                 if (string.IsNullOrEmpty(cookieName)) { continue; }
                 if (sessionCookies.Contains(cookieName)) { continue; }
                 if (matchesAnyPrefix(cookieName, cookiePrefixes)) { continue; }
-                return notEligible($"request cookie [{cookieName}] not allowed");
+                return notEligible($"request cookie [{sanitizeForLog(cookieName)}] not allowed");
             }
             //
             // -- query: only allowlisted keys; allowlisted keys allow a serve but refuse a store (M3)
@@ -228,13 +228,41 @@ namespace Contensive.Processor.Controllers {
                     allowlistedQueryKeyPresent = true;
                     continue;
                 }
-                return notEligible($"query key [{key}] not allowed");
+                return notEligible($"query key [{sanitizeForLog(key)}] not allowed");
             }
             if (allowlistedQueryKeyPresent) {
                 return new PageCacheRequestDecision { eligible = true, storeAllowed = false, reason = "allowlisted query key present" };
             }
             return new PageCacheRequestDecision { eligible = true, storeAllowed = true, reason = "" };
         }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// default length cap of visitor-supplied text (cookie names, query keys, header names, host, path, method) in reasons and logs
+        /// </summary>
+        internal const int logTextMaxLength = 64;
+        //
+        /// <summary>
+        /// S4 m6: make text safe for a log line. Removes control characters (CR, LF, tab, other C0 and C1 characters) and the Unicode line and
+        /// paragraph separators, then caps the length: longer text is cut to maxLength - 3 characters plus "...". Null is empty.
+        /// </summary>
+        internal static string sanitizeForLog(string value, int maxLength) {
+            if (string.IsNullOrEmpty(value)) { return ""; }
+            var result = new StringBuilder(Math.Min(value.Length, Math.Max(0, maxLength) + 1));
+            foreach (char c in value) {
+                if (char.IsControl(c) || c == '\u2028' || c == '\u2029') { continue; }
+                result.Append(c);
+                if (result.Length > maxLength) { break; }
+            }
+            if (result.Length <= maxLength) { return result.ToString(); }
+            if (maxLength <= 3) { return result.ToString(0, Math.Max(0, maxLength)); }
+            return $"{result.ToString(0, maxLength - 3)}...";
+        }
+        //
+        /// <summary>
+        /// sanitizeForLog with the default cap (logTextMaxLength)
+        /// </summary>
+        internal static string sanitizeForLog(string value) => sanitizeForLog(value, logTextMaxLength);
         //
         //====================================================================================================
         /// <summary>
@@ -321,7 +349,7 @@ namespace Contensive.Processor.Controllers {
             // -- response
             if (!isStatusOk(facts.responseStatus)) { result.reasons.Add($"response status [{facts.responseStatus}] is not 200"); }
             if (!string.IsNullOrEmpty(facts.redirectUrl)) { result.reasons.Add("redirect url set"); }
-            if (!isHtmlContentType(facts.contentType)) { result.reasons.Add($"content type [{facts.contentType}] is not text/html"); }
+            if (!isHtmlContentType(facts.contentType)) { result.reasons.Add($"content type [{sanitizeForLog(facts.contentType)}] is not text/html"); }
             if (facts.redirectCalled) { result.reasons.Add("redirect called"); }
             if (facts.errorCount > 0) { result.reasons.Add($"errors during render [{facts.errorCount}]"); }
             if (facts.userErrorCount != 0) { result.reasons.Add($"user errors [{facts.userErrorCount}]"); }
@@ -341,13 +369,13 @@ namespace Contensive.Processor.Controllers {
             if (string.IsNullOrEmpty(facts.domainName) || facts.domainName.Equals(wildcardDomainName, StringComparison.Ordinal)) {
                 result.reasons.Add("wildcard or unknown domain");
             } else if (!string.Equals(facts.requestHost, facts.domainName, StringComparison.Ordinal)) {
-                result.reasons.Add($"request host [{facts.requestHost}] is not exactly the domain name [{facts.domainName}]");
+                result.reasons.Add($"request host [{sanitizeForLog(facts.requestHost)}] is not exactly the domain name [{sanitizeForLog(facts.domainName)}]");
             }
             if (!isDefaultPort(facts.requestSecure, facts.requestPort)) { result.reasons.Add($"request port [{facts.requestPort}] is not the default for the scheme"); }
             //
             // -- canonical path (M2)
             bool isLandingRoot = "/".Equals(facts.requestPathPage, StringComparison.Ordinal) && facts.renderedPageId != 0 && facts.renderedPageId == facts.domainRootPageId;
-            if (!facts.canonicalRoute && !isLandingRoot) { result.reasons.Add($"request path [{facts.requestPathPage}] is not the canonical path of the page"); }
+            if (!facts.canonicalRoute && !isLandingRoot) { result.reasons.Add($"request path [{sanitizeForLog(facts.requestPathPage)}] is not the canonical path of the page"); }
             //
             // -- page chain
             bool hasPage = false;
