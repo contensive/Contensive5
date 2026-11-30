@@ -305,13 +305,6 @@ namespace Contensive.Processor.Models.Domain {
         //
         //====================================================================================================
         /// <summary>
-        /// get a string property
-        /// </summary>
-        /// <param name="propertyName"></param>
-        /// <param name="defaultValue"></param>
-        /// <param name="keyId"></param>
-        /// <returns></returns>
-        /// <summary>
         /// Page cache (S0 C4): visit property keys core reads on every render (debug, edit flags) that never vary for an eligible visitor
         /// (eligibility excludes debugging and authenticated visits), and csrfToken, which has its own detector in getCsrfToken.
         /// </summary>
@@ -323,6 +316,14 @@ namespace Contensive.Processor.Models.Domain {
             return propertyType == PropertyTypeEnum.visit && !string.IsNullOrEmpty(propertyName) && pageCacheExemptVisitKeys.Contains(propertyName);
         }
         //
+        //====================================================================================================
+        /// <summary>
+        /// get a string property
+        /// </summary>
+        /// <param name="propertyName"></param>
+        /// <param name="defaultValue"></param>
+        /// <param name="keyId"></param>
+        /// <returns></returns>
         public string getText(string propertyName, string defaultValue, int keyId) {
             try {
                 string returnString = "";
