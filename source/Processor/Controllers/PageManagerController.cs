@@ -268,6 +268,9 @@ namespace Contensive.Processor.Controllers {
                         //
                         // -- clicked paste, do the paste and clear the cliboard
                         attemptClipboardPaste(core, clipParentContentId, clipParentRecordId);
+                        //
+                        // -- page cache (S0 C10): a paste moves a page on a GET page route, so bump the epoch at the end of the request
+                        PageCacheController.requestEpochBump(core);
                     }
                     modifyLinkQuery(core.doc.refreshQueryString, rnPasteParentContentId, "");
                     modifyLinkQuery(core.doc.refreshQueryString, rnPasteParentRecordId, "");

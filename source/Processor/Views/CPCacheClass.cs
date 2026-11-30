@@ -196,7 +196,12 @@ namespace Contensive.Processor {
         /// Clear all cache values
         /// </summary>
         /// <remarks></remarks>
-        public override void ClearAll() => cp.core.cache.invalidateAll();
+        public override void ClearAll() {
+            cp.core.cache.invalidateAll();
+            //
+            // -- page cache (S0 C6): clock-independent epoch bump, so cached pages miss at once on every server
+            PageCacheController.bumpEpoch(cp.core, "cp.Cache.ClearAll");
+        }
         //
         //====================================================================================================
         /// <summary>
@@ -223,6 +228,9 @@ namespace Contensive.Processor {
         //
         public override void InvalidateAll() {
             cp.core.cache.invalidateAll();
+            //
+            // -- page cache (S0 C6): clock-independent epoch bump, so cached pages miss at once on every server
+            PageCacheController.bumpEpoch(cp.core, "cp.Cache.InvalidateAll");
         }
         //
         //====================================================================================================

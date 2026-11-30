@@ -161,6 +161,11 @@ namespace Contensive.Processor.Controllers {
                     }
                 }
                 //
+                // -- anonymous page cache lookup (mode on: serve a hit, or strip header doc properties and arm the detectors; observe: arm only; off: nothing)
+                if (PageCacheController.tryLookup(core, routeOverride, routeRequest, requestedRoute, out string pageCacheResponse)) {
+                    return pageCacheResponse;
+                }
+                //
                 // -- legacy email intercept methods
                 // todo -- convert email intercept methods to remote methods
                 if (core.docProperties.getInteger(rnEmailOpenFlag) > 0) {
@@ -236,7 +241,10 @@ namespace Contensive.Processor.Controllers {
                         },
                         errorContextMessage = "calling default route addon [" + core.domain.defaultRouteId + "] during execute route method"
                     };
-                    return core.addon.execute(routeAddon, executeContext);
+                    string routeAddonResult = core.addon.execute(routeAddon, executeContext);
+                    //
+                    // -- anonymous page cache store decision, and the per-visit cookie test when it was left out of the render
+                    return PageCacheController.afterRender(core, routeAddon, routeAddonResult);
                 }
                 //
                 // -- unrecognized route and no default route
@@ -246,6 +254,9 @@ namespace Contensive.Processor.Controllers {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 return "";
             } finally {
+                //
+                // -- the page cache detectors are only armed between lookup and store
+                PageCacheController.disarm(core);
                 LogController.log(core, "CoreController executeRoute, exit", BaseClasses.CPLogBaseClass.LogLevel.Trace);
             }
         }
@@ -299,6 +310,7 @@ namespace Contensive.Processor.Controllers {
                     case RouteMapModel.RouteTypeEnum.admin: {
                             //
                             logger.Debug($"{core.logCommonMessage}, tryExecuteRouteDictionary, execute route, admin.");
+                            core.doc.pageCacheRouteType = nameof(RouteMapModel.RouteTypeEnum.admin);
                             //
                             // -- admin site, force platform to 4 until layouts upgraded
                             core.siteProperties.htmlPlatformOverride = 5;
@@ -322,6 +334,7 @@ namespace Contensive.Processor.Controllers {
                             // -- these urls do not support canonic tags
                             //
                             logger.Debug($"{core.logCommonMessage}, tryExecuteRouteDictionary, execute route, remoteMethod, remoteMethodAddonId [{route.remoteMethodAddonId}].");
+                            core.doc.pageCacheRouteType = nameof(RouteMapModel.RouteTypeEnum.remoteMethod);
                             //
                             //
                             // -- remote method

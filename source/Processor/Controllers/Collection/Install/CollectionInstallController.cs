@@ -148,6 +148,7 @@ namespace Contensive.Processor.Controllers {
                         //
                         // -- invalidate cache
                         core.cache.invalidateAll();
+                        PageCacheController.bumpEpoch(core, "collection install");
                     }
                 }
             } catch (Exception ex) {
@@ -926,11 +927,13 @@ namespace Contensive.Processor.Controllers {
                                 //
                                 // -- import complete, flush caches
                                 core.cache.invalidateAll();
+                                PageCacheController.bumpEpoch(core, "collection install");
                                 result = true;
                             }
                             //
                             // -- invalidate cache
                             core.cache.invalidateAll();
+                            PageCacheController.bumpEpoch(core, "collection install");
                         }
                     }
                 }
@@ -1167,6 +1170,7 @@ namespace Contensive.Processor.Controllers {
                     //
                     // -- invalidate cache
                     core.cache.invalidateAll();
+                    PageCacheController.bumpEpoch(core, "collection install");
                 }
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
@@ -1224,6 +1228,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- invalidate cache
                 core.cache.invalidateAll();
+                PageCacheController.bumpEpoch(core, "collection install");
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 returnSuccess = false;

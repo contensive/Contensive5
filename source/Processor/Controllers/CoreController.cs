@@ -824,6 +824,13 @@ namespace Contensive.Processor.Controllers {
                         doc.blockExceptionReporting = true;
                         doc.continueProcessing = false;
                         //
+                        // -- page cache epoch rule (S0 C9): own try/catch, before the viewing insert and the cache dispose, so neither can skip it
+                        try {
+                            PageCacheController.onRequestEnd(this);
+                        } catch (Exception ex) {
+                            logger.Warn(ex, $"{logCommonMessage},page cache epoch rule failed in dispose");
+                        }
+                        //
                         // -- content server object is valid
                         if ((session?.visit != null) && (serverConfig != null) && (appConfig != null) && (appConfig.appStatus == AppConfigBaseModel.AppStatusEnum.ok)) {
                             hint = "40";
