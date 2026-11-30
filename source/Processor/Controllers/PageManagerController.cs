@@ -175,6 +175,13 @@ namespace Contensive.Processor.Controllers {
                 // todo move cookie test to htmlDoc controller
                 // -- Add cookie test
                 bool AllowCookieTest = !core.siteProperties.disableSessionCookies && (core.session.visit.pageVisits == 1);
+                if (AllowCookieTest && core.doc.pageCacheSkipCookieTest) {
+                    //
+                    // -- page cache (step 8): the cookie test carries this visit's token, so it is left out of a render that may be stored.
+                    // -- PageCacheController adds it to this response (and to each hit) instead.
+                    AllowCookieTest = false;
+                    core.doc.pageCacheCookieTestSkipped = true;
+                }
                 if (AllowCookieTest) {
                     core.html.addScriptCode_onLoad("if (document.cookie && document.cookie != null){cj.ajax.qs('" + rnCookieDetect + "=" + SecurityController.encodeToken(core, core.session.visit.id, core.doc.profileStartTime.AddSeconds(30)) + "')};", "Cookie Test");
                 }
