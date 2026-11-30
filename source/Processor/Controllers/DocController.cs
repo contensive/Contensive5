@@ -350,6 +350,12 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         public bool pageCacheHit { get; internal set; }
         //
+        /// <summary>
+        /// Page cache: what the page cache did with this request, for the render profiler. Empty in mode off.
+        /// Mode on: hit, stored, not-stored, store-failed, not-eligible. Mode observe: not-eligible, would-store, would-serve, would-not-store.
+        /// </summary>
+        public string pageCacheOutcome { get; internal set; } = "";
+        //
         //====================================================================================================
         /// <summary>
         /// Page cache: true when this request must bump the page cache epoch at the end of the request (for example a clipboard paste, S0 C10)

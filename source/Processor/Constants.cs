@@ -771,6 +771,7 @@ namespace Contensive.Processor {
         internal const string ButtonBegin = "Begin";
         internal const string ButtonAbort = "Abort";
         internal const string ButtonCreateGUId = "Create New GUID";
+        internal const string ButtonClearPageCache = "Clear Page Cache";
         internal const string ButtonEnable = "Enable";
         internal const string ButtonDisable = "Disable";
         internal const string ButtonMarkReviewed = "Mark Reviewed";

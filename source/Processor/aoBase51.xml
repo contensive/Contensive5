@@ -3532,6 +3532,12 @@
 		<Category><![CDATA[]]></Category>
   </Addon>
 
+  <Addon Name="Clear Page Cache" Guid="{F7E0BCC1-F343-499B-A6BA-EE54BFA567D1}" Type="Tool">
+    <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.ClearPageCacheToolClass]]></DotNetClass>
+    <Admin>Yes</Admin>
+    <Category><![CDATA[Advanced]]></Category>
+  </Addon>
+
   <Addon Name="Find and Replace" Guid="{6BAF313C-434A-4530-AB16-708D1D7DF2A1}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.FindAndReplaceToolClass]]></DotNetClass>
     <Admin>Yes</Admin>

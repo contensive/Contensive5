@@ -122,6 +122,7 @@ namespace Contensive.Processor.Controllers {
                 if (lookup.hit) {
                     response = buildHitResponse(core, lookup.entry);
                     core.doc.pageCacheHit = true;
+                    core.doc.pageCacheOutcome = "hit";
                     logger.Debug($"{core.logCommonMessage},page cache, hit, key [{state.key}], page [{lookup.entry.pageId}]");
                     return true;
                 }
@@ -179,10 +180,12 @@ namespace Contensive.Processor.Controllers {
                         state.epoch,
                         DateTime.UtcNow);
                     bool stored = PageCacheEngine.store(new CoreStore(core), state.key, entry, core.dateTimeNowMockable, getTtlSeconds(core));
+                    core.doc.pageCacheOutcome = stored ? "stored" : "store-failed";
                     logger.Debug($"{core.logCommonMessage},page cache, store [{stored}], key [{state.key}], page [{entry.pageId}]");
                 } else if (state.mode == PageCacheMode.observe) {
                     observeRender(core, state, decision);
                 } else {
+                    core.doc.pageCacheOutcome = "not-stored";
                     logger.Debug($"{core.logCommonMessage},page cache, not stored, key [{state.key}], reasons [{string.Join("; ", decision.reasons)}]");
                 }
             } catch (Exception ex) {
@@ -200,9 +203,11 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// Observe mode, a request that is not eligible (tryLookup). Counted by reason, no page id (the page is not rendered yet). Never throws.
+        /// A request that is not eligible (tryLookup): sets the profiler outcome, and in observe mode counts it by reason, no page id (the page is not rendered yet). Never throws.
         /// </summary>
         private static void observeNotEligible(CoreController core, PageCacheMode mode, string reason) {
+            if (mode == PageCacheMode.off) { return; }
+            core.doc.pageCacheOutcome = PageCacheObserveAggregator.decisionNotEligible;
             if (mode != PageCacheMode.observe) { return; }
             try {
                 writeObserveLines(observeAggregator.record(DateTime.UtcNow, core.appConfig?.name ?? "", 0, PageCacheObserveAggregator.decisionNotEligible, new[] { reason }, null));
@@ -224,6 +229,7 @@ namespace Contensive.Processor.Controllers {
                 int pageId = core.doc.pageController.page?.id ?? 0;
                 if (decision.store) {
                     string outcome = observeAggregator.simulateServe(scope, state.key, nowUtc, getTtlSeconds(core)) ? PageCacheObserveAggregator.decisionWouldServe : PageCacheObserveAggregator.decisionWouldStore;
+                    core.doc.pageCacheOutcome = outcome;
                     writeObserveLines(observeAggregator.record(nowUtc, scope, pageId, outcome, null, null));
                     return;
                 }
@@ -233,6 +239,7 @@ namespace Contensive.Processor.Controllers {
                     AddonModel addon = addonCache?.create(addonId);
                     addonNames.Add(addon != null && !string.IsNullOrEmpty(addon.name) ? addon.name : $"addon id {addonId}");
                 }
+                core.doc.pageCacheOutcome = PageCacheObserveAggregator.decisionWouldNotStore;
                 writeObserveLines(observeAggregator.record(nowUtc, scope, pageId, PageCacheObserveAggregator.decisionWouldNotStore, decision.reasons, addonNames));
             } catch (Exception ex) {
                 logger.Warn(ex, $"{core.logCommonMessage},page cache observe logging failed");
@@ -268,9 +275,17 @@ namespace Contensive.Processor.Controllers {
         /// un-flagged addon takes effect at once on every server. Does nothing in mode off. Never throws.
         /// </summary>
         public static void bumpEpoch(CoreController core, string reason) {
+            bumpEpoch(core, reason, false);
+        }
+        //
+        /// <summary>
+        /// Bump the epoch now. With ignoreMode an explicit admin request (Clear Page Cache tool) bumps even in mode off, so entries stored
+        /// in an earlier on period are not served if the mode is switched on again. Never throws.
+        /// </summary>
+        public static void bumpEpoch(CoreController core, string reason, bool ignoreMode) {
             try {
                 if (core == null) { return; }
-                if (getMode(core) == PageCacheMode.off) { return; }
+                if (!ignoreMode && getMode(core) == PageCacheMode.off) { return; }
                 bool bumped = PageCacheEngine.bumpEpoch(new CoreStore(core), core.dateTimeNowMockable);
                 logger.Debug($"{core.logCommonMessage},page cache, epoch bump [{bumped}], reason [{reason}]");
             } catch (Exception ex) {

@@ -263,10 +263,10 @@ namespace Contensive.BaseModels {
             /// </summary>
             public bool? objectCacheActive { get; set; }
             /// <summary>
-            /// True if a page cache (full-response/HTML output cache) is active. WordPress only; null for
-            /// Contensive, which has no such mechanism -- its only cache (CacheController / cp.Cache) stores
-            /// arbitrary app-level objects (records, dictionaries, addon lists, etc.), never whole rendered
-            /// responses, so there is nothing analogous to a WordPress page-cache plugin to report here.
+            /// True if a page cache (full-response/HTML output cache) is active. WordPress: a page-cache plugin.
+            /// Contensive: true when the anonymous page cache is serving pages, i.e. the site property
+            /// "Page Cache Mode" is "on". False for "observe" (it only logs, never serves or stores) and for "off"
+            /// (the default). The object cache (CacheController / cp.Cache) is reported by objectCacheActive.
             /// </summary>
             public bool? pageCacheActive { get; set; }
             /// <summary>

@@ -260,6 +260,8 @@ namespace Contensive.Processor.Controllers {
             sb.Append($"<!-- renderProfile renderMs={ticksToMs(render):0.0} sql={sqlCount}/{ticksToMs(sqlTicks):0.0}");
             sb.Append($" cache l1={tierText(CacheTier.L1, this)} remote={tierText(CacheTier.Remote, this)} memory={tierText(CacheTier.LocalMemory, this)} file={tierText(CacheTier.LocalFile, this)}");
             sb.Append($" l1neg={l1Negative} deps={dependencyChecks} redisConnectMs={ticksToMs(redisConnectTicks):0.0} cold={coldText}");
+            string pageCacheOutcome = core?.doc?.pageCacheOutcome ?? "";
+            if (!string.IsNullOrEmpty(pageCacheOutcome)) { sb.Append($" pageCache={getSafeCommentText(pageCacheOutcome)}"); }
             foreach (AddonStat a in addonStats.OrderByDescending(x => x.exclusiveTicks).Take(15)) {
                 string safeName = getSafeCommentText(a.name);
                 sb.Append($"\n addon {a.id} {safeName} n={a.count} incl={ticksToMs(a.inclusiveTicks):0.0}ms excl={ticksToMs(a.exclusiveTicks):0.0}ms");
@@ -314,6 +316,12 @@ namespace Contensive.Processor.Controllers {
             public SqlDto sql { get; set; }
             public CacheDto cache { get; set; }
             public List<AddonDto> addons { get; set; }
+            /// <summary>page cache outcome (hit, stored, not-stored, would-store, ...). Left out in mode off. Added after the existing fields.</summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public string pageCache { get; set; }
+            /// <summary>true when the response was served from the page cache. Left out in mode off</summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public bool? pageCacheHit { get; set; }
         }
         private TierDto tierDto(CacheTier t) { return new TierDto { hit = cacheHits(t), miss = cacheMisses(t), ms = Math.Round(ticksToMs(cacheTicks(t)), 2) }; }
         //
@@ -353,6 +361,11 @@ namespace Contensive.Processor.Controllers {
                     inclMs = Math.Round(ticksToMs(a.inclusiveTicks), 2), exclMs = Math.Round(ticksToMs(a.exclusiveTicks), 2)
                 }).ToList()
             };
+            string pageCacheOutcome = core?.doc?.pageCacheOutcome ?? "";
+            if (!string.IsNullOrEmpty(pageCacheOutcome)) {
+                dto.pageCache = pageCacheOutcome;
+                dto.pageCacheHit = core.doc.pageCacheHit;
+            }
             return JsonConvert.SerializeObject(dto);
         }
         //

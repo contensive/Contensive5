@@ -634,4 +634,109 @@ public class PageCacheIntegrationTests {
             Assert.AreEqual("epoch-guest", cp.core.cache.getText(PageCachePolicy.epochCacheKey));
         }
     }
+    //
+    //====================================================================================================
+    // -- step 12: observe outcome, admin Clear Page Cache, profiler tagging, aoStatus
+    //
+    [TestMethod]
+    public void ObserveMode_Outcome_WouldStoreThenWouldServe_NothingStored() {
+        using Fixture f = newFixture("observe");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            Assert.AreEqual(PageCacheObserveAggregator.decisionWouldStore, cp.core.doc.pageCacheOutcome, "first request for the key");
+            Assert.AreEqual("", f.storedEntryJson(cp, path), "observe never stores");
+        }
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            Assert.AreEqual(PageCacheObserveAggregator.decisionWouldServe, cp.core.doc.pageCacheOutcome, "repeat inside the ttl, simulated");
+            Assert.IsFalse(cp.core.doc.pageCacheHit, "observe never serves");
+            Assert.AreEqual("", f.storedEntryJson(cp, path));
+        }
+    }
+    //
+    [TestMethod]
+    public void ObserveMode_UnknownRequest_NotEligibleOutcome() {
+        using Fixture f = newFixture("observe");
+        using (CPClass cp = new(testAppName, f.request("/?not-allowlisted-key=1"))) {
+            cp.executeRoute();
+            Assert.AreEqual(PageCacheObserveAggregator.decisionNotEligible, cp.core.doc.pageCacheOutcome);
+            Assert.IsFalse(cp.core.profiler.getLogJson(cp.core).Length == 0);
+            StringAssert.Contains(cp.core.profiler.getLogJson(cp.core), "\"pageCache\":\"not-eligible\"");
+        }
+    }
+    //
+    [TestMethod]
+    public void OffMode_ProfilerJsonHasNoPageCacheFields() {
+        using Fixture f = newFixture("off");
+        using (CPClass cp = new(testAppName, f.request($"/{f.aliasName}"))) {
+            cp.executeRoute();
+            string json = cp.core.profiler.getLogJson(cp.core);
+            Assert.IsFalse(json.Contains("pageCache"), json);
+        }
+    }
+    //
+    [TestMethod]
+    public void OnMode_ProfilerTagsStoredThenHit() {
+        using Fixture f = newFixture("on");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            StringAssert.Contains(cp.core.profiler.getLogJson(cp.core), "\"pageCache\":\"stored\",\"pageCacheHit\":false");
+        }
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            StringAssert.Contains(cp.core.profiler.getLogJson(cp.core), "\"pageCache\":\"hit\",\"pageCacheHit\":true");
+            StringAssert.Contains(cp.core.profiler.getHtmlComment(cp.core), "pageCache=hit");
+        }
+    }
+    //
+    [TestMethod]
+    public void ClearPageCacheTool_BumpsEpoch_NextRequestMisses() {
+        using Fixture f = newFixture("on");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        using (CPClass cp = new(testAppName, f.request(path))) { cp.executeRoute(); }
+        PersonModel admin;
+        using (CPClass cp = new(testAppName)) { admin = f.addPerson(cp, (int)PersonTypeEnum.Contact, true); }
+        string epochBefore;
+        using (CPClass cp = new(testAppName)) {
+            epochBefore = cp.core.cache.getText(PageCachePolicy.epochCacheKey);
+            Assert.AreNotEqual("", epochBefore);
+            cp.User.LoginByID(admin.id);
+            cp.Doc.SetProperty("button", "Clear Page Cache");
+            string html = Contensive.Processor.Addons.Tools.ClearPageCacheToolClass.get(cp.core);
+            StringAssert.Contains(html, "The page cache was cleared.");
+            Assert.AreNotEqual(epochBefore, cp.core.cache.getText(PageCachePolicy.epochCacheKey), "the tool bumps the epoch");
+        }
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            Assert.IsFalse(cp.core.doc.pageCacheHit, "the next request misses");
+        }
+    }
+    //
+    [TestMethod]
+    public void ClearPageCacheTool_Guest_DoesNotBump() {
+        using Fixture f = newFixture("on");
+        using (CPClass cp = new(testAppName)) {
+            cp.core.cache.storeObject(PageCachePolicy.epochCacheKey, "epoch-tool-guest");
+            cp.Doc.SetProperty("button", "Clear Page Cache");
+            Contensive.Processor.Addons.Tools.ClearPageCacheToolClass.get(cp.core);
+            Assert.AreEqual("epoch-tool-guest", cp.core.cache.getText(PageCachePolicy.epochCacheKey), "not an administrator");
+        }
+    }
+    //
+    [TestMethod]
+    public void AoStatus_PageCacheActive_FollowsMode() {
+        using Fixture f = newFixture("on");
+        using (CPClass cp = new(testAppName)) {
+            Assert.IsTrue(Contensive.Addons.Status.PerformanceDiagnosticsController.GetPageCacheActive(cp));
+            f.setSiteProperty(cp, PageCacheControllerNames.mode, "observe");
+            Assert.IsFalse(Contensive.Addons.Status.PerformanceDiagnosticsController.GetPageCacheActive(cp), "observe is not active");
+            f.setSiteProperty(cp, PageCacheControllerNames.mode, "off");
+            Assert.IsFalse(Contensive.Addons.Status.PerformanceDiagnosticsController.GetPageCacheActive(cp));
+        }
+    }
 }

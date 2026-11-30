@@ -28,13 +28,34 @@ namespace Contensive.Addons.Status {
                     memoryUsageBytes = GetProcessMemoryUsageBytes(cp),
                     memoryUsagePercent = null,
                     objectCacheActive = GetObjectCacheActive(cp),
-                    pageCacheActive = null,
+                    pageCacheActive = GetPageCacheActive(cp),
                     cronBacklogged = null
                 };
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex, "PerformanceDiagnosticsController.GetPerformanceInfo");
                 return null;
             }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// True if the Contensive anonymous page cache is serving pages: the site property Page Cache Mode is "on".
+        /// Mode "observe" only logs, so it is false. Mode "off" (the default) and any unknown value are false.
+        /// </summary>
+        public static bool GetPageCacheActive(CPBaseClass cp) {
+            try {
+                return IsPageCacheModeOn(cp.Site.GetText("Page Cache Mode", "off"));
+            } catch (Exception ex) {
+                cp.Site.ErrorReport(ex, "PerformanceDiagnosticsController.GetPageCacheActive");
+                return false;
+            }
+        }
+        //
+        /// <summary>
+        /// True only for the value "on" (case-insensitive, trimmed), the same parse the core page cache uses.
+        /// </summary>
+        public static bool IsPageCacheModeOn(string modeText) {
+            return string.Equals((modeText ?? "").Trim(), "on", StringComparison.OrdinalIgnoreCase);
         }
         //
         //====================================================================================================

@@ -82,8 +82,9 @@ namespace Contensive.Processor.Controllers {
             string previous;
             do {
                 previous = result;
-                result = bracketValues.Replace(result, "[*]");
+                result = bracketValues.Replace(result, "\u0001");
             } while (!string.Equals(previous, result, StringComparison.Ordinal));
+            result = result.Replace("\u0001", "[*]");
             return result.Length > maxReasonLength ? result.Substring(0, maxReasonLength) : result;
         }
         //
