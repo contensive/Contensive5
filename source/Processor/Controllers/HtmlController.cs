@@ -2929,6 +2929,7 @@ namespace Contensive.Processor.Controllers {
                     + Environment.NewLine + "</html>"
                     + "";
             } catch (Exception ex) {
+                core.doc.pageCacheCountError();
                 logger.Error(ex, $"{core.logCommonMessage}");
             }
             return result;

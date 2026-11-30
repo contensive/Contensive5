@@ -626,6 +626,7 @@ namespace Contensive.Processor.Controllers {
                             } catch (Exception ex) {
                                 //
                                 // -- exeption in outside code
+                                core.doc.pageCacheCountError();
                                 logger.Error(ex, $"{core.logCommonMessage}, Exception in dotnet component of addon [{getAddonDescription(core, addon)}]");
                             }
                         }
@@ -727,6 +728,7 @@ namespace Contensive.Processor.Controllers {
                     }
                 }
             } catch (Exception ex) {
+                core.doc.pageCacheCountError();
                 logger.Error(ex, $"hint [{hint}], {core.logCommonMessage}");
             } finally {
                 //

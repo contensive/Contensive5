@@ -88,6 +88,9 @@ namespace Contensive.Processor.Controllers {
         /// <param name="level"></param>
         public static void log(CoreController core, string message, BaseClasses.CPLogBaseClass.LogLevel level) {
             try {
+                //
+                // -- page cache: count errors for this request (a render with errors is never stored)
+                if (level == BaseClasses.CPLogBaseClass.LogLevel.Error || level == BaseClasses.CPLogBaseClass.LogLevel.Fatal) { core?.doc.pageCacheCountError(); }
                 string messageLine = core.logCommonMessage + "," + message;
                 logger.Log(typeof(LogController), new LogEventInfo(getNLogLogLevel(level), logger.Name, messageLine));
             } catch (Exception) {

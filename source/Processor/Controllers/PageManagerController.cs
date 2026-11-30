@@ -1058,6 +1058,7 @@ namespace Contensive.Processor.Controllers {
                     return core.webServer.redirect(core.doc.redirectLink, core.doc.redirectReason, core.doc.redirectBecausePageNotFound);
                 }
             } catch (Exception ex) {
+                core.doc.pageCacheCountError();
                 logger.Error(ex, $"{core.logCommonMessage}");
             }
             return result;

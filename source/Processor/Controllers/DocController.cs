@@ -257,6 +257,30 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Page cache: number of errors logged during this request (LogController.log at Error or Fatal, which includes cp.Site.ErrorReport,
+        /// cp.Log.Error and cp.Log.Fatal, and the exception swallow sites in the render path). A render with errors is never stored in the page cache.
+        /// Bookkeeping only; it does not change behaviour. Kept separate from errorList so LinkForwardAutoInsert is unaffected.
+        /// Errors logged directly through NLog elsewhere are not counted (design 6.2.2, D5).
+        /// </summary>
+        public int pageCacheErrorCount { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: true when WebServerController.redirect was called during this request (any overload, including the
+        /// guard paths that return a "Redirecting to" message without setting a redirect). A render after a redirect call is never stored.
+        /// </summary>
+        public bool pageCacheRedirectCalled { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: count one error for this request.
+        /// </summary>
+        internal void pageCacheCountError() {
+            pageCacheErrorCount++;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// List of test points displayed on debug footer
         /// </summary>
         public string testPointMessage { get; set; } = "";

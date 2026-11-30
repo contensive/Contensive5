@@ -762,6 +762,10 @@ namespace Contensive.Processor.Controllers {
         /// <param name="allowDebugMessage">If true, when visit property debugging is enabled, the routine returns </param>
         public string redirect(string srcUrl_nonEncoded, string redirectReason, bool isPageNotFound, bool allowDebugMessage, bool isPermanentRedirect) {
             string result = HtmlController.div($"Redirecting to [{srcUrl_nonEncoded}], reason [{redirectReason}]", "ccWarningBox");
+            //
+            // -- page cache: any redirect call, including the guard paths below that only return the message, blocks storing this render.
+            // -- the other redirect overloads all call this one.
+            core.doc.pageCacheRedirectCalled = true;
             try {
                 if (httpContext?.Response == null) return result;
 
