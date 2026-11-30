@@ -541,6 +541,28 @@ public class PageCacheIntegrationTests {
         }
     }
     //
+    [TestMethod]
+    public void OnNewVisitOnlyAddon_Unflagged_AddsVisitHeadTag_NotStored() {
+        // -- S4 B1: an unflagged addon that only runs as OnNewVisit (before the lookup, not on the page) adds a head tag with the visit id.
+        // -- The first page of the visit is the miss that would be stored, so it must not be stored
+        using Fixture f = newFixture("on");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        AddonModel onNewVisit;
+        using (CPClass cp = new(testAppName)) {
+            onNewVisit = f.addAddon(cp, "PageCache unflagged OnNewVisit head tag", "Contensive.Processor.Addons.TestPageCacheVisitHeadTagAddon", false);
+            onNewVisit.onNewVisitEvent = true;
+            onNewVisit.save(cp);
+            cp.core.cacheRuntime.clear();
+            cp.Cache.InvalidateAll();
+        }
+        using (CPClass cp = new(testAppName, f.request(path))) {
+            cp.executeRoute();
+            Assert.IsTrue(cp.core.doc.pageCacheAddonIds.Contains(onNewVisit.id), $"B1: the OnNewVisit addon counts as executed in this render. {reasons(cp)}");
+            Assert.AreEqual("", f.storedEntryJson(cp, path), "not stored");
+        }
+    }
+    //
     //====================================================================================================
     // -- modes
     //

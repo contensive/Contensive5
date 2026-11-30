@@ -323,6 +323,10 @@ namespace Contensive.Processor.Controllers {
             core.doc.pageCacheState = state;
             core.doc.pageCacheBlockReasons.Clear();
             core.doc.pageCacheAddonIds.Clear();
+            //
+            // -- S4 B1: addons that ran before the lookup (OnNewVisit, the authentication event) can add head tags, scripts or body html
+            // -- to this document, so they count as executed in this render and must be page cache safe too
+            foreach (int addonId in core.doc.addonsExecuted) { core.doc.pageCacheAddonIds.Add(addonId); }
             core.doc.pageCacheSkipCookieTest = skipCookieTest;
             core.doc.pageCacheArmed = true;
         }
