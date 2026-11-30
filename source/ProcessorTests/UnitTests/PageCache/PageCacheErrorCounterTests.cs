@@ -129,14 +129,16 @@ public class PageCacheErrorCounterTests {
             linkAlias.save(cp);
             cp.core.routeMapRebuild();
             try {
-                int before = cp.core.doc.pageCacheErrorCount;
                 //
-                // act
-                string doc = cp.executeRoute($"/{testPage.name}");
+                // act: render in a fresh core, so the runtime addon cache and route map include the addon and page created above
+                using CPClass cpRender = new(testAppName, TestHttpContext.createForRoute($"/{testPage.name}"));
+                cpRender.core.siteProperties.anonymousUserResponseID = 0;
+                int before = cpRender.core.doc.pageCacheErrorCount;
+                string doc = cpRender.executeRoute($"/{testPage.name}");
                 //
                 // assert: the page is still returned (as today) but the error is counted
-                Assert.IsTrue(doc.ToLowerInvariant().Contains("<body"), "page returned");
-                Assert.IsTrue(cp.core.doc.pageCacheErrorCount > before, "widget exception counted");
+                Assert.IsTrue(doc.ToLowerInvariant().IndexOf("<body", StringComparison.Ordinal) >= 0, "page returned");
+                Assert.IsTrue(cpRender.core.doc.pageCacheErrorCount > before, "widget exception counted");
             } finally {
                 DbBaseModel.delete<LinkAliasModel>(cp, linkAlias.id);
                 DbBaseModel.delete<PageContentModel>(cp, testPage.id);
@@ -221,9 +223,11 @@ public class PageCacheErrorCounterTests {
     public void Redirect_BlankLinkGuard_SetsFlag() {
         // -- M1: the blank-link guard returns a "Redirecting to" message with no redirect url set; it must still block storing
         using CPClass cp = new(testAppName, webContext());
+        // -- core start-up may already have set a redirect (e.g. a domain rule on the test app), so check the guard does not change it
+        string redirectBefore = cp.core.webServer.httpContext.Response.redirectUrl;
         string result = cp.core.webServer.redirect("", "page cache test", false, false, false);
-        Assert.IsTrue(result.Contains("Redirecting to"));
-        Assert.IsTrue(string.IsNullOrEmpty(cp.core.webServer.httpContext.Response.redirectUrl), "no redirect set");
+        Assert.IsTrue(result.IndexOf("Redirecting to", StringComparison.Ordinal) >= 0);
+        Assert.AreEqual(redirectBefore, cp.core.webServer.httpContext.Response.redirectUrl, "blank-link guard set no redirect");
         Assert.IsTrue(cp.core.doc.pageCacheRedirectCalled);
     }
     //
