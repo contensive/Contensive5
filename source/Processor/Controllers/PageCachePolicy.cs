@@ -1,0 +1,388 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+//
+namespace Contensive.Processor.Controllers {
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Site property "Page Cache Mode". Off is the default and any unknown value is off.
+    /// </summary>
+    internal enum PageCacheMode {
+        off = 0,
+        observe = 1,
+        on = 2
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Request facts used by the anonymous page cache eligibility rule. Filled by the caller from core
+    /// (webServer, domain, siteProperties, routeMap). Plain values only, so the policy stays pure.
+    /// </summary>
+    internal sealed class PageCacheRequestFacts {
+        /// <summary>site property Page Cache Mode</summary>
+        public PageCacheMode mode { get; set; } = PageCacheMode.off;
+        /// <summary>site property anonymousUserResponseID; non-zero means site-wide anonymous blocking</summary>
+        public int anonymousUserResponseId { get; set; }
+        /// <summary>true when the staging gate passphrase is set</summary>
+        public bool stagingGateActive { get; set; }
+        /// <summary>core.domain.name of the domain record the request was mapped to ("*" for the wildcard domain)</summary>
+        public string domainName { get; set; } = "";
+        /// <summary>core.webServer.requestMethod (REQUEST_METHOD server variable, upper case)</summary>
+        public string requestMethod { get; set; } = "";
+        /// <summary>number of form fields</summary>
+        public int formCount { get; set; }
+        /// <summary>number of uploaded files</summary>
+        public int fileCount { get; set; }
+        /// <summary>true if the request has an Authorization header</summary>
+        public bool hasAuthorizationHeader { get; set; }
+        /// <summary>executeRoute routeOverride argument</summary>
+        public string routeOverride { get; set; } = "";
+        /// <summary>the remotemethodaddon argument from doc properties (can come from a header)</summary>
+        public string remoteMethodAddonArgument { get; set; } = "";
+        /// <summary>names of the query string keys</summary>
+        public IEnumerable<string> queryKeys { get; set; } = Array.Empty<string>();
+        /// <summary>site property Page Cache Ignore Query Keys (comma list). Keys in this list do not make a request ineligible, but a request carrying them is never stored</summary>
+        public string ignoreQueryKeys { get; set; } = "";
+        /// <summary>names of the request cookies</summary>
+        public IEnumerable<string> cookieNames { get; set; } = Array.Empty<string>();
+        /// <summary>the session cookie names (visit and visitor, with the cookie prefix)</summary>
+        public IEnumerable<string> sessionCookieNames { get; set; } = Array.Empty<string>();
+        /// <summary>site property Page Cache Ignore Cookies (comma list of case-sensitive name prefixes)</summary>
+        public string ignoreCookiePrefixes { get; set; } = "";
+        /// <summary>true if the request path is the admin route</summary>
+        public bool isAdminRoute { get; set; }
+        /// <summary>true if the route dictionary resolves the path to a remote method or link forward</summary>
+        public bool isRemoteMethodOrLinkForwardRoute { get; set; }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Request eligibility result. eligible means the request may be served from the cache (a lookup is allowed).
+    /// storeAllowed means a miss may also be stored; it is false when the request carried allowlisted query keys (M3).
+    /// </summary>
+    internal sealed class PageCacheRequestDecision {
+        public bool eligible { get; set; }
+        public bool storeAllowed { get; set; }
+        /// <summary>the first reason the request is not eligible, or the reason store is refused. Empty when eligible and store is allowed</summary>
+        public string reason { get; set; } = "";
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// One page in the chain from the rendered page up to the root, for the store rule.
+    /// </summary>
+    internal sealed class PageCachePageFacts {
+        public int id { get; set; }
+        public bool blockContent { get; set; }
+        public bool blockPage { get; set; }
+        public bool blockPageCache { get; set; }
+        public int triggerConditionId { get; set; }
+        public bool allowHitNotification { get; set; }
+        public int contactMemberId { get; set; }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Facts collected after the render, for the store rule (design 6.2.2 plus S0 C1 and C3).
+    /// </summary>
+    internal sealed class PageCacheStoreFacts {
+        /// <summary>the request decision made at lookup</summary>
+        public PageCacheRequestDecision requestDecision { get; set; }
+        /// <summary>response status, e.g. "200 OK"</summary>
+        public string responseStatus { get; set; } = "";
+        /// <summary>response redirect url</summary>
+        public string redirectUrl { get; set; } = "";
+        /// <summary>response content type</summary>
+        public string contentType { get; set; } = "";
+        /// <summary>the rendered document</summary>
+        public string html { get; set; } = "";
+        /// <summary>site property Page Cache Max Kb</summary>
+        public int maxKb { get; set; } = PageCachePolicy.defaultMaxKb;
+        /// <summary>every addon id executed while the cache was armed (S0 C1: every execute, including repeats and dependencies)</summary>
+        public IEnumerable<int> executedAddonIds { get; set; } = Array.Empty<int>();
+        /// <summary>pageCacheSafe of each known addon id (from the addon cache). An id that is missing is unsafe (inactive or deleted)</summary>
+        public IDictionary<int, bool> addonPageCacheSafe { get; set; } = new Dictionary<int, bool>();
+        /// <summary>core.doc.pageCacheCanonicalRoute: the request path is the exact link alias of the rendered page</summary>
+        public bool canonicalRoute { get; set; }
+        /// <summary>the request path (core.webServer.requestPathPage), exact case</summary>
+        public string requestPathPage { get; set; } = "";
+        /// <summary>the id of the rendered page</summary>
+        public int renderedPageId { get; set; }
+        /// <summary>core.domain.rootPageId</summary>
+        public int domainRootPageId { get; set; }
+        /// <summary>core.domain.name</summary>
+        public string domainName { get; set; } = "";
+        /// <summary>the request host as received (core.webServer.requestDomain), not normalized</summary>
+        public string requestHost { get; set; } = "";
+        /// <summary>true for https</summary>
+        public bool requestSecure { get; set; }
+        /// <summary>the request port (0 when unknown)</summary>
+        public int requestPort { get; set; }
+        /// <summary>core.doc.pageCacheBlockReason (detectors, cp.Doc.BlockPageCache, csrf, cookie set)</summary>
+        public string blockReason { get; set; } = "";
+        /// <summary>core.doc.pageCacheErrorCount</summary>
+        public int errorCount { get; set; }
+        /// <summary>core.doc.pageCacheRedirectCalled</summary>
+        public bool redirectCalled { get; set; }
+        /// <summary>the rendered page and its ancestors</summary>
+        public IEnumerable<PageCachePageFacts> pageChain { get; set; } = Array.Empty<PageCachePageFacts>();
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Store rule result. All failing conditions are listed (for observe mode), plus the executed addon ids that are not cache-safe.
+    /// </summary>
+    internal sealed class PageCacheStoreDecision {
+        public bool store { get; set; }
+        public List<string> reasons { get; } = new List<string>();
+        public List<int> unflaggedAddonIds { get; } = new List<int>();
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Pure decision rules for the anonymous page cache (design 6.2, 6.3; S0 corrections C1, C3).
+    /// No database or core access here so it can be unit tested. Default-deny: any missing or unknown input means
+    /// not eligible or not stored. This file is also compiled into ProcessorTests (linked source) because Processor is strong-named.
+    /// </summary>
+    internal static class PageCachePolicy {
+        //
+        /// <summary>default for site property Page Cache Ignore Query Keys</summary>
+        internal const string defaultIgnoreQueryKeys = "utm_source,utm_medium,utm_campaign,utm_term,utm_content,gclid,fbclid,msclkid";
+        /// <summary>suggested default for site property Page Cache Ignore Cookies (D9: the final list comes from observe mode)</summary>
+        internal const string defaultIgnoreCookiePrefixes = "_ga,_gid,_gcl_,_fbp,_clck,_clsk";
+        /// <summary>default for site property Page Cache Seconds (D6)</summary>
+        internal const int defaultTtlSeconds = 300;
+        /// <summary>default for site property Page Cache Max Kb</summary>
+        internal const int defaultMaxKb = 512;
+        /// <summary>the name of the wildcard domain</summary>
+        internal const string wildcardDomainName = "*";
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Parse the site property Page Cache Mode. Anything other than "observe" or "on" (case-insensitive) is off.
+        /// </summary>
+        internal static PageCacheMode parseMode(string value) {
+            string mode = (value ?? "").Trim();
+            if (mode.Equals("on", StringComparison.OrdinalIgnoreCase)) { return PageCacheMode.on; }
+            if (mode.Equals("observe", StringComparison.OrdinalIgnoreCase)) { return PageCacheMode.observe; }
+            return PageCacheMode.off;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Split a comma list into trimmed, non-empty entries.
+        /// </summary>
+        internal static List<string> splitList(string commaList) {
+            var result = new List<string>();
+            if (string.IsNullOrWhiteSpace(commaList)) { return result; }
+            foreach (string item in commaList.Split(',')) {
+                string trimmed = item.Trim();
+                if (trimmed.Length > 0) { result.Add(trimmed); }
+            }
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Request eligibility (design 6.2 Site and Request). Session and doc conditions are separate (isSessionEligible, isDocEligible).
+        /// </summary>
+        internal static PageCacheRequestDecision getRequestDecision(PageCacheRequestFacts facts) {
+            if (facts == null) { return notEligible("no request facts"); }
+            if (facts.mode == PageCacheMode.off) { return notEligible("page cache mode off"); }
+            if (facts.anonymousUserResponseId != 0) { return notEligible("site-wide anonymous blocking"); }
+            if (facts.stagingGateActive) { return notEligible("staging gate active"); }
+            if (string.IsNullOrWhiteSpace(facts.domainName) || facts.domainName.Equals(wildcardDomainName, StringComparison.Ordinal)) { return notEligible("wildcard or unknown domain"); }
+            if (!"GET".Equals(facts.requestMethod, StringComparison.Ordinal)) { return notEligible($"request method [{facts.requestMethod}] is not GET"); }
+            if (facts.formCount > 0) { return notEligible("form fields present"); }
+            if (facts.fileCount > 0) { return notEligible("uploaded files present"); }
+            if (facts.hasAuthorizationHeader) { return notEligible("authorization header present"); }
+            if (!string.IsNullOrEmpty(facts.routeOverride)) { return notEligible("route override set"); }
+            if (!string.IsNullOrEmpty(facts.remoteMethodAddonArgument)) { return notEligible("remotemethodaddon argument set"); }
+            if (facts.isAdminRoute) { return notEligible("admin route"); }
+            if (facts.isRemoteMethodOrLinkForwardRoute) { return notEligible("remote method or link forward route"); }
+            //
+            // -- cookies: every cookie must be a session cookie or match an allowlisted prefix (B3)
+            var sessionCookies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in facts.sessionCookieNames ?? Array.Empty<string>()) {
+                if (!string.IsNullOrEmpty(name)) { sessionCookies.Add(name); }
+            }
+            List<string> cookiePrefixes = splitList(facts.ignoreCookiePrefixes);
+            foreach (string cookieName in facts.cookieNames ?? Array.Empty<string>()) {
+                if (string.IsNullOrEmpty(cookieName)) { continue; }
+                if (sessionCookies.Contains(cookieName)) { continue; }
+                if (matchesAnyPrefix(cookieName, cookiePrefixes)) { continue; }
+                return notEligible($"request cookie [{cookieName}] not allowed");
+            }
+            //
+            // -- query: only allowlisted keys; allowlisted keys allow a serve but refuse a store (M3)
+            var ignoreQueryKeys = new HashSet<string>(splitList(facts.ignoreQueryKeys), StringComparer.OrdinalIgnoreCase);
+            bool allowlistedQueryKeyPresent = false;
+            foreach (string key in facts.queryKeys ?? Array.Empty<string>()) {
+                if (string.IsNullOrEmpty(key)) { continue; }
+                if (ignoreQueryKeys.Contains(key)) {
+                    allowlistedQueryKeyPresent = true;
+                    continue;
+                }
+                return notEligible($"query key [{key}] not allowed");
+            }
+            if (allowlistedQueryKeyPresent) {
+                return new PageCacheRequestDecision { eligible = true, storeAllowed = false, reason = "allowlisted query key present" };
+            }
+            return new PageCacheRequestDecision { eligible = true, storeAllowed = true, reason = "" };
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Session eligibility (design 6.2 Session): not authenticated, a Bot or Guest person that is not admin or developer, and not debugging.
+        /// </summary>
+        internal static bool isSessionEligible(bool isAuthenticated, int personTypeId, bool isAdmin, bool isDeveloper, bool visitPropertyAllowDebugging) {
+            if (isAuthenticated) { return false; }
+            if (visitPropertyAllowDebugging) { return false; }
+            return SessionFingerprintPolicy.isGuestOrBotPerson(personTypeId, isAdmin, isDeveloper);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Doc eligibility (design 6.2 Doc): processing continues, no redirect was set during session or OnNewVisit, and no user errors.
+        /// </summary>
+        internal static bool isDocEligible(bool continueProcessing, string redirectUrl, int userErrorCount) {
+            if (!continueProcessing) { return false; }
+            if (!string.IsNullOrEmpty(redirectUrl)) { return false; }
+            return userErrorCount == 0;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Store rule (design 6.2.2, S0 C1 and C3). Every condition is checked so observe mode can report all reasons.
+        /// </summary>
+        internal static PageCacheStoreDecision getStoreDecision(PageCacheStoreFacts facts) {
+            var result = new PageCacheStoreDecision();
+            if (facts == null) {
+                result.reasons.Add("no store facts");
+                return result;
+            }
+            //
+            // -- request
+            if (facts.requestDecision == null || !facts.requestDecision.eligible) {
+                result.reasons.Add("request not eligible");
+            } else if (!facts.requestDecision.storeAllowed) {
+                result.reasons.Add(string.IsNullOrEmpty(facts.requestDecision.reason) ? "store not allowed for this request" : facts.requestDecision.reason);
+            }
+            //
+            // -- response
+            if (!isStatusOk(facts.responseStatus)) { result.reasons.Add($"response status [{facts.responseStatus}] is not 200"); }
+            if (!string.IsNullOrEmpty(facts.redirectUrl)) { result.reasons.Add("redirect url set"); }
+            if (!isHtmlContentType(facts.contentType)) { result.reasons.Add($"content type [{facts.contentType}] is not text/html"); }
+            if (facts.redirectCalled) { result.reasons.Add("redirect called"); }
+            if (facts.errorCount > 0) { result.reasons.Add($"errors during render [{facts.errorCount}]"); }
+            if (!string.IsNullOrEmpty(facts.blockReason)) { result.reasons.Add(facts.blockReason); }
+            //
+            // -- body sanity and size
+            string html = facts.html ?? "";
+            if (html.Length == 0) {
+                result.reasons.Add("empty body");
+            } else {
+                if (html.IndexOf("</body>", StringComparison.OrdinalIgnoreCase) < 0) { result.reasons.Add("no </body> in document"); }
+                long maxBytes = (long)Math.Max(0, facts.maxKb) * 1024;
+                if (Encoding.UTF8.GetByteCount(html) > maxBytes) { result.reasons.Add($"document larger than [{facts.maxKb}] Kb"); }
+            }
+            //
+            // -- host and port (C3): the stored html carries the request host and port in absolute links, so store only the canonical form
+            if (string.IsNullOrEmpty(facts.domainName) || facts.domainName.Equals(wildcardDomainName, StringComparison.Ordinal)) {
+                result.reasons.Add("wildcard or unknown domain");
+            } else if (!string.Equals(facts.requestHost, facts.domainName, StringComparison.Ordinal)) {
+                result.reasons.Add($"request host [{facts.requestHost}] is not exactly the domain name [{facts.domainName}]");
+            }
+            if (!isDefaultPort(facts.requestSecure, facts.requestPort)) { result.reasons.Add($"request port [{facts.requestPort}] is not the default for the scheme"); }
+            //
+            // -- canonical path (M2)
+            bool isLandingRoot = "/".Equals(facts.requestPathPage, StringComparison.Ordinal) && facts.renderedPageId != 0 && facts.renderedPageId == facts.domainRootPageId;
+            if (!facts.canonicalRoute && !isLandingRoot) { result.reasons.Add($"request path [{facts.requestPathPage}] is not the canonical path of the page"); }
+            //
+            // -- page chain
+            bool hasPage = false;
+            foreach (PageCachePageFacts page in facts.pageChain ?? Array.Empty<PageCachePageFacts>()) {
+                if (page == null) { continue; }
+                hasPage = true;
+                if (page.blockContent || page.blockPage) { result.reasons.Add($"page [{page.id}] content blocking"); }
+                if (page.blockPageCache) { result.reasons.Add($"page [{page.id}] block page cache"); }
+                if (page.triggerConditionId != 0) { result.reasons.Add($"page [{page.id}] has a trigger"); }
+                if (page.allowHitNotification && page.contactMemberId != 0) { result.reasons.Add($"page [{page.id}] hit notification"); }
+            }
+            if (!hasPage) { result.reasons.Add("no rendered page"); }
+            //
+            // -- addon allowlist (default-deny, C1: every executed id, unknown ids are unsafe)
+            var seen = new HashSet<int>();
+            foreach (int addonId in facts.executedAddonIds ?? Array.Empty<int>()) {
+                if (!seen.Add(addonId)) { continue; }
+                bool safe = false;
+                if (facts.addonPageCacheSafe != null && facts.addonPageCacheSafe.TryGetValue(addonId, out bool flag)) { safe = flag; }
+                if (!safe) { result.unflaggedAddonIds.Add(addonId); }
+            }
+            if (result.unflaggedAddonIds.Count > 0) { result.reasons.Add($"addons not page cache safe [{string.Join(",", result.unflaggedAddonIds)}]"); }
+            //
+            result.store = result.reasons.Count == 0;
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The cache key, passed as a bare name to the cache (the cache adds the app prefix). Host is lower case, the path keeps its case.
+        /// Format: pagecache/v1/{scheme}/{host}/{path}/m{0|1}
+        /// </summary>
+        internal static string getCacheKey(bool requestSecure, string requestHost, string requestPathPage, bool isMobile) {
+            string scheme = requestSecure ? "https" : "http";
+            string host = (requestHost ?? "").ToLowerInvariant();
+            string path = string.IsNullOrEmpty(requestPathPage) ? "/" : requestPathPage;
+            return $"pagecache/v1/{scheme}/{host}/{path}/m{(isMobile ? 1 : 0)}";
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The bare cache key of the epoch value (a GUID string).
+        /// </summary>
+        internal const string epochCacheKey = "pagecache/epoch";
+        //
+        //====================================================================================================
+        /// <summary>
+        /// true if the port is the default for the scheme (80 for http, 443 for https). 0 (unknown) is not default (fail closed).
+        /// </summary>
+        internal static bool isDefaultPort(bool requestSecure, int port) {
+            return requestSecure ? port == 443 : port == 80;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// true if the status is 200 ("200" or "200 OK")
+        /// </summary>
+        internal static bool isStatusOk(string status) {
+            string value = (status ?? "").Trim();
+            if (value.Equals("200", StringComparison.Ordinal)) { return true; }
+            return value.StartsWith("200 ", StringComparison.Ordinal);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// true if the content type is text/html, with or without parameters
+        /// </summary>
+        internal static bool isHtmlContentType(string contentType) {
+            string value = (contentType ?? "").Trim();
+            if (value.Equals("text/html", StringComparison.OrdinalIgnoreCase)) { return true; }
+            return value.StartsWith("text/html;", StringComparison.OrdinalIgnoreCase);
+        }
+        //
+        //====================================================================================================
+        //
+        private static bool matchesAnyPrefix(string name, List<string> prefixes) {
+            foreach (string prefix in prefixes) {
+                if (name.StartsWith(prefix, StringComparison.Ordinal)) { return true; }
+            }
+            return false;
+        }
+        //
+        private static PageCacheRequestDecision notEligible(string reason) {
+            return new PageCacheRequestDecision { eligible = false, storeAllowed = false, reason = reason };
+        }
+    }
+}

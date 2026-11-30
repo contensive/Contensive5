@@ -76,5 +76,6 @@
     <Compile Include="..\Processor\Controllers\SessionFingerprintPolicy.cs" Link="Linked\SessionFingerprintPolicy.cs" />
     <Compile Include="..\Processor\Controllers\RequestScopedCache.cs" Link="Linked\RequestScopedCache.cs" />
     <Compile Include="..\Processor\Controllers\SharedRedisConnectionPool.cs" Link="Linked\SharedRedisConnectionPool.cs" />
+    <Compile Include="..\Processor\Controllers\PageCachePolicy.cs" Link="Linked\PageCachePolicy.cs" />
   </ItemGroup>
 </Project>
