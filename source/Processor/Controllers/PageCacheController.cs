@@ -66,9 +66,9 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         internal static bool isRemoteCacheUnavailable(CoreController core) {
             if (!core.serverConfig.enableRemoteCache) { return false; }
-            if (!core.cache.remoteCacheInitialized) { return true; }
-            var connection = core.cache.redisConnection;
-            return connection != null && !connection.IsConnected;
+            bool initialized = core.cache.remoteCacheInitialized;
+            bool? isConnected = initialized ? core.cache.redisConnection?.IsConnected : null;
+            return PageCachePolicy.isRemoteCacheUnavailable(true, initialized, isConnected);
         }
         //
         //====================================================================================================

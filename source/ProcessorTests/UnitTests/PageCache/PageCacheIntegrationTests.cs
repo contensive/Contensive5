@@ -548,6 +548,43 @@ public class PageCacheIntegrationTests {
         }
     }
     //
+    /// <summary>
+    /// S5 gap 2: the landing page gets the flagged widget plus a flagged test addon; the render must not be stored, with the given block reason.
+    /// </summary>
+    private static void assertFlaggedAddonBlocksStore(string addonName, string dotNetClass, string expectedReason) {
+        using Fixture f = newFixture("on");
+        using (CPClass cp = new(testAppName)) {
+            AddonModel addon = f.addAddon(cp, addonName, dotNetClass, true);
+            PageContentModel page = f.addPage(cp, $"{f.aliasName}-detector", "<p>detector</p>", new List<AddonModel> { f.flaggedWidget, addon });
+            f.domain.rootPageId = page.id;
+            f.domain.save(cp);
+            cp.core.cacheRuntime.clear();
+            cp.Cache.InvalidateAll();
+        }
+        f.flagPageManagerDependencies("/");
+        using (CPClass cp = new(testAppName, f.request("/"))) {
+            cp.executeRoute();
+            StringAssert.Contains(cp.core.doc.pageCacheBlockReason, expectedReason, reasons(cp));
+            Assert.AreEqual("not-stored", cp.core.doc.pageCacheOutcome, reasons(cp));
+            Assert.AreEqual("", f.storedEntryJson(cp, "/"), "not stored");
+        }
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonReadingRequestCookie_NotStored() {
+        assertFlaggedAddonBlocksStore("PageCache flagged cookie read", "Contensive.Processor.Addons.TestPageCacheCookieReadAddon", "cp.Request.Cookie read [cart]");
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonCallingBlockPageCache_NotStored() {
+        assertFlaggedAddonBlocksStore("PageCache flagged block", "Contensive.Processor.Addons.TestPageCacheBlockAddon", "cp.Doc.BlockPageCache [x]");
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonSettingResponseCookie_NotStored() {
+        assertFlaggedAddonBlocksStore("PageCache flagged set cookie", "Contensive.Processor.Addons.TestPageCacheSetCookieAddon", "response cookie set [pagecachetest]");
+    }
+    //
     [TestMethod]
     public void OnNewVisitOnlyAddon_Unflagged_AddsVisitHeadTag_NotStored() {
         // -- S4 B1: an unflagged addon that only runs as OnNewVisit (before the lookup, not on the page) adds a head tag with the visit id.
@@ -589,21 +626,7 @@ public class PageCacheIntegrationTests {
     [TestMethod]
     public void FlaggedAddonReadingLinkSource_NotStored() {
         // -- S4 M1: cp.Request.LinkSource is a detector
-        using Fixture f = newFixture("on");
-        using (CPClass cp = new(testAppName)) {
-            AddonModel linkSource = f.addAddon(cp, "PageCache flagged LinkSource", "Contensive.Processor.Addons.TestPageCacheLinkSourceAddon", true);
-            PageContentModel page = f.addPage(cp, $"{f.aliasName}-linksource", "<p>linksource</p>", new List<AddonModel> { f.flaggedWidget, linkSource });
-            f.domain.rootPageId = page.id;
-            f.domain.save(cp);
-            cp.core.cacheRuntime.clear();
-            cp.Cache.InvalidateAll();
-        }
-        f.flagPageManagerDependencies("/");
-        using (CPClass cp = new(testAppName, f.request("/"))) {
-            cp.executeRoute();
-            StringAssert.Contains(cp.core.doc.pageCacheBlockReason, "cp.Request.LinkSource read");
-            Assert.AreEqual("", f.storedEntryJson(cp, "/"));
-        }
+        assertFlaggedAddonBlocksStore("PageCache flagged LinkSource", "Contensive.Processor.Addons.TestPageCacheLinkSourceAddon", "cp.Request.LinkSource read");
     }
     //
     //====================================================================================================

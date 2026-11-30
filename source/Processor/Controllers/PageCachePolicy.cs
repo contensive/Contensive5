@@ -266,6 +266,18 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// S0 C8: Redis is configured but not usable for this request: not initialized (connect failed, back-off, or the shared connection was
+        /// reconnecting when the cache was created), or the connection is known and not connected. Each server would then serve and bump
+        /// from its own memory tier, so the page cache is skipped. connectionIsConnected is null when there is no connection object.
+        /// </summary>
+        internal static bool isRemoteCacheUnavailable(bool enableRemoteCache, bool remoteCacheInitialized, bool? connectionIsConnected) {
+            if (!enableRemoteCache) { return false; }
+            if (!remoteCacheInitialized) { return true; }
+            return connectionIsConnected == false;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// S4 m4 (design D8): mode on is refused when the local memory tier sits in front of Redis. On a Redis read error or eviction the
         /// memory tier can return a stale epoch on one server, so that server would serve pages another server already invalidated.
         /// </summary>

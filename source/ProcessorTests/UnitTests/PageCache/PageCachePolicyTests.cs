@@ -339,6 +339,19 @@ public class PageCachePolicyTests {
     }
     //
     //====================================================================================================
+    // -- Redis configured but not connected (S0 C8, S5 gap 5)
+    //
+    [TestMethod]
+    public void RemoteCacheUnavailable_TruthTable() {
+        Assert.IsFalse(PageCachePolicy.isRemoteCacheUnavailable(false, false, null), "no remote cache configured");
+        Assert.IsTrue(PageCachePolicy.isRemoteCacheUnavailable(true, false, null), "configured, not initialized (connect failed or back-off)");
+        Assert.IsTrue(PageCachePolicy.isRemoteCacheUnavailable(true, false, true), "not initialized wins");
+        Assert.IsTrue(PageCachePolicy.isRemoteCacheUnavailable(true, true, false), "initialized, connection reconnecting");
+        Assert.IsFalse(PageCachePolicy.isRemoteCacheUnavailable(true, true, true), "connected");
+        Assert.IsFalse(PageCachePolicy.isRemoteCacheUnavailable(true, true, null), "initialized, no connection object");
+    }
+    //
+    //====================================================================================================
     // -- cache topology (S4 m4, D8)
     //
     [TestMethod]
