@@ -73,18 +73,18 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// S4 m4 (design D8): enableRemoteCache with enableLocalMemoryCache refuses mode on (no serve, no store); observe is not refused
+        /// S4 m4 (design D8, F2: memory or file tier): enableRemoteCache with enableLocalMemoryCache or enableLocalFileCache refuses mode on (no serve, no store); observe is not refused
         /// (it never serves). The reason is logged once per process at Warn, in observe and on, so it is seen before on is switched on.
         /// </summary>
         internal static bool isMemoryTierRefused(CoreController core, PageCacheMode mode) {
             if (mode == PageCacheMode.off) { return false; }
-            if (!PageCachePolicy.isMemoryTierInFrontOfRemoteCache(core.serverConfig.enableRemoteCache, core.serverConfig.enableLocalMemoryCache)) { return false; }
+            if (!PageCachePolicy.isLocalTierInFrontOfRemoteCache(core.serverConfig.enableRemoteCache, core.serverConfig.enableLocalMemoryCache, core.serverConfig.enableLocalFileCache)) { return false; }
             if (System.Threading.Interlocked.Exchange(ref memoryTierWarningLogged, 1) == 0) {
-                logger.Warn($"{core.logCommonMessage},page cache, mode on is refused on this server: {memoryTierRefusedReason}. Turn off enableLocalMemoryCache in the server config to use the page cache.");
+                logger.Warn($"{core.logCommonMessage},page cache, mode on is refused on this server: {memoryTierRefusedReason}. Turn off enableLocalMemoryCache and enableLocalFileCache in the server config to use the page cache.");
             }
             return mode == PageCacheMode.on;
         }
-        internal const string memoryTierRefusedReason = "local memory cache enabled with the remote cache (D8)";
+        internal const string memoryTierRefusedReason = "a local cache tier (memory or file) is enabled with the remote cache (D8)";
         private static int memoryTierWarningLogged;
         //
         //====================================================================================================
@@ -122,7 +122,7 @@ namespace Contensive.Processor.Controllers {
                     return false;
                 }
                 if (isMemoryTierRefused(core, mode)) {
-                    logger.Trace($"{core.logCommonMessage},page cache, skipped because the local memory cache is enabled with the remote cache (D8)");
+                    logger.Trace($"{core.logCommonMessage},page cache, skipped because a local cache tier (memory or file) is enabled with the remote cache (D8)");
                     observeNotEligible(core, mode, memoryTierRefusedReason);
                     return false;
                 }
@@ -146,10 +146,10 @@ namespace Contensive.Processor.Controllers {
                     response = buildHitResponse(core, lookup.entry);
                     core.doc.pageCacheHit = true;
                     core.doc.pageCacheOutcome = "hit";
-                    logger.Debug($"{core.logCommonMessage},page cache, hit, key [{state.key}], page [{lookup.entry.pageId}]");
+                    logger.Debug($"{core.logCommonMessage},page cache, hit, key [{PageCachePolicy.sanitizeForLog(state.key, 256)}], page [{lookup.entry.pageId}]");
                     return true;
                 }
-                logger.Trace($"{core.logCommonMessage},page cache, miss, key [{state.key}], reason [{lookup.reason}]");
+                logger.Trace($"{core.logCommonMessage},page cache, miss, key [{PageCachePolicy.sanitizeForLog(state.key, 256)}], reason [{lookup.reason}]");
                 state.epoch = lookup.epoch;
                 state.lookupFailed = lookup.failed;
                 //
@@ -193,6 +193,8 @@ namespace Contensive.Processor.Controllers {
                     decision.reasons.Add("lookup failed or no epoch");
                     decision.store = false;
                 }
+                core.doc.pageCacheStoreReasons.Clear();
+                core.doc.pageCacheStoreReasons.AddRange(decision.reasons);
                 if (decision.store && state.mode == PageCacheMode.on) {
                     var entry = new PageCacheEntry(
                         result,
@@ -204,12 +206,12 @@ namespace Contensive.Processor.Controllers {
                         DateTime.UtcNow);
                     bool stored = PageCacheEngine.store(new CoreStore(core), state.key, entry, core.dateTimeNowMockable, getTtlSeconds(core));
                     core.doc.pageCacheOutcome = stored ? "stored" : "store-failed";
-                    logger.Debug($"{core.logCommonMessage},page cache, store [{stored}], key [{state.key}], page [{entry.pageId}]");
+                    logger.Debug($"{core.logCommonMessage},page cache, store [{stored}], key [{PageCachePolicy.sanitizeForLog(state.key, 256)}], page [{entry.pageId}]");
                 } else if (state.mode == PageCacheMode.observe) {
                     observeRender(core, state, decision);
                 } else {
                     core.doc.pageCacheOutcome = "not-stored";
-                    logger.Debug($"{core.logCommonMessage},page cache, not stored, key [{state.key}], reasons [{string.Join("; ", decision.reasons)}]");
+                    logger.Debug($"{core.logCommonMessage},page cache, not stored, key [{PageCachePolicy.sanitizeForLog(state.key, 256)}], reasons [{string.Join("; ", decision.reasons)}]");
                 }
             } catch (Exception ex) {
                 logger.Warn(ex, $"{core.logCommonMessage},page cache store failed, the page is returned but not stored");
@@ -426,6 +428,7 @@ namespace Contensive.Processor.Controllers {
                 routeOverride = routeOverride ?? "",
                 remoteMethodAddonArgument = routeRequest ?? "",
                 queryKeys = getQueryKeys(request),
+                rawUrlHasFragment = PageCachePolicy.hasUrlFragment(request?.RawUrl),
                 ignoreQueryKeys = core.siteProperties.getText(spPageCacheIgnoreQueryKeys, PageCachePolicy.defaultIgnoreQueryKeys),
                 cookieNames = new List<string>(core.webServer.requestCookies.Keys),
                 sessionCookieNames = getSessionCookieNames(core),
@@ -456,6 +459,7 @@ namespace Contensive.Processor.Controllers {
             var addonCache = core.cacheRuntime.addonCache;
             foreach (int addonId in core.doc.pageCacheAddonIds) {
                 AddonModel addon = addonCache?.create(addonId);
+                // -- flagging rule (F2): OnNewVisit and auth-event addons must never be flagged pageCacheSafe, the detectors are not armed when they run (see PageCacheStoreFacts.addonPageCacheSafe)
                 if (addon != null) { addonSafe[addonId] = addon.pageCacheSafe; }
             }
             var pageChain = new List<PageCachePageFacts>();

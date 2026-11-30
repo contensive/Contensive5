@@ -298,6 +298,11 @@ namespace Contensive.Processor.Controllers {
         /// Page cache: the block reasons joined with "; ", or empty when none
         /// </summary>
         public string pageCacheBlockReason => string.Join("; ", pageCacheBlockReasons);
+        /// <summary>
+        /// Page cache (F2): the reasons of the last store decision (all failing store conditions, including "addons not page cache safe [ids]"),
+        /// kept for logs and tests. Empty until afterRender has decided.
+        /// </summary>
+        public List<string> pageCacheStoreReasons { get; } = new List<string>();
         //
         private const int pageCacheMaxBlockReasons = 20;
         private const int pageCacheMaxBlockReasonLength = 256;

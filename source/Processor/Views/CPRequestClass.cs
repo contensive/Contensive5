@@ -260,6 +260,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Link {
             get {
+                // -- page cache detector (F2): the request url can carry text the cache key does not (an encoded '#')
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Link read");
                 return cp.core.webServer.requestUrl;
             }
         }
@@ -294,6 +296,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Page {
             get {
+                // -- page cache detector (F2): see Link
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Page read");
                 return cp.core.webServer.requestPage;
             }
         }
@@ -304,6 +308,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Path {
             get {
+                // -- page cache detector (F2): see Link
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Path read");
                 return cp.core.webServer.requestPath;
             }
         }

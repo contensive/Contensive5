@@ -45,7 +45,7 @@ public class PageCacheIntegrationTests {
         private readonly Dictionary<int, bool> restoreFlags = new();
         private readonly Dictionary<string, string> restoreSiteProperties = new(StringComparer.OrdinalIgnoreCase);
         public bool cacheEnabled;
-        /// <summary>S4 m4 (D8): remote cache with the local memory tier refuses mode on</summary>
+        /// <summary>S4 m4 (D8): remote cache with a local tier (memory, or file since F2) refuses mode on</summary>
         public bool memoryTierWithRemote;
         //
         public Fixture(string mode) {
@@ -54,7 +54,7 @@ public class PageCacheIntegrationTests {
             aliasName = $"pagecache-alias-{rnd}";
             using CPClass cp = new(testAppName);
             cacheEnabled = cp.ServerConfig.enableLocalFileCache || cp.ServerConfig.enableLocalMemoryCache || cp.ServerConfig.enableRemoteCache;
-            memoryTierWithRemote = cp.ServerConfig.enableRemoteCache && cp.ServerConfig.enableLocalMemoryCache;
+            memoryTierWithRemote = cp.ServerConfig.enableRemoteCache && (cp.ServerConfig.enableLocalMemoryCache || cp.ServerConfig.enableLocalFileCache);
             setSiteProperty(cp, PageCacheControllerNames.mode, mode);
             setSiteProperty(cp, "anonymousUserResponseID", "0");
             setSiteProperty(cp, "ALLOW HTML MINIFY", "false");
@@ -151,9 +151,14 @@ public class PageCacheIntegrationTests {
             }
         }
         //
-        public HttpContextModel request(string rawUrl) => request(rawUrl, host, 80, "GET");
+        public HttpContextModel request(string rawUrl) => request(rawUrl, host, 80, "GET", false);
         //
-        public HttpContextModel request(string rawUrl, string serverName, int port, string method) {
+        /// <summary>iisStyleQuery true: the parsed QueryString drops segments without a name (/a?junk, /a?=x), like IIS and ASP.NET</summary>
+        public HttpContextModel request(string rawUrl, bool iisStyleQuery) => request(rawUrl, host, 80, "GET", iisStyleQuery);
+        //
+        public HttpContextModel request(string rawUrl, string serverName, int port, string method) => request(rawUrl, serverName, port, method, false);
+        //
+        public HttpContextModel request(string rawUrl, string serverName, int port, string method, bool iisStyleQuery) {
             var context = new HttpContextModel();
             context.Request.RawUrl = rawUrl;
             context.Request.ServerVariables.Add("SERVER_NAME", serverName);
@@ -165,6 +170,7 @@ public class PageCacheIntegrationTests {
             if (q >= 0) {
                 foreach (string pair in rawUrl.Substring(q + 1).Split('&')) {
                     string[] nv = pair.Split('=');
+                    if (iisStyleQuery && nv.Length < 2) { continue; }
                     if (nv[0].Length > 0) { context.Request.QueryString[nv[0]] = nv.Length > 1 ? nv[1] : ""; }
                 }
             }
@@ -213,7 +219,7 @@ public class PageCacheIntegrationTests {
         }
         if (mode == "on" && fixture.memoryTierWithRemote) {
             fixture.Dispose();
-            Assert.Inconclusive("the test app has enableRemoteCache with enableLocalMemoryCache, which refuses mode on (D8); see MemoryTierWithRemote_OnRefused");
+            Assert.Inconclusive("the test app has enableRemoteCache with a local memory or file cache, which refuses mode on (D8); see MemoryTierWithRemote_OnRefused");
         }
         return fixture;
     }
@@ -604,6 +610,22 @@ public class PageCacheIntegrationTests {
             cp.executeRoute();
             Assert.IsTrue(cp.core.doc.pageCacheAddonIds.Contains(onNewVisit.id), $"B1: the OnNewVisit addon counts as executed in this render. {reasons(cp)}");
             Assert.AreEqual("", f.storedEntryJson(cp, path), "not stored");
+            Assert.AreEqual("not-stored", cp.core.doc.pageCacheOutcome, "the render was armed and the store decision refused it");
+            Assert.IsTrue(cp.core.doc.pageCacheStoreReasons.Contains($"addons not page cache safe [{onNewVisit.id}]"), $"store reasons [{string.Join("; ", cp.core.doc.pageCacheStoreReasons)}]");
+        }
+    }
+    //
+    [TestMethod]
+    public void FragmentInRawUrl_NotEligible_NotStored() {
+        // -- F2 / S4b: an encoded %23 on WebApi reaches RawUrl as '#' while the cache key is cut at it
+        using Fixture f = newFixture("on");
+        string path = $"/{f.aliasName}";
+        f.flagPageManagerDependencies(path);
+        using (CPClass cp = new(testAppName, f.request($"{path}#junk"))) {
+            cp.executeRoute();
+            Assert.IsFalse(cp.core.doc.pageCacheArmed);
+            Assert.AreEqual("not-eligible", cp.core.doc.pageCacheOutcome);
+            Assert.AreEqual("", f.storedEntryJson(cp, path), "not stored");
         }
     }
     //
@@ -614,13 +636,33 @@ public class PageCacheIntegrationTests {
         string path = $"/{f.aliasName}";
         f.flagPageManagerDependencies(path);
         foreach (string rawUrl in new[] { $"{path}?junk", $"{path}?=x" }) {
-            using (CPClass cp = new(testAppName, f.request(rawUrl))) {
+            // -- IIS style: the parsed query string has no key for these, so only the raw query can make the request not eligible
+            using (CPClass cp = new(testAppName, f.request(rawUrl, true))) {
+                Assert.AreEqual(0, cp.core.webServer.httpContext.Request.QueryString.Count, $"parsed query string has no key [{rawUrl}]");
                 cp.executeRoute();
                 Assert.IsFalse(cp.core.doc.pageCacheArmed, rawUrl);
                 Assert.AreEqual("not-eligible", cp.core.doc.pageCacheOutcome, $"not eligible [{rawUrl}]");
                 Assert.AreEqual("", f.storedEntryJson(cp, path), $"not stored [{rawUrl}]");
             }
         }
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonReadingRequestPage_NotStored() {
+        // -- F2 / S4b: cp.Request.Page is a detector
+        assertFlaggedAddonBlocksStore("PageCache flagged Request Page", "Contensive.Processor.Addons.TestPageCacheRequestPageAddon", "cp.Request.Page read");
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonReadingRequestPath_NotStored() {
+        // -- F2 / S4b: cp.Request.Path is a detector
+        assertFlaggedAddonBlocksStore("PageCache flagged Request Path", "Contensive.Processor.Addons.TestPageCacheRequestPathAddon", "cp.Request.Path read");
+    }
+    //
+    [TestMethod]
+    public void FlaggedAddonReadingRequestLink_NotStored() {
+        // -- F2 / S4b: cp.Request.Link is a detector
+        assertFlaggedAddonBlocksStore("PageCache flagged Request Link", "Contensive.Processor.Addons.TestPageCacheRequestLinkAddon", "cp.Request.Link read");
     }
     //
     [TestMethod]
@@ -759,9 +801,9 @@ public class PageCacheIntegrationTests {
     //
     [TestMethod]
     public void MemoryTierWithRemote_OnRefused_NotServedNotStored() {
-        // -- S4 m4 (D8): only meaningful on a test app configured with enableRemoteCache and enableLocalMemoryCache
+        // -- S4 m4 (D8): only meaningful on a test app configured with enableRemoteCache and a local memory or file cache
         using Fixture f = new Fixture("on");
-        if (!f.memoryTierWithRemote) { Assert.Inconclusive("the test app does not enable both the remote and the local memory cache"); }
+        if (!f.memoryTierWithRemote) { Assert.Inconclusive("the test app does not enable the remote cache together with a local memory or file cache"); }
         string path = $"/{f.aliasName}";
         for (int i = 0; i < 2; i++) {
             using (CPClass cp = new(testAppName, f.request(path))) {

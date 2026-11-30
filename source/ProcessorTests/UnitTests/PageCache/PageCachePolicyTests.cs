@@ -283,6 +283,8 @@ public class PageCachePolicyTests {
         Assert.AreEqual("abc", PageCachePolicy.sanitizeForLog("abc"));
         Assert.AreEqual("evilFAKE LINE", PageCachePolicy.sanitizeForLog("evil\r\nFAKE LINE"));
         Assert.AreEqual("ab", PageCachePolicy.sanitizeForLog("a\tb\u0000\u0085\u2028\u2029\u001b"));
+        Assert.AreEqual("ab", PageCachePolicy.sanitizeForLog("a\u202Ab\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069"), "bidi overrides and isolates removed");
+        Assert.AreEqual("a\u202Fb\u2065\u206A", PageCachePolicy.sanitizeForLog("a\u202Fb\u2065\u206A"), "neighbours of the bidi ranges are kept");
         string longText = new string('x', 500);
         string capped = PageCachePolicy.sanitizeForLog(longText);
         Assert.AreEqual(PageCachePolicy.logTextMaxLength, capped.Length);
@@ -355,12 +357,32 @@ public class PageCachePolicyTests {
     // -- cache topology (S4 m4, D8)
     //
     [TestMethod]
-    [DataRow(true, true, true, DisplayName = "remote with local memory: refused")]
-    [DataRow(true, false, false, DisplayName = "remote only")]
-    [DataRow(false, true, false, DisplayName = "local memory only (single server)")]
-    [DataRow(false, false, false, DisplayName = "no cache")]
-    public void MemoryTierInFrontOfRemote(bool remote, bool memory, bool expected) {
-        Assert.AreEqual(expected, PageCachePolicy.isMemoryTierInFrontOfRemoteCache(remote, memory));
+    [DataRow(true, true, true, true, DisplayName = "remote with local memory and file: refused")]
+    [DataRow(true, true, false, true, DisplayName = "remote with local memory: refused")]
+    [DataRow(true, false, true, true, DisplayName = "remote with local file: refused")]
+    [DataRow(true, false, false, false, DisplayName = "remote only")]
+    [DataRow(false, true, true, false, DisplayName = "local memory and file, no remote (single server)")]
+    [DataRow(false, true, false, false, DisplayName = "local memory only (single server)")]
+    [DataRow(false, false, true, false, DisplayName = "local file only (single server)")]
+    [DataRow(false, false, false, false, DisplayName = "no cache")]
+    public void LocalTierInFrontOfRemote(bool remote, bool memory, bool file, bool expected) {
+        Assert.AreEqual(expected, PageCachePolicy.isLocalTierInFrontOfRemoteCache(remote, memory, file));
+    }
+    //
+    [TestMethod]
+    public void Request_FragmentInRawUrl_NotEligible() {
+        Assert.IsTrue(PageCachePolicy.hasUrlFragment("/about#x"));
+        Assert.IsTrue(PageCachePolicy.hasUrlFragment("/about#junk?a=1"));
+        Assert.IsFalse(PageCachePolicy.hasUrlFragment("/about"));
+        Assert.IsFalse(PageCachePolicy.hasUrlFragment(""));
+        Assert.IsFalse(PageCachePolicy.hasUrlFragment(null));
+        var facts = eligibleRequest();
+        facts.rawUrlHasFragment = PageCachePolicy.hasUrlFragment("/about#x");
+        PageCacheRequestDecision decision = PageCachePolicy.getRequestDecision(facts);
+        Assert.IsFalse(decision.eligible);
+        Assert.AreEqual("fragment in request path", decision.reason);
+        facts.rawUrlHasFragment = PageCachePolicy.hasUrlFragment("/about");
+        Assert.IsTrue(PageCachePolicy.getRequestDecision(facts).eligible);
     }
     //
     //====================================================================================================

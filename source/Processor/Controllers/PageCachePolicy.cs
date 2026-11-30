@@ -42,6 +42,8 @@ namespace Contensive.Processor.Controllers {
         public string remoteMethodAddonArgument { get; set; } = "";
         /// <summary>names of the query string segments, from the raw query (parseRawQueryKeys). An empty name is a segment without a name and makes the request not eligible (S4 M1)</summary>
         public IEnumerable<string> queryKeys { get; set; } = Array.Empty<string>();
+        /// <summary>true when the raw request url contains a '#' (F2 / S4b: an encoded %23 in the path is cut at '#' for the cache key but stays in cp.Request.Page, Path and Link on WebApi). See hasUrlFragment</summary>
+        public bool rawUrlHasFragment { get; set; }
         /// <summary>site property Page Cache Ignore Query Keys (comma list). Keys in this list do not make a request ineligible, but a request carrying them is never stored</summary>
         public string ignoreQueryKeys { get; set; } = "";
         /// <summary>names of the request cookies</summary>
@@ -101,7 +103,11 @@ namespace Contensive.Processor.Controllers {
         public int maxKb { get; set; } = PageCachePolicy.defaultMaxKb;
         /// <summary>every addon id executed while the cache was armed (S0 C1: every execute, including repeats and dependencies)</summary>
         public IEnumerable<int> executedAddonIds { get; set; } = Array.Empty<int>();
-        /// <summary>pageCacheSafe of each known addon id (from the addon cache). An id that is missing is unsafe (inactive or deleted)</summary>
+        /// <summary>
+        /// pageCacheSafe of each known addon id (from the addon cache). An id that is missing is unsafe (inactive or deleted).
+        /// FLAGGING RULE (F2 / S4b): never flag an OnNewVisit addon or an auth-event addon as pageCacheSafe. They run before the lookup, when the
+        /// detectors (cp.Request, cp.Doc, cookie and header readers) are not armed yet, so nothing would notice them reading or writing per-visitor data.
+        /// </summary>
         public IDictionary<int, bool> addonPageCacheSafe { get; set; } = new Dictionary<int, bool>();
         /// <summary>core.doc.pageCacheCanonicalRoute: the request path is the exact link alias of the rendered page</summary>
         public bool canonicalRoute { get; set; }
@@ -204,6 +210,9 @@ namespace Contensive.Processor.Controllers {
             if (facts.isAdminRoute) { return notEligible("admin route"); }
             if (facts.isRemoteMethodOrLinkForwardRoute) { return notEligible("remote method or link forward route"); }
             //
+            // -- F2: a '#' in the raw url (WebApi builds RawUrl from the decoded path, so an encoded %23 arrives as '#')
+            if (facts.rawUrlHasFragment) { return notEligible("fragment in request path"); }
+            //
             // -- cookies: every cookie must be a session cookie or match an allowlisted prefix (B3)
             var sessionCookies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string name in facts.sessionCookieNames ?? Array.Empty<string>()) {
@@ -244,13 +253,13 @@ namespace Contensive.Processor.Controllers {
         //
         /// <summary>
         /// S4 m6: make text safe for a log line. Removes control characters (CR, LF, tab, other C0 and C1 characters) and the Unicode line and
-        /// paragraph separators, then caps the length: longer text is cut to maxLength - 3 characters plus "...". Null is empty.
+        /// paragraph separators and the bidi override and isolate characters (U+202A-202E, U+2066-2069), then caps the length: longer text is cut to maxLength - 3 characters plus "...". Null is empty.
         /// </summary>
         internal static string sanitizeForLog(string value, int maxLength) {
             if (string.IsNullOrEmpty(value)) { return ""; }
             var result = new StringBuilder(Math.Min(value.Length, Math.Max(0, maxLength) + 1));
             foreach (char c in value) {
-                if (char.IsControl(c) || c == '\u2028' || c == '\u2029') { continue; }
+                if (char.IsControl(c) || c == '\u2028' || c == '\u2029' || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069')) { continue; }
                 result.Append(c);
                 if (result.Length > maxLength) { break; }
             }
@@ -278,11 +287,18 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// S4 m4 (design D8): mode on is refused when the local memory tier sits in front of Redis. On a Redis read error or eviction the
-        /// memory tier can return a stale epoch on one server, so that server would serve pages another server already invalidated.
+        /// S4 m4 (design D8, extended to the file tier in F2): mode on is refused when a local tier (memory or file) sits in front of Redis. On a
+        /// Redis read error, miss or eviction the local tier can return a stale epoch on one server (CacheController falls back to the file tier), so that server would serve pages another server already invalidated.
         /// </summary>
-        internal static bool isMemoryTierInFrontOfRemoteCache(bool enableRemoteCache, bool enableLocalMemoryCache) {
-            return enableRemoteCache && enableLocalMemoryCache;
+        internal static bool isLocalTierInFrontOfRemoteCache(bool enableRemoteCache, bool enableLocalMemoryCache, bool enableLocalFileCache) {
+            return enableRemoteCache && (enableLocalMemoryCache || enableLocalFileCache);
+        }
+        //
+        /// <summary>
+        /// F2 / S4b: true when the raw url contains '#'. Pure seam for the fragment rule in getRequestDecision.
+        /// </summary>
+        internal static bool hasUrlFragment(string rawUrl) {
+            return !string.IsNullOrEmpty(rawUrl) && rawUrl.IndexOf('#') >= 0;
         }
         //
         //====================================================================================================

@@ -56,4 +56,18 @@ namespace Contensive.Processor.Addons {
             return $"<p>source [{System.Net.WebUtility.HtmlEncode(cp.Request.LinkSource)}]</p>";
         }
     }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Page cache tests (F2): prints cp.Request.Page, Path and Link (detectors).
+    /// </summary>
+    public class TestPageCacheRequestPageAddon : AddonBaseClass {
+        public override object Execute(CPBaseClass cp) => $"<p>page [{System.Net.WebUtility.HtmlEncode(cp.Request.Page)}]</p>";
+    }
+    public class TestPageCacheRequestPathAddon : AddonBaseClass {
+        public override object Execute(CPBaseClass cp) => $"<p>path [{System.Net.WebUtility.HtmlEncode(cp.Request.Path)}]</p>";
+    }
+    public class TestPageCacheRequestLinkAddon : AddonBaseClass {
+        public override object Execute(CPBaseClass cp) => $"<p>link [{System.Net.WebUtility.HtmlEncode(cp.Request.Link)}]</p>";
+    }
 }
