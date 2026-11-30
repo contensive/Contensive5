@@ -1931,12 +1931,16 @@ namespace Contensive.Processor.Controllers {
                 // -- exception thrown out of application bin folder when xunit library included -- ignore
                 //
                 logger.Warn($"{core.logCommonMessage}, execute_dotNetClass_assembly_run, ReflectionTypeLoadException creating instance. addon [{addon.name}], [{assemblyPrivateAbsPathFilename}], exception [{ex}]");
+                // -- page cache: the addon's output is missing from this render, never store it
+                core.doc.pageCacheCountError();
                 return string.Empty;
             } catch (Exception ex) {
                 //
                 // -- problem loading types
                 //
                 logger.Warn($"{core.logCommonMessage}, execute_dotNetClass_assembly_run, exception creating instance. addon [{addon.name}], [{assemblyPrivateAbsPathFilename}], exception [{ex}]");
+                // -- page cache: the addon's output is missing from this render, never store it
+                core.doc.pageCacheCountError();
                 return string.Empty;
             }
             try {
@@ -1951,6 +1955,8 @@ namespace Contensive.Processor.Controllers {
                 // -- error in the addon
                 //
                 logger.Error(ex, $"{core.logCommonMessage}, execute_dotNetClass_assembly_run, addon error [{addon.name}], assembly [{assemblyPrivateAbsPathFilename}], class [{addonType.FullName.Trim().ToLowerInvariant()}]");
+                // -- page cache: the addon threw and its output is missing from this render, never store it (logger.Error here bypasses LogController's counter)
+                core.doc.pageCacheCountError();
                 return string.Empty;
             }
         }
