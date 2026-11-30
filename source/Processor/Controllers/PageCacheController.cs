@@ -1,0 +1,373 @@
+using Contensive.Models.Db;
+using Contensive.Processor.Models.Domain;
+using NLog;
+using System;
+using System.Collections.Generic;
+using static Contensive.Processor.Constants;
+//
+namespace Contensive.Processor.Controllers {
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Anonymous page cache (design 6, Option A, default-deny). Lookup after the staging gate in RouteController.executeRoute,
+    /// store after the Page Manager default route, epoch bump at the end of the request (CoreController.dispose).
+    /// Rules are in PageCachePolicy, mechanics in PageCacheEngine; this class only reads core and calls them.
+    /// Mode off (default): nothing but the mode read. Mode observe: detectors armed, store decision logged, but never serves, stores or strips.
+    /// Every public method has its own try/catch: any exception is a miss and no store (M5), logged at Warn.
+    /// </summary>
+    internal static class PageCacheController {
+        //
+        private static readonly Logger logger = LogManager.GetCurrentClassLogger();
+        //
+        // -- site properties
+        internal const string spPageCacheMode = "Page Cache Mode";
+        internal const string spPageCacheSeconds = "Page Cache Seconds";
+        internal const string spPageCacheMaxKb = "Page Cache Max Kb";
+        internal const string spPageCacheIgnoreQueryKeys = "Page Cache Ignore Query Keys";
+        internal const string spPageCacheIgnoreCookies = "Page Cache Ignore Cookies";
+        //
+        //====================================================================================================
+        /// <summary>
+        /// IPageCacheStore over core.cache, with bare key names (the cache adds the app prefix itself).
+        /// S0 C15: CacheController counts an exception while reading the global invalidation date as a hit. The global date is read
+        /// here first, and any exception makes the read throw, which the engine turns into a miss (fail closed).
+        /// </summary>
+        private sealed class CoreStore : IPageCacheStore {
+            private readonly CoreController core;
+            public CoreStore(CoreController core) { this.core = core; }
+            public string read(string key) {
+                if (!core.cache.tryReadGlobalInvalidationDate()) { throw new InvalidOperationException("page cache, global invalidation date could not be read"); }
+                return core.cache.getText(key);
+            }
+            public void write(string key, string value, DateTime invalidationDate) {
+                core.cache.storeObject(key, value, invalidationDate);
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The site property Page Cache Mode. Unknown values are off.
+        /// </summary>
+        internal static PageCacheMode getMode(CoreController core) {
+            return PageCachePolicy.parseMode(core.siteProperties.getText(spPageCacheMode, "off"));
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// S0 C8: Redis is configured but not connected for this request (back-off, or the shared connection is reconnecting).
+        /// Each server would then serve and bump from its own memory tier, so the page cache is skipped for the request.
+        /// </summary>
+        internal static bool isRemoteCacheUnavailable(CoreController core) {
+            if (!core.serverConfig.enableRemoteCache) { return false; }
+            if (!core.cache.remoteCacheInitialized) { return true; }
+            var connection = core.cache.redisConnection;
+            return connection != null && !connection.IsConnected;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Lookup point (RouteController.executeRoute, after the staging gate). Returns true with the response when the request is served
+        /// from the cache (mode on only). Otherwise false: in mode on the header and server-variable doc properties are stripped (B1, D4 c),
+        /// the cookie test is moved out of the render (step 8) and the detectors are armed; in mode observe only the detectors are armed.
+        /// </summary>
+        public static bool tryLookup(CoreController core, string routeOverride, string routeRequest, string requestedRoute, out string response) {
+            response = null;
+            try {
+                PageCacheMode mode = getMode(core);
+                if (mode == PageCacheMode.off) { return false; }
+                //
+                // -- eligibility (design 6.2)
+                PageCacheRequestDecision requestDecision = PageCachePolicy.getRequestDecision(getRequestFacts(core, mode, routeOverride, routeRequest, requestedRoute));
+                if (!requestDecision.eligible) {
+                    logger.Trace($"{core.logCommonMessage},page cache, request not eligible, reason [{requestDecision.reason}]");
+                    return false;
+                }
+                if (!PageCachePolicy.isSessionEligible(core.session.isAuthenticated, core.session.user?.personTypeId ?? 0, core.session.user?.admin ?? false, core.session.user?.developer ?? false, core.doc.visitPropertyAllowDebugging)) {
+                    logger.Trace($"{core.logCommonMessage},page cache, session not eligible");
+                    return false;
+                }
+                if (!PageCachePolicy.isDocEligible(core.doc.continueProcessing, core.webServer.httpContext?.Response?.redirectUrl, core.doc.userErrorList.Count)) {
+                    logger.Trace($"{core.logCommonMessage},page cache, doc not eligible");
+                    return false;
+                }
+                if (isRemoteCacheUnavailable(core)) {
+                    logger.Debug($"{core.logCommonMessage},page cache, skipped because remote cache is configured but not connected");
+                    return false;
+                }
+                //
+                var state = new PageCacheRequestState {
+                    mode = mode,
+                    key = PageCachePolicy.getCacheKey(core.webServer.requestSecure, core.webServer.requestDomain, core.webServer.requestPathPage, core.session.visit?.mobile ?? false),
+                    requestDecision = requestDecision,
+                    responseHeaderStartCount = core.webServer.httpContext?.Response?.headers?.Count ?? 0
+                };
+                if (mode == PageCacheMode.observe) {
+                    //
+                    // -- observe never serves, stores or strips. Arm the detectors so the store decision can be reported
+                    arm(core, state, false);
+                    return false;
+                }
+                //
+                // -- mode on: lookup
+                PageCacheLookupResult lookup = PageCacheEngine.lookup(new CoreStore(core), state.key, DateTime.UtcNow, core.dateTimeNowMockable, getTtlSeconds(core));
+                if (lookup.hit) {
+                    response = buildHitResponse(core, lookup.entry);
+                    core.doc.pageCacheHit = true;
+                    logger.Debug($"{core.logCommonMessage},page cache, hit, key [{state.key}], page [{lookup.entry.pageId}]");
+                    return true;
+                }
+                logger.Trace($"{core.logCommonMessage},page cache, miss, key [{state.key}], reason [{lookup.reason}]");
+                state.epoch = lookup.epoch;
+                state.lookupFailed = lookup.failed;
+                //
+                // -- B1: header values must not drive the render of a page that may be stored
+                core.docProperties.removeByType(DocPropertyModel.DocPropertyTypesEnum.header, DocPropertyModel.DocPropertyTypesEnum.serverVariable);
+                arm(core, state, true);
+                return false;
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},page cache lookup failed, continuing without the page cache");
+                disarm(core);
+                core.doc.pageCacheState = null;
+                response = null;
+                return false;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Store point (RouteController.executeRoute, after the default route addon). Decides whether the render is stored (mode on) or
+        /// would be stored (observe, logged only), then adds the per-visit cookie test to this response if it was moved out of the render.
+        /// Returns the response to send. The stored entry is built from the clean render, before any injection (S0 C5).
+        /// </summary>
+        public static string afterRender(CoreController core, AddonModel routeAddon, string renderResult) {
+            string result = renderResult ?? "";
+            PageCacheRequestState state = core?.doc?.pageCacheState;
+            if (state == null || !core.doc.pageCacheArmed) {
+                disarm(core);
+                return renderResult;
+            }
+            try {
+                //
+                // -- disarm first so nothing below trips a detector
+                disarm(core);
+                PageCacheStoreDecision decision = PageCachePolicy.getStoreDecision(getStoreFacts(core, state, result));
+                bool isPageManager = routeAddon != null && addonGuidPageManager.Equals(routeAddon.ccguid ?? "", StringComparison.OrdinalIgnoreCase);
+                if (!isPageManager) {
+                    decision.reasons.Add("route addon is not the page manager");
+                    decision.store = false;
+                }
+                if (state.mode == PageCacheMode.on && (state.lookupFailed || string.IsNullOrEmpty(state.epoch))) {
+                    decision.reasons.Add("lookup failed or no epoch");
+                    decision.store = false;
+                }
+                if (decision.store && state.mode == PageCacheMode.on) {
+                    var entry = new PageCacheEntry(
+                        result,
+                        core.webServer.responseContentType,
+                        PageCacheEngine.getHeadersAddedSince(getResponseHeaders(core), state.responseHeaderStartCount),
+                        core.doc.pageController.page?.id ?? 0,
+                        core.doc.htmlMetaContent_TitleList.Count > 0 ? core.doc.htmlMetaContent_TitleList[0].content : "",
+                        state.epoch,
+                        DateTime.UtcNow);
+                    bool stored = PageCacheEngine.store(new CoreStore(core), state.key, entry, core.dateTimeNowMockable, getTtlSeconds(core));
+                    logger.Debug($"{core.logCommonMessage},page cache, store [{stored}], key [{state.key}], page [{entry.pageId}]");
+                } else {
+                    logger.Debug($"{core.logCommonMessage},page cache, {(state.mode == PageCacheMode.on ? "not stored" : "observe, would not store")}, key [{state.key}], reasons [{string.Join("; ", decision.reasons)}]");
+                    if (state.mode == PageCacheMode.observe && decision.store) {
+                        logger.Debug($"{core.logCommonMessage},page cache, observe, would store, key [{state.key}]");
+                    }
+                }
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},page cache store failed, the page is returned but not stored");
+            }
+            //
+            // -- step 8: the cookie test was left out of the render, add it to this response only
+            try {
+                if (core.doc.pageCacheCookieTestSkipped) { result = PageCacheEngine.injectBeforeBodyEnd(result, getCookieTestFragment(core)); }
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},page cache, cookie test injection failed");
+            }
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Disarm the detectors (also called from executeRoute's finally, so a route that returns early never leaves them armed).
+        /// </summary>
+        public static void disarm(CoreController core) {
+            if (core?.doc == null) { return; }
+            core.doc.pageCacheArmed = false;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Ask for an epoch bump at the end of this request (S0 C10, clipboard paste).
+        /// </summary>
+        public static void requestEpochBump(CoreController core) {
+            if (core?.doc == null) { return; }
+            core.doc.pageCacheEpochBumpRequested = true;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Bump the epoch now (S0 C6: collection install, cp.Cache.ClearAll/InvalidateAll). Clock independent, so a fixed or
+        /// un-flagged addon takes effect at once on every server. Does nothing in mode off. Never throws.
+        /// </summary>
+        public static void bumpEpoch(CoreController core, string reason) {
+            try {
+                if (core == null) { return; }
+                if (getMode(core) == PageCacheMode.off) { return; }
+                bool bumped = PageCacheEngine.bumpEpoch(new CoreStore(core), core.dateTimeNowMockable);
+                logger.Debug($"{core.logCommonMessage},page cache, epoch bump [{bumped}], reason [{reason}]");
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core?.logCommonMessage},page cache epoch bump failed, reason [{reason}]");
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// End-of-request epoch rule (design 6.4, S0 C9, C10), called from CoreController.dispose before the viewing insert.
+        /// Never throws.
+        /// </summary>
+        public static void onRequestEnd(CoreController core) {
+            try {
+                if (core?.doc == null || core.session == null || core.webServer?.httpContext == null) { return; }
+                bool isAdminRoute = core.doc.pageCacheRouteType == nameof(RouteMapModel.RouteTypeEnum.admin);
+                bool isRemoteMethodRoute = core.doc.pageCacheRouteType == nameof(RouteMapModel.RouteTypeEnum.remoteMethod);
+                bool bump = PageCacheEngine.shouldBumpEpoch(
+                    core.doc.pageCacheEpochBumpRequested,
+                    core.session.isAuthenticated,
+                    core.webServer.requestMethod,
+                    isAdminRoute,
+                    isRemoteMethodRoute,
+                    () => core.session.isAuthenticatedContentManager());
+                if (!bump) { return; }
+                bumpEpoch(core, core.doc.pageCacheEpochBumpRequested ? "bump requested" : "authenticated editor request");
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core?.logCommonMessage},page cache end-of-request epoch rule failed");
+            }
+        }
+        //
+        //====================================================================================================
+        //
+        private static void arm(CoreController core, PageCacheRequestState state, bool skipCookieTest) {
+            core.doc.pageCacheState = state;
+            core.doc.pageCacheBlockReasons.Clear();
+            core.doc.pageCacheAddonIds.Clear();
+            core.doc.pageCacheSkipCookieTest = skipCookieTest;
+            core.doc.pageCacheArmed = true;
+        }
+        //
+        private static int getTtlSeconds(CoreController core) {
+            int seconds = core.siteProperties.getInteger(spPageCacheSeconds, PageCachePolicy.defaultTtlSeconds);
+            return seconds > 0 ? seconds : PageCachePolicy.defaultTtlSeconds;
+        }
+        //
+        private static List<KeyValuePair<string, string>> getResponseHeaders(CoreController core) {
+            var result = new List<KeyValuePair<string, string>>();
+            var headers = core.webServer.httpContext?.Response?.headers;
+            if (headers == null) { return result; }
+            foreach (HttpContextResponseHeader header in headers) {
+                result.Add(new KeyValuePair<string, string>(header?.name ?? "", header?.value ?? ""));
+            }
+            return result;
+        }
+        //
+        private static string getCookieTestFragment(CoreController core) {
+            if (!PageCacheEngine.allowCookieTest(core.siteProperties.disableSessionCookies, core.session.visit?.pageVisits ?? 0)) { return ""; }
+            string token = SecurityController.encodeToken(core, core.session.visit.id, core.doc.profileStartTime.AddSeconds(30));
+            return PageCacheEngine.getCookieTestScript(rnCookieDetect, token);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Build the response for a hit. The entry is only read. Headers are replayed, the viewing record gets the page id and title,
+        /// and the cookie test is added for this visit when it is the first page of the visit.
+        /// </summary>
+        private static string buildHitResponse(CoreController core, PageCacheEntry entry) {
+            foreach (PageCacheHeader header in entry.headers) {
+                core.webServer.addResponseHeader(header.name, header.value);
+            }
+            if (!string.IsNullOrEmpty(entry.contentType)) { core.webServer.responseContentType = entry.contentType; }
+            if (entry.pageId > 0) { core.doc.pageController.page = new PageContentModel { id = entry.pageId, name = entry.pageTitle }; }
+            if (!string.IsNullOrEmpty(entry.pageTitle)) { core.doc.htmlMetaContent_TitleList.Add(new HtmlMetaClass { content = entry.pageTitle, addedByMessage = "page cache" }); }
+            return PageCacheEngine.injectBeforeBodyEnd(entry.html, getCookieTestFragment(core));
+        }
+        //
+        //====================================================================================================
+        //
+        private static PageCacheRequestFacts getRequestFacts(CoreController core, PageCacheMode mode, string routeOverride, string routeRequest, string requestedRoute) {
+            var request = core.webServer.httpContext?.Request;
+            RouteMapModel.RouteTypeEnum? routeType = RouteController.peekRouteType(core, requestedRoute);
+            return new PageCacheRequestFacts {
+                mode = mode,
+                anonymousUserResponseId = core.siteProperties.anonymousUserResponseID,
+                stagingGateActive = !string.IsNullOrWhiteSpace(core.siteProperties.stagingGatePassphrase),
+                domainName = core.domain?.name ?? "",
+                requestMethod = core.webServer.requestMethod,
+                formCount = core.webServer.requestForm?.Count ?? 0,
+                fileCount = request?.Files?.Count ?? 0,
+                hasAuthorizationHeader = core.webServer.requestHeaders != null && core.webServer.requestHeaders.ContainsKey("Authorization"),
+                routeOverride = routeOverride ?? "",
+                remoteMethodAddonArgument = routeRequest ?? "",
+                queryKeys = request?.QueryString != null ? new List<string>(request.QueryString.Keys) : new List<string>(),
+                ignoreQueryKeys = core.siteProperties.getText(spPageCacheIgnoreQueryKeys, PageCachePolicy.defaultIgnoreQueryKeys),
+                cookieNames = new List<string>(core.webServer.requestCookies.Keys),
+                sessionCookieNames = getSessionCookieNames(core),
+                ignoreCookiePrefixes = core.siteProperties.getText(spPageCacheIgnoreCookies, PageCachePolicy.defaultIgnoreCookiePrefixes),
+                isAdminRoute = routeType == RouteMapModel.RouteTypeEnum.admin,
+                isRemoteMethodOrLinkForwardRoute = routeType == RouteMapModel.RouteTypeEnum.remoteMethod || routeType == RouteMapModel.RouteTypeEnum.linkForward
+            };
+        }
+        //
+        internal static List<string> getSessionCookieNames(CoreController core) {
+            string prefix = core.session.cookiePrefix;
+            return new List<string> { $"{prefix}{cookieNameVisit}", $"{prefix}{cookieNameVisitor}" };
+        }
+        //
+        private static PageCacheStoreFacts getStoreFacts(CoreController core, PageCacheRequestState state, string html) {
+            int renderedPageId = core.doc.pageController.page?.id ?? 0;
+            var addonSafe = new Dictionary<int, bool>();
+            var addonCache = core.cacheRuntime.addonCache;
+            foreach (int addonId in core.doc.pageCacheAddonIds) {
+                AddonModel addon = addonCache?.create(addonId);
+                if (addon != null) { addonSafe[addonId] = addon.pageCacheSafe; }
+            }
+            var pageChain = new List<PageCachePageFacts>();
+            foreach (PageContentModel page in core.doc.pageController.pageToRootList ?? new List<PageContentModel>()) {
+                if (page == null) { continue; }
+                pageChain.Add(new PageCachePageFacts {
+                    id = page.id,
+                    blockContent = page.blockContent,
+                    blockPage = page.blockPage,
+                    blockPageCache = page.blockPageCache,
+                    triggerConditionId = page.triggerConditionId,
+                    allowHitNotification = page.allowHitNotification,
+                    contactMemberId = page.contactMemberId
+                });
+            }
+            return new PageCacheStoreFacts {
+                requestDecision = state.requestDecision,
+                responseStatus = core.webServer.httpContext?.Response?.status ?? "",
+                redirectUrl = core.webServer.httpContext?.Response?.redirectUrl ?? "",
+                contentType = core.webServer.responseContentType,
+                html = html,
+                maxKb = core.siteProperties.getInteger(spPageCacheMaxKb, PageCachePolicy.defaultMaxKb),
+                executedAddonIds = new List<int>(core.doc.pageCacheAddonIds),
+                addonPageCacheSafe = addonSafe,
+                canonicalRoute = core.doc.pageCacheCanonicalRoute && renderedPageId != 0 && renderedPageId == core.doc.pageCacheCanonicalPageId,
+                requestPathPage = core.webServer.requestPathPage,
+                renderedPageId = renderedPageId,
+                domainRootPageId = core.domain?.rootPageId ?? 0,
+                domainName = core.domain?.name ?? "",
+                requestHost = core.webServer.requestDomain,
+                requestSecure = core.webServer.requestSecure,
+                requestPort = core.webServer.requestPort,
+                blockReason = core.doc.pageCacheBlockReason,
+                errorCount = core.doc.pageCacheErrorCount,
+                redirectCalled = core.doc.pageCacheRedirectCalled,
+                pageChain = pageChain
+            };
+        }
+    }
+}

@@ -77,5 +77,6 @@
     <Compile Include="..\Processor\Controllers\RequestScopedCache.cs" Link="Linked\RequestScopedCache.cs" />
     <Compile Include="..\Processor\Controllers\SharedRedisConnectionPool.cs" Link="Linked\SharedRedisConnectionPool.cs" />
     <Compile Include="..\Processor\Controllers\PageCachePolicy.cs" Link="Linked\PageCachePolicy.cs" />
+    <Compile Include="..\Processor\Controllers\PageCacheEngine.cs" Link="Linked\PageCacheEngine.cs" />
   </ItemGroup>
 </Project>

@@ -420,6 +420,26 @@ namespace Contensive.Processor.Controllers {
             }
         }
 
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: the type of the route the dictionary walk would select for a normalized route (the same walk as
+        /// tryExecuteRouteDictionary, without executing anything), or null when no route matches.
+        /// </summary>
+        internal static RouteMapModel.RouteTypeEnum? peekRouteType(CoreController core, string normalizedRequestedRoute) {
+            string normalizedWorkingRoute = normalizedRequestedRoute ?? "";
+            var routeDictionary = core.routeMap?.routeDictionary;
+            if (routeDictionary == null) { return null; }
+            int routeCnt = 100;
+            while (routeCnt > 0) {
+                if (routeDictionary.TryGetValue(normalizedWorkingRoute, out RouteMapModel.RouteClass route)) { return route?.routeType; }
+                if (normalizedWorkingRoute.IndexOf("/") < 0) { return null; }
+                normalizedWorkingRoute = normalizedWorkingRoute.left(normalizedWorkingRoute.LastIndexOf("/", StringComparison.InvariantCulture));
+                routeCnt -= 1;
+            }
+            return null;
+        }
+        //
         private static string tryExecuteRouteDictionary_remoteMethod(CoreController core, string returnResult, RouteMapModel.RouteClass route) {
             AddonModel addon = core.cacheRuntime.addonCache.create(route.remoteMethodAddonId);
             if (addon == null) {

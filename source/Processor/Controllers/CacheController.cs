@@ -969,6 +969,22 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Page cache (S0 C15): read the global invalidation date and return false if that read throws. tryGetCacheDocument counts such
+        /// an exception as a hit (fail open); the page cache calls this first and treats false as a miss (fail closed).
+        /// After a successful read the date is kept for this request, so later reads in this request do not repeat it.
+        /// </summary>
+        internal bool tryReadGlobalInvalidationDate() {
+            try {
+                _ = globalInvalidationDate;
+                return true;
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},global invalidation date could not be read");
+                return false;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// save object directly to cache.
         /// </summary>
         /// <param name="keyHash">The hashed key. Turn a Key (text name) to a has with createKeyHash().</param>
