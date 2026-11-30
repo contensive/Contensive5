@@ -471,6 +471,9 @@ namespace Contensive.Processor.Controllers {
                     blockPage = page.blockPage,
                     blockPageCache = page.blockPageCache,
                     triggerConditionId = page.triggerConditionId,
+                    triggerSendSystemEmailId = page.triggerSendSystemEmailId,
+                    triggerAddGroupId = page.triggerAddGroupId,
+                    triggerRemoveGroupId = page.triggerRemoveGroupId,
                     allowHitNotification = page.allowHitNotification,
                     contactMemberId = page.contactMemberId
                 });

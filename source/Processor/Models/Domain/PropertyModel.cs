@@ -325,14 +325,27 @@ namespace Contensive.Processor.Models.Domain {
         /// <param name="keyId"></param>
         /// <returns></returns>
         public string getText(string propertyName, string defaultValue, int keyId) {
+            //
+            // -- page cache detector (B3, rows 16 and 20): a user, visitor or visit property read while armed, except the core keys read on every render (S0 C4)
+            if (core.doc.pageCacheArmed && !isPageCacheExemptKey(propertyType, propertyName)) {
+                core.doc.pageCacheBlock($"{propertyType} property read [{propertyName}]");
+            }
+            return getTextWithoutPageCacheDetector(propertyName, defaultValue, keyId);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache (F3): read a boolean property for core code whose value never reaches the html, without the page cache detector.
+        /// Only for the page trigger flag in PageManagerController (page{id}trigger): it only gates trigger actions (system email,
+        /// group add or remove). A page whose trigger has an action is refused by the store rule (PageCachePolicy page chain),
+        /// so skipping the detector here can never let a per-visit value into a stored page. Same in observe and on.
+        /// </summary>
+        internal bool getBooleanWithoutPageCacheDetector(string propertyName, bool defaultValue)
+            => GenericController.getBoolean(getTextWithoutPageCacheDetector(propertyName, GenericController.getText(defaultValue), propertyKeyId));
+        //
+        private string getTextWithoutPageCacheDetector(string propertyName, string defaultValue, int keyId) {
             try {
                 string returnString = "";
-                //
-                // -- page cache detector (B3, rows 16 and 20): a user, visitor or visit property read while armed, except the core keys read on every render (S0 C4)
-                if (core.doc.pageCacheArmed && !isPageCacheExemptKey(propertyType, propertyName)) {
-                    core.doc.pageCacheBlock($"{propertyType} property read [{propertyName}]");
-                }
-                //
                 if (propertyKeyId <= 0) { return ""; }
                 //
                 if (!localCacheLoaded) { loadLocalCache(keyId); }

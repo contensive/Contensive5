@@ -846,10 +846,33 @@ public class PageCachePolicyTests {
     }
     //
     [TestMethod]
-    public void Store_Trigger_NoStore() {
+    public void Store_TriggerWithAction_NoStore() {
+        foreach (var page in new[] {
+            new PageCachePageFacts { id = 10, triggerConditionId = 1, triggerSendSystemEmailId = 3 },
+            new PageCachePageFacts { id = 10, triggerConditionId = 2, triggerAddGroupId = 4 },
+            new PageCachePageFacts { id = 10, triggerConditionId = 3, triggerRemoveGroupId = 5 }
+        }) {
+            var facts = storableRender();
+            facts.pageChain = new List<PageCachePageFacts> { page };
+            assertNoStore(facts);
+        }
+    }
+    //
+    [TestMethod]
+    public void Store_TriggerConditionWithoutAction_Stores() {
+        // -- F3: Page Content defaults TriggerConditionID to 1 (Always); a condition with no action never changes the html
         var facts = storableRender();
-        facts.pageChain = new List<PageCachePageFacts> { new PageCachePageFacts { id = 10, triggerConditionId = 1 } };
-        assertNoStore(facts);
+        facts.pageChain = new List<PageCachePageFacts> { new PageCachePageFacts { id = 10, triggerConditionId = 1 }, new PageCachePageFacts { id = 5, triggerConditionId = 2 } };
+        PageCacheStoreDecision decision = PageCachePolicy.getStoreDecision(facts);
+        Assert.IsTrue(decision.store, string.Join("; ", decision.reasons));
+    }
+    //
+    [TestMethod]
+    public void Store_ActionWithoutCondition_Stores() {
+        // -- F3: actions without a condition never run (PageManagerController only runs triggers when TriggerConditionID is not 0)
+        var facts = storableRender();
+        facts.pageChain = new List<PageCachePageFacts> { new PageCachePageFacts { id = 10, triggerConditionId = 0, triggerSendSystemEmailId = 3 } };
+        Assert.IsTrue(PageCachePolicy.getStoreDecision(facts).store);
     }
     //
     [TestMethod]

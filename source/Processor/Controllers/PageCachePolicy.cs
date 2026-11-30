@@ -80,6 +80,12 @@ namespace Contensive.Processor.Controllers {
         public bool blockPage { get; set; }
         public bool blockPageCache { get; set; }
         public int triggerConditionId { get; set; }
+        /// <summary>F3: trigger action, system email to send (0 none)</summary>
+        public int triggerSendSystemEmailId { get; set; }
+        /// <summary>F3: trigger action, group to add the visitor to (0 none)</summary>
+        public int triggerAddGroupId { get; set; }
+        /// <summary>F3: trigger action, group to remove the visitor from (0 none)</summary>
+        public int triggerRemoveGroupId { get; set; }
         public bool allowHitNotification { get; set; }
         public int contactMemberId { get; set; }
     }
@@ -358,6 +364,17 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// F3: true when the page trigger does something a cached hit would skip (send a system email, add or remove a group).
+        /// The Page Content field TriggerConditionID defaults to 1 (Always), so nearly every page has a condition; a condition
+        /// without an action only writes a visit property and never changes the html, so it does not block storing.
+        /// </summary>
+        internal static bool hasTriggerAction(PageCachePageFacts page) {
+            if (page == null || page.triggerConditionId == 0) { return false; }
+            return page.triggerSendSystemEmailId != 0 || page.triggerAddGroupId != 0 || page.triggerRemoveGroupId != 0;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Store rule (design 6.2.2, S0 C1 and C3). Every condition is checked so observe mode can report all reasons.
         /// </summary>
         internal static PageCacheStoreDecision getStoreDecision(PageCacheStoreFacts facts) {
@@ -412,7 +429,7 @@ namespace Contensive.Processor.Controllers {
                 hasPage = true;
                 if (page.blockContent || page.blockPage) { result.reasons.Add($"page [{page.id}] content blocking"); }
                 if (page.blockPageCache) { result.reasons.Add($"page [{page.id}] block page cache"); }
-                if (page.triggerConditionId != 0) { result.reasons.Add($"page [{page.id}] has a trigger"); }
+                if (hasTriggerAction(page)) { result.reasons.Add($"page [{page.id}] has a trigger"); }
                 if (page.allowHitNotification && page.contactMemberId != 0) { result.reasons.Add($"page [{page.id}] hit notification"); }
             }
             if (!hasPage) { result.reasons.Add("no rendered page"); }

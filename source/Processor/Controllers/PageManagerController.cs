@@ -935,7 +935,9 @@ namespace Contensive.Processor.Controllers {
                             // -- Process Trigger Conditions
                             if (!core.doc.pageController.page.triggerConditionId.Equals(0)) {
                                 string pageTriggerName = "page" + core.doc.pageController.page.id + "trigger";
-                                if (!core.visitProperty.getBoolean(pageTriggerName, false)) {
+                                // -- page cache (F3): this flag only gates the trigger actions below, never the html. A page whose trigger has an action
+                                // -- is refused by the page cache store rule, so the read skips the detector (Page Content defaults TriggerConditionID to 1, Always)
+                                if (!core.visitProperty.getBooleanWithoutPageCacheDetector(pageTriggerName, false)) {
                                     core.visitProperty.setProperty(pageTriggerName, true);
                                     switch (core.doc.pageController.page.triggerConditionId) {
                                         case 1: {
