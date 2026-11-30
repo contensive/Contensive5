@@ -13,6 +13,7 @@ namespace Contensive.Processor.Controllers {
     /// store after the Page Manager default route, epoch bump at the end of the request (CoreController.dispose).
     /// Rules are in PageCachePolicy, mechanics in PageCacheEngine; this class only reads core and calls them.
     /// Mode off (default): nothing but the mode read. Mode observe: detectors armed, store decision logged, but never serves, stores or strips.
+    /// Observe does bump the epoch (editor saves, invalidateAll), as on does (S4 m1, accepted by Jay 2026-12-01): harmless, and it drops entries left from an earlier on period.
     /// Every public method has its own try/catch: any exception is a miss and no store (M5), logged at Warn.
     /// </summary>
     internal static class PageCacheController {
@@ -220,7 +221,7 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Observe mode, a rendered request (afterRender). Decision is would-not-store (with the block reasons and the names of the addons
         /// that are not page cache safe), would-store (first time this process saw the key) or would-serve (the key was already counted as
-        /// would-store inside the TTL). Observe never reads or writes the real cache, so would-serve is a simulation, see PageCacheObserveAggregator.
+        /// would-store inside the TTL). Observe never reads or writes page entries in the real cache (only the epoch bump writes, see the class summary), so would-serve is a simulation, see PageCacheObserveAggregator.
         /// </summary>
         private static void observeRender(CoreController core, PageCacheRequestState state, PageCacheStoreDecision decision) {
             try {

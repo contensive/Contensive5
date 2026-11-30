@@ -12,7 +12,7 @@ namespace Contensive.Processor.Controllers {
     /// line each, every flushEveryRequests requests or flushInterval, so 10,000 distinct unknown paths cost a bounded number of lines:
     /// the values inside [brackets] of a reason are replaced by [*] for the group key, the group count is capped (maxGroups, the rest go to an
     /// overflow group), and the per-group addon names and raw samples are capped.
-    /// Observe never writes the real cache. The "would serve" figure is a simulation: a per-process set of keys that would have been stored,
+    /// Observe never reads or writes page entries in the real cache (it may bump the epoch, S4 m1). The "would serve" figure is a simulation: a per-process set of keys that would have been stored,
     /// with the TTL. A repeat request for a key in the set within the TTL is counted as would-serve, so the figure is the hit rate the cache would
     /// have after its first (miss) request per key and per process, ignoring edits, epoch bumps and other servers.
     /// </summary>
@@ -90,7 +90,7 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// Simulated serve (observe never reads or writes the real cache). Returns true when the key was already "stored" by an earlier
+        /// Simulated serve (observe never reads or writes page entries in the real cache). Returns true when the key was already "stored" by an earlier
         /// observed request and is still inside the TTL (it would have been served). Otherwise it registers the key and returns false.
         /// </summary>
         public bool simulateServe(string scope, string key, DateTime nowUtc, int ttlSeconds) {
