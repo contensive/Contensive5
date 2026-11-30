@@ -44,9 +44,9 @@
     <Reference Include="Microsoft.CSharp" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Contensive.CPBaseClass" Version="26.11.28.33392-feature-20261126-render-speed" />
-    <PackageReference Include="Contensive.DbModels" Version="26.11.28.33392-feature-20261126-render-speed" />
-    <PackageReference Include="Contensive.Processor" Version="26.11.28.33392-feature-20261126-render-speed" />
+    <PackageReference Include="Contensive.CPBaseClass" Version="26.11.29.36850-feature-20261126-render-speed" />
+    <PackageReference Include="Contensive.DbModels" Version="26.11.29.36850-feature-20261126-render-speed" />
+    <PackageReference Include="Contensive.Processor" Version="26.11.29.36850-feature-20261126-render-speed" />
     <PackageReference Include="StrongNamer" Version="0.2.5" />
   </ItemGroup>
   <ItemGroup>
