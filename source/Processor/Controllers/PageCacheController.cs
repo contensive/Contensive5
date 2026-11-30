@@ -491,6 +491,7 @@ namespace Contensive.Processor.Controllers {
                 blockReason = core.doc.pageCacheBlockReason,
                 errorCount = core.doc.pageCacheErrorCount,
                 redirectCalled = core.doc.pageCacheRedirectCalled,
+                userErrorCount = core.doc.userErrorList?.Count ?? 0,
                 pageChain = pageChain
             };
         }

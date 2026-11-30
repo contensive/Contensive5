@@ -275,6 +275,25 @@ public class PageCachePolicyTests {
     }
     //
     //====================================================================================================
+    // -- user errors at store (S4 m5)
+    //
+    [TestMethod]
+    public void Store_UserErrorDuringRender_NoStore() {
+        var facts = storableRender();
+        facts.userErrorCount = 1;
+        PageCacheStoreDecision decision = PageCachePolicy.getStoreDecision(facts);
+        Assert.IsFalse(decision.store);
+        CollectionAssert.Contains(decision.reasons, "user errors [1]");
+    }
+    //
+    [TestMethod]
+    public void Store_NoUserErrors_Stores() {
+        var facts = storableRender();
+        facts.userErrorCount = 0;
+        Assert.IsTrue(PageCachePolicy.getStoreDecision(facts).store);
+    }
+    //
+    //====================================================================================================
     // -- cache topology (S4 m4, D8)
     //
     [TestMethod]

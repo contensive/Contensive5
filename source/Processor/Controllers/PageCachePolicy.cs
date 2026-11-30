@@ -125,6 +125,8 @@ namespace Contensive.Processor.Controllers {
         public int errorCount { get; set; }
         /// <summary>core.doc.pageCacheRedirectCalled</summary>
         public bool redirectCalled { get; set; }
+        /// <summary>core.doc.userErrorList.Count after the render (S4 m5): a user error is per-request output</summary>
+        public int userErrorCount { get; set; }
         /// <summary>the rendered page and its ancestors</summary>
         public IEnumerable<PageCachePageFacts> pageChain { get; set; } = Array.Empty<PageCachePageFacts>();
     }
@@ -322,6 +324,7 @@ namespace Contensive.Processor.Controllers {
             if (!isHtmlContentType(facts.contentType)) { result.reasons.Add($"content type [{facts.contentType}] is not text/html"); }
             if (facts.redirectCalled) { result.reasons.Add("redirect called"); }
             if (facts.errorCount > 0) { result.reasons.Add($"errors during render [{facts.errorCount}]"); }
+            if (facts.userErrorCount != 0) { result.reasons.Add($"user errors [{facts.userErrorCount}]"); }
             if (!string.IsNullOrEmpty(facts.blockReason)) { result.reasons.Add(facts.blockReason); }
             //
             // -- body sanity and size
