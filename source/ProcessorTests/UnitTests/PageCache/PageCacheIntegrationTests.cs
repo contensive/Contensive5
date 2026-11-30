@@ -45,6 +45,8 @@ public class PageCacheIntegrationTests {
         private readonly Dictionary<int, bool> restoreFlags = new();
         private readonly Dictionary<string, string> restoreSiteProperties = new(StringComparer.OrdinalIgnoreCase);
         public bool cacheEnabled;
+        /// <summary>S4 m4 (D8): remote cache with the local memory tier refuses mode on</summary>
+        public bool memoryTierWithRemote;
         //
         public Fixture(string mode) {
             int rnd = new Random().Next(100000, 999999);
@@ -52,6 +54,7 @@ public class PageCacheIntegrationTests {
             aliasName = $"pagecache-alias-{rnd}";
             using CPClass cp = new(testAppName);
             cacheEnabled = cp.ServerConfig.enableLocalFileCache || cp.ServerConfig.enableLocalMemoryCache || cp.ServerConfig.enableRemoteCache;
+            memoryTierWithRemote = cp.ServerConfig.enableRemoteCache && cp.ServerConfig.enableLocalMemoryCache;
             setSiteProperty(cp, PageCacheControllerNames.mode, mode);
             setSiteProperty(cp, "anonymousUserResponseID", "0");
             setSiteProperty(cp, "ALLOW HTML MINIFY", "false");
@@ -207,6 +210,10 @@ public class PageCacheIntegrationTests {
         if (!fixture.cacheEnabled) {
             fixture.Dispose();
             Assert.Inconclusive("the test app has no cache tier enabled");
+        }
+        if (mode == "on" && fixture.memoryTierWithRemote) {
+            fixture.Dispose();
+            Assert.Inconclusive("the test app has enableRemoteCache with enableLocalMemoryCache, which refuses mode on (D8); see MemoryTierWithRemote_OnRefused");
         }
         return fixture;
     }
@@ -724,6 +731,23 @@ public class PageCacheIntegrationTests {
             cp.core.cache.storeObject(PageCachePolicy.epochCacheKey, "epoch-before-off");
             cp.core.cache.invalidateAll();
             Assert.AreEqual("", cp.core.cache.getText(PageCachePolicy.epochCacheKey), "no bump in mode off");
+        }
+    }
+    //
+    [TestMethod]
+    public void MemoryTierWithRemote_OnRefused_NotServedNotStored() {
+        // -- S4 m4 (D8): only meaningful on a test app configured with enableRemoteCache and enableLocalMemoryCache
+        using Fixture f = new Fixture("on");
+        if (!f.memoryTierWithRemote) { Assert.Inconclusive("the test app does not enable both the remote and the local memory cache"); }
+        string path = $"/{f.aliasName}";
+        for (int i = 0; i < 2; i++) {
+            using (CPClass cp = new(testAppName, f.request(path))) {
+                cp.executeRoute();
+                Assert.IsFalse(cp.core.doc.pageCacheHit, "never served");
+                Assert.IsFalse(cp.core.doc.pageCacheArmed);
+                Assert.AreEqual("not-eligible", cp.core.doc.pageCacheOutcome);
+                Assert.AreEqual("", f.storedEntryJson(cp, path), "never stored");
+            }
         }
     }
     //

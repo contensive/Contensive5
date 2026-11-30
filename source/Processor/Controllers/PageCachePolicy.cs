@@ -236,6 +236,15 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// S4 m4 (design D8): mode on is refused when the local memory tier sits in front of Redis. On a Redis read error or eviction the
+        /// memory tier can return a stale epoch on one server, so that server would serve pages another server already invalidated.
+        /// </summary>
+        internal static bool isMemoryTierInFrontOfRemoteCache(bool enableRemoteCache, bool enableLocalMemoryCache) {
+            return enableRemoteCache && enableLocalMemoryCache;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// S4 M1: the query segment names from the raw url (everything after the first '?'), url-decoded, in order, repeats kept.
         /// A segment without a name gives an empty entry: "junk" (no '='), "=x", and the empty segments of "?", "a=1&amp;&amp;b=2" and "a=1&amp;".
         /// No '?' gives an empty list. Hosts drop nameless segments from the parsed query string, so eligibility must use this list.

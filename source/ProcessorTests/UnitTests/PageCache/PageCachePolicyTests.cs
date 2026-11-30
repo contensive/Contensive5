@@ -275,6 +275,18 @@ public class PageCachePolicyTests {
     }
     //
     //====================================================================================================
+    // -- cache topology (S4 m4, D8)
+    //
+    [TestMethod]
+    [DataRow(true, true, true, DisplayName = "remote with local memory: refused")]
+    [DataRow(true, false, false, DisplayName = "remote only")]
+    [DataRow(false, true, false, DisplayName = "local memory only (single server)")]
+    [DataRow(false, false, false, DisplayName = "no cache")]
+    public void MemoryTierInFrontOfRemote(bool remote, bool memory, bool expected) {
+        Assert.AreEqual(expected, PageCachePolicy.isMemoryTierInFrontOfRemoteCache(remote, memory));
+    }
+    //
+    //====================================================================================================
     // -- raw query (S4 M1)
     //
     [TestMethod]

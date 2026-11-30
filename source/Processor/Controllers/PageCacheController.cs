@@ -73,6 +73,22 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// S4 m4 (design D8): enableRemoteCache with enableLocalMemoryCache refuses mode on (no serve, no store); observe is not refused
+        /// (it never serves). The reason is logged once per process at Warn, in observe and on, so it is seen before on is switched on.
+        /// </summary>
+        internal static bool isMemoryTierRefused(CoreController core, PageCacheMode mode) {
+            if (mode == PageCacheMode.off) { return false; }
+            if (!PageCachePolicy.isMemoryTierInFrontOfRemoteCache(core.serverConfig.enableRemoteCache, core.serverConfig.enableLocalMemoryCache)) { return false; }
+            if (System.Threading.Interlocked.Exchange(ref memoryTierWarningLogged, 1) == 0) {
+                logger.Warn($"{core.logCommonMessage},page cache, mode on is refused on this server: {memoryTierRefusedReason}. Turn off enableLocalMemoryCache in the server config to use the page cache.");
+            }
+            return mode == PageCacheMode.on;
+        }
+        internal const string memoryTierRefusedReason = "local memory cache enabled with the remote cache (D8)";
+        private static int memoryTierWarningLogged;
+        //
+        //====================================================================================================
+        /// <summary>
         /// Lookup point (RouteController.executeRoute, after the staging gate). Returns true with the response when the request is served
         /// from the cache (mode on only). Otherwise false: in mode on the header and server-variable doc properties are stripped (B1, D4 c),
         /// the cookie test is moved out of the render (step 8) and the detectors are armed; in mode observe only the detectors are armed.
@@ -103,6 +119,11 @@ namespace Contensive.Processor.Controllers {
                 if (isRemoteCacheUnavailable(core)) {
                     logger.Debug($"{core.logCommonMessage},page cache, skipped because remote cache is configured but not connected");
                     observeNotEligible(core, mode, "remote cache not connected");
+                    return false;
+                }
+                if (isMemoryTierRefused(core, mode)) {
+                    logger.Trace($"{core.logCommonMessage},page cache, skipped because the local memory cache is enabled with the remote cache (D8)");
+                    observeNotEligible(core, mode, memoryTierRefusedReason);
                     return false;
                 }
                 //
