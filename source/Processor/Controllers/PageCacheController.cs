@@ -18,6 +18,11 @@ namespace Contensive.Processor.Controllers {
     internal static class PageCacheController {
         //
         private static readonly Logger logger = LogManager.GetCurrentClassLogger();
+        /// <summary>
+        /// Observe mode report, one Info line per aggregated group (see PageCacheObserveAggregator). Route it with an NLog rule for "Contensive.PageCache".
+        /// </summary>
+        private static readonly Logger observeLogger = LogManager.GetLogger("Contensive.PageCache");
+        private static readonly PageCacheObserveAggregator observeAggregator = new PageCacheObserveAggregator();
         //
         // -- site properties
         internal const string spPageCacheMode = "Page Cache Mode";
@@ -80,18 +85,22 @@ namespace Contensive.Processor.Controllers {
                 PageCacheRequestDecision requestDecision = PageCachePolicy.getRequestDecision(getRequestFacts(core, mode, routeOverride, routeRequest, requestedRoute));
                 if (!requestDecision.eligible) {
                     logger.Trace($"{core.logCommonMessage},page cache, request not eligible, reason [{requestDecision.reason}]");
+                    observeNotEligible(core, mode, requestDecision.reason);
                     return false;
                 }
                 if (!PageCachePolicy.isSessionEligible(core.session.isAuthenticated, core.session.user?.personTypeId ?? 0, core.session.user?.admin ?? false, core.session.user?.developer ?? false, core.doc.visitPropertyAllowDebugging)) {
                     logger.Trace($"{core.logCommonMessage},page cache, session not eligible");
+                    observeNotEligible(core, mode, "session not eligible");
                     return false;
                 }
                 if (!PageCachePolicy.isDocEligible(core.doc.continueProcessing, core.webServer.httpContext?.Response?.redirectUrl, core.doc.userErrorList.Count)) {
                     logger.Trace($"{core.logCommonMessage},page cache, doc not eligible");
+                    observeNotEligible(core, mode, "doc not eligible");
                     return false;
                 }
                 if (isRemoteCacheUnavailable(core)) {
                     logger.Debug($"{core.logCommonMessage},page cache, skipped because remote cache is configured but not connected");
+                    observeNotEligible(core, mode, "remote cache not connected");
                     return false;
                 }
                 //
@@ -171,11 +180,10 @@ namespace Contensive.Processor.Controllers {
                         DateTime.UtcNow);
                     bool stored = PageCacheEngine.store(new CoreStore(core), state.key, entry, core.dateTimeNowMockable, getTtlSeconds(core));
                     logger.Debug($"{core.logCommonMessage},page cache, store [{stored}], key [{state.key}], page [{entry.pageId}]");
+                } else if (state.mode == PageCacheMode.observe) {
+                    observeRender(core, state, decision);
                 } else {
-                    logger.Debug($"{core.logCommonMessage},page cache, {(state.mode == PageCacheMode.on ? "not stored" : "observe, would not store")}, key [{state.key}], reasons [{string.Join("; ", decision.reasons)}]");
-                    if (state.mode == PageCacheMode.observe && decision.store) {
-                        logger.Debug($"{core.logCommonMessage},page cache, observe, would store, key [{state.key}]");
-                    }
+                    logger.Debug($"{core.logCommonMessage},page cache, not stored, key [{state.key}], reasons [{string.Join("; ", decision.reasons)}]");
                 }
             } catch (Exception ex) {
                 logger.Warn(ex, $"{core.logCommonMessage},page cache store failed, the page is returned but not stored");
@@ -188,6 +196,52 @@ namespace Contensive.Processor.Controllers {
                 logger.Warn(ex, $"{core.logCommonMessage},page cache, cookie test injection failed");
             }
             return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Observe mode, a request that is not eligible (tryLookup). Counted by reason, no page id (the page is not rendered yet). Never throws.
+        /// </summary>
+        private static void observeNotEligible(CoreController core, PageCacheMode mode, string reason) {
+            if (mode != PageCacheMode.observe) { return; }
+            try {
+                writeObserveLines(observeAggregator.record(DateTime.UtcNow, core.appConfig?.name ?? "", 0, PageCacheObserveAggregator.decisionNotEligible, new[] { reason }, null));
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},page cache observe logging failed");
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Observe mode, a rendered request (afterRender). Decision is would-not-store (with the block reasons and the names of the addons
+        /// that are not page cache safe), would-store (first time this process saw the key) or would-serve (the key was already counted as
+        /// would-store inside the TTL). Observe never reads or writes the real cache, so would-serve is a simulation, see PageCacheObserveAggregator.
+        /// </summary>
+        private static void observeRender(CoreController core, PageCacheRequestState state, PageCacheStoreDecision decision) {
+            try {
+                DateTime nowUtc = DateTime.UtcNow;
+                string scope = core.appConfig?.name ?? "";
+                int pageId = core.doc.pageController.page?.id ?? 0;
+                if (decision.store) {
+                    string outcome = observeAggregator.simulateServe(scope, state.key, nowUtc, getTtlSeconds(core)) ? PageCacheObserveAggregator.decisionWouldServe : PageCacheObserveAggregator.decisionWouldStore;
+                    writeObserveLines(observeAggregator.record(nowUtc, scope, pageId, outcome, null, null));
+                    return;
+                }
+                var addonNames = new List<string>();
+                var addonCache = core.cacheRuntime.addonCache;
+                foreach (int addonId in decision.unflaggedAddonIds) {
+                    AddonModel addon = addonCache?.create(addonId);
+                    addonNames.Add(addon != null && !string.IsNullOrEmpty(addon.name) ? addon.name : $"addon id {addonId}");
+                }
+                writeObserveLines(observeAggregator.record(nowUtc, scope, pageId, PageCacheObserveAggregator.decisionWouldNotStore, decision.reasons, addonNames));
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},page cache observe logging failed");
+            }
+        }
+        //
+        private static void writeObserveLines(List<string> lines) {
+            if (lines == null) { return; }
+            foreach (string line in lines) { observeLogger.Info(line); }
         }
         //
         //====================================================================================================
