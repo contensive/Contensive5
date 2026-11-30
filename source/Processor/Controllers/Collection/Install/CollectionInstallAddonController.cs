@@ -397,6 +397,16 @@ namespace Contensive.Processor.Controllers {
                                                     collectionIncludesDiagnosticAddons = collectionIncludesDiagnosticAddons || fieldValue;
                                                     break;
                                                 }
+                                            case "pagecachesafe": {
+                                                    //
+                                                    // -- page cache allowlist flag, developer-owned: the node always overwrites the addon's value. Trim so a pretty-printed node still parses
+                                                    if (cs.isFieldSupported("pageCacheSafe")) {
+                                                        cs.set("pageCacheSafe", getBoolean(Addonfield.InnerText.Trim()));
+                                                    } else {
+                                                        logger.Warn($"{core.logCommonMessage}, field [pageCacheSafe] not found in Add-ons, PageCacheSafe node ignored in addon node [{addonName}]");
+                                                    }
+                                                    break;
+                                                }
                                             case "category": {
                                                     if (!string.IsNullOrWhiteSpace(Addonfield.InnerText)) {
                                                         AddonCategoryModel category = DbBaseModel.createByUniqueName<AddonCategoryModel>(core.cpParent, Addonfield.InnerText);

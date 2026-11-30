@@ -465,6 +465,9 @@
 									<xs:element minOccurs="0" maxOccurs="1" name="Diagnostic"  type="booleanYesNo">
 										<xs:annotation><xs:documentation>Yes = marks this as a diagnostic addon for system health checks.</xs:documentation></xs:annotation>
 									</xs:element>
+									<xs:element minOccurs="0" maxOccurs="1" name="PageCacheSafe"  type="booleanYesNo">
+										<xs:annotation><xs:documentation>Yes = the developer has reviewed this addon and its output is the same for every anonymous visitor, so a page on which it runs may be stored in the anonymous page cache. Default No. Set only after code review; the installer overwrites the addon's value with this node on every install.</xs:documentation></xs:annotation>
+									</xs:element>
 									<xs:element minOccurs="0" maxOccurs="1" name="CopyText" type="xs:string">
 										<xs:annotation><xs:documentation>Static copy text content for the addon.</xs:documentation></xs:annotation>
 									</xs:element>

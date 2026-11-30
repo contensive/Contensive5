@@ -105,6 +105,7 @@ namespace Contensive.Processor.Controllers {
                         result += ExportController.getNode("RemoteMethod", CS.GetBoolean("RemoteMethod"));
                         result += ExportController.getNode("DashboardWidget", CS.GetBoolean("DashboardWidget"));
                         result += CS.FieldOK("Diagnostic") ? ExportController.getNode("Diagnostic", CS.GetBoolean("Diagnostic")) : "";
+                        result += CS.FieldOK("PageCacheSafe") ? ExportController.getNode("PageCacheSafe", CS.GetBoolean("PageCacheSafe")) : "";
                         //
                         // -- Presentation
                         result += ExportController.getNode("Category", CS.GetText("addoncategoryid"));

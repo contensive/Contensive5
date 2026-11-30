@@ -99,6 +99,12 @@ namespace Contensive.Models.Db {
         public bool onPageStartEvent { get; set; }
         public bool htmlDocument { get; set; }
         public string otherHeadTags { get; set; }
+        /// <summary>
+        /// Page cache: true when the addon's developer has reviewed its code and its output is the same for every anonymous visitor.
+        /// A page is stored in the anonymous page cache only when every addon that ran during its render is pageCacheSafe (default-deny).
+        /// Set from the collection XML (PageCacheSafe node), read-only in admin.
+        /// </summary>
+        public bool pageCacheSafe { get; set; }
         public string pageTitle { get; set; }
         public int? processInterval { get; set; }
         public DateTime? processNextRun { get; set; }

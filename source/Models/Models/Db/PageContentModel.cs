@@ -38,6 +38,10 @@ namespace Contensive.Models.Db {
         public int archiveParentId { get; set; }
         public bool blockContent { get; set; }
         public bool blockPage { get; set; }
+        /// <summary>
+        /// Page cache: when true, this page and its descendants are never stored in the anonymous page cache.
+        /// </summary>
+        public bool blockPageCache { get; set; }
         public int blockSourceId { get; set; }
         public FieldTypeHTMLFile briefFilename { get; set; }
         public string childListInstanceOptions { get; set; }
