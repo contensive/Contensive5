@@ -282,6 +282,13 @@ namespace Contensive.Processor.Controllers {
         /// or when an authenticated admin or content manager made a non-GET request, an admin-route request or a remote-method request.
         /// isAdminOrContentManager is a function so the content-manager query only runs when everything else already holds.
         /// </summary>
+        internal static bool shouldBumpEpoch(PageCacheMode mode, bool bumpRequested, bool isAuthenticated, string requestMethod, bool isAdminRoute, bool isRemoteMethodRoute, Func<bool> isAdminOrContentManager) {
+            //
+            // -- S4 m2: mode off never bumps, and never runs the content-manager query
+            if (mode == PageCacheMode.off) { return false; }
+            return shouldBumpEpoch(bumpRequested, isAuthenticated, requestMethod, isAdminRoute, isRemoteMethodRoute, isAdminOrContentManager);
+        }
+        //
         internal static bool shouldBumpEpoch(bool bumpRequested, bool isAuthenticated, string requestMethod, bool isAdminRoute, bool isRemoteMethodRoute, Func<bool> isAdminOrContentManager) {
             if (bumpRequested) { return true; }
             if (!isAuthenticated) { return false; }

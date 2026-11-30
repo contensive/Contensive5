@@ -302,9 +302,14 @@ namespace Contensive.Processor.Controllers {
         public static void onRequestEnd(CoreController core) {
             try {
                 if (core?.doc == null || core.session == null || core.webServer?.httpContext == null) { return; }
+                //
+                // -- S4 m2: mode off returns before the rule runs any query (isAuthenticatedContentManager)
+                PageCacheMode mode = getMode(core);
+                if (mode == PageCacheMode.off) { return; }
                 bool isAdminRoute = core.doc.pageCacheRouteType == nameof(RouteMapModel.RouteTypeEnum.admin);
                 bool isRemoteMethodRoute = core.doc.pageCacheRouteType == nameof(RouteMapModel.RouteTypeEnum.remoteMethod);
                 bool bump = PageCacheEngine.shouldBumpEpoch(
+                    mode,
                     core.doc.pageCacheEpochBumpRequested,
                     core.session.isAuthenticated,
                     core.webServer.requestMethod,

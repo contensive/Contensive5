@@ -384,4 +384,23 @@ public class PageCacheEngineTests {
         PageCacheEngine.shouldBumpEpoch(false, true, "GET", false, false, () => { calls++; return true; });
         Assert.AreEqual(0, calls, "the content-manager query does not run for anonymous requests or plain page GETs");
     }
+    //
+    [TestMethod]
+    public void ShouldBumpEpoch_ModeOff_NeverBumps_NoContentManagerQuery() {
+        // -- S4 m2: in mode off the rule returns before the content-manager query, even for an authenticated editor POST or a requested bump
+        int calls = 0;
+        Assert.IsFalse(PageCacheEngine.shouldBumpEpoch(PageCacheMode.off, false, true, "POST", true, true, () => { calls++; return true; }));
+        Assert.IsFalse(PageCacheEngine.shouldBumpEpoch(PageCacheMode.off, true, true, "POST", false, false, () => { calls++; return true; }));
+        Assert.AreEqual(0, calls, "no content-manager query in mode off");
+    }
+    //
+    [TestMethod]
+    [DataRow((int)PageCacheMode.observe)]
+    [DataRow((int)PageCacheMode.on)]
+    public void ShouldBumpEpoch_ObserveAndOn_FollowTheRule(int modeValue) {
+        PageCacheMode mode = (PageCacheMode)modeValue;
+        Assert.IsTrue(PageCacheEngine.shouldBumpEpoch(mode, false, true, "POST", false, false, () => true), "authenticated editor POST");
+        Assert.IsTrue(PageCacheEngine.shouldBumpEpoch(mode, true, false, "GET", false, false, () => false), "bump requested");
+        Assert.IsFalse(PageCacheEngine.shouldBumpEpoch(mode, false, false, "POST", false, false, () => true), "anonymous");
+    }
 }
