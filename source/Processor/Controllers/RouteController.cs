@@ -260,6 +260,14 @@ namespace Contensive.Processor.Controllers {
         /// <param name="returnResult">This is the actual pathpage the was requested from the server. Needed bacause if this is a link-alias, and the case is wrong, we may redirect to the correct case.</param>
         /// <returns></returns>
         public static bool tryExecuteRouteDictionary(CoreController core, string normalizedRequestedRoute, string requestedUrlPathPage, ref string returnResult) {
+            return tryExecuteRouteDictionary(core, normalizedRequestedRoute, requestedUrlPathPage, false, ref returnResult);
+        }
+        //
+        /// <summary>
+        /// Execute a route from the dictionary. isRecursion is true when called again for a link alias replacement url
+        /// (pageAliasRedirectMethod 0); then requestedUrlPathPage is made up and the page cache canonical flag is never set (S0 C2).
+        /// </summary>
+        private static bool tryExecuteRouteDictionary(CoreController core, string normalizedRequestedRoute, string requestedUrlPathPage, bool isRecursion, ref string returnResult) {
             try {
                 //
                 logger.Debug($"{core.logCommonMessage}, tryExecuteRouteDictionary enter, requestedRoute [{normalizedRequestedRoute}], requestedPathPage [{requestedUrlPathPage}]");
@@ -369,7 +377,7 @@ namespace Contensive.Processor.Controllers {
                                             // -- no redirect, return the result from the new route
                                             string normalizedLinkAliasRedirect = normalizeRoute(replacementUrl);
                                             //string normalizedLinkAliasRedirect = normalizeRoute(route.linkAliasRedirect);
-                                            if (tryExecuteRouteDictionary(core, normalizedLinkAliasRedirect, $"/{normalizedLinkAliasRedirect}", ref returnResult)) {
+                                            if (tryExecuteRouteDictionary(core, normalizedLinkAliasRedirect, $"/{normalizedLinkAliasRedirect}", true, ref returnResult)) {
                                                 //if (tryExecuteRouteDictionary(core, normalizedLinkAliasRedirect, route.linkAliasRedirect, ref returnResult)) {
                                                 return true;
                                             }
@@ -388,6 +396,13 @@ namespace Contensive.Processor.Controllers {
                                     ? string.Join("&", route.linkAliasQSList.Select(nv => $"{nv.name}={nv.value}"))
                                     : "";
                                 addCanonicalTag(core, route.linkAliasPageId, qsSuffix);
+                            }
+                            //
+                            // -- page cache canonical route (S0 C2): only the real request path, exactly (ordinal) the alias, and never in the
+                            // -- recursion for a replacement url, where the requested path is made up
+                            if (!isRecursion && string.Equals(core.webServer.requestPathPage, normalizedWorkingUrl, StringComparison.Ordinal)) {
+                                core.doc.pageCacheCanonicalRoute = true;
+                                core.doc.pageCacheCanonicalPageId = route.linkAliasPageId;
                             }
                             core.docProperties.setProperty("bid", route.linkAliasPageId);
                             if (route.linkAliasQSList != null) {
