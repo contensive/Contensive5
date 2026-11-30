@@ -235,7 +235,7 @@ namespace Contensive.Processor.Controllers {
                     }
                     redisDb = redisConnectionGroup.GetDatabase();
                     remoteCacheInitialized = true;
-                    if (SharedRedisConnectionPool.takeInvalidateAllPending()) {
+                    if (SharedRedisConnectionPool.takeInvalidateAllPending(core.appConfig?.name)) {
                         //
                         // -- Redis was down and invalidations were skipped. Clear the whole cache once so no stale entry survives the outage
                         logger.Warn($"{core.logCommonMessage},Redis shared connection was restored, invalidating all cache once for the invalidations missed during the outage.");

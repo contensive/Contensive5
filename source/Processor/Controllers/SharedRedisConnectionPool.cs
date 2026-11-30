@@ -167,16 +167,23 @@ namespace Contensive.Processor.Controllers {
         //
         private static void onConnectionRestored(object sender, ConnectionFailedEventArgs e) {
             logger.Info($"Redis shared connection restored, endpoint [{e.EndPoint}]");
-            // -- invalidations made while Redis was down were skipped (FailFast). The next CacheController clears the whole cache once.
-            Interlocked.Exchange(ref invalidateAllPending, 1);
+            // -- invalidations made while Redis was down were skipped (FailFast). The next CacheController of each app clears that app's cache once.
+            Interlocked.Increment(ref restoreGeneration);
         }
         //
-        private static int invalidateAllPending;
+        private static long restoreGeneration;
+        private static readonly ConcurrentDictionary<string, long> seenRestoreGeneration = new(StringComparer.OrdinalIgnoreCase);
         //
         /// <summary>
-        /// true once after the shared connection was restored, so exactly one caller runs invalidateAll for the missed invalidations
+        /// true once per app after each restore of a shared connection, so exactly one caller per app runs invalidateAll for the missed invalidations.
+        /// Several apps can share one process and one multiplexer. An app seen for the first time starts at the current generation (no invalidate).
         /// </summary>
-        public static bool takeInvalidateAllPending() => Interlocked.Exchange(ref invalidateAllPending, 0) == 1;
+        public static bool takeInvalidateAllPending(string appName) {
+            long current = Interlocked.Read(ref restoreGeneration);
+            long seen = seenRestoreGeneration.GetOrAdd(appName ?? "", current);
+            if (seen >= current) { return false; }
+            return seenRestoreGeneration.TryUpdate(appName ?? "", current, seen);
+        }
         //
         //====================================================================================================
         /// <summary>
