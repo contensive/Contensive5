@@ -479,6 +479,36 @@ public class PageCachePolicyTests {
         assertNotEligible(facts);
     }
     //
+    [TestMethod]
+    public void Request_AspNetSessionIdCookie_DefaultList_Eligible() {
+        var facts = eligibleRequest();
+        facts.cookieNames = new List<string> { sessionVisitCookie, "ASP.NET_SessionId" };
+        Assert.IsTrue(PageCachePolicy.getRequestDecision(facts).eligible);
+    }
+    //
+    [TestMethod]
+    [DataRow("otherappvisit")]
+    [DataRow("otherappvisitor")]
+    [DataRow("MindabilityVisitor")]
+    public void Request_OtherContensiveAppSessionCookie_Eligible(string cookieName) {
+        var facts = eligibleRequest();
+        facts.ignoreCookiePrefixes = "";
+        facts.cookieNames = new List<string> { sessionVisitCookie, cookieName };
+        Assert.IsTrue(PageCachePolicy.getRequestDecision(facts).eligible, cookieName);
+    }
+    //
+    [TestMethod]
+    [DataRow("visit")]
+    [DataRow("visitor")]
+    [DataRow("visitorcount")]
+    [DataRow("cart")]
+    public void Request_NotOtherAppSessionCookie_NotEligible(string cookieName) {
+        var facts = eligibleRequest();
+        facts.ignoreCookiePrefixes = "";
+        facts.cookieNames = new List<string> { cookieName };
+        assertNotEligible(facts);
+    }
+    //
     //====================================================================================================
     // -- session: person types 0-3 x admin/developer, authenticated, debugging
     //

@@ -164,7 +164,7 @@ namespace Contensive.Processor.Controllers {
         /// <summary>default for site property Page Cache Ignore Query Keys</summary>
         internal const string defaultIgnoreQueryKeys = "utm_source,utm_medium,utm_campaign,utm_term,utm_content,gclid,fbclid,msclkid";
         /// <summary>suggested default for site property Page Cache Ignore Cookies (D9: the final list comes from observe mode)</summary>
-        internal const string defaultIgnoreCookiePrefixes = "_ga,_gid,_gcl_,_fbp,_clck,_clsk";
+        internal const string defaultIgnoreCookiePrefixes = "_ga,_gid,_gcl_,_fbp,_clck,_clsk,ASP.NET_SessionId";
         /// <summary>default for site property Page Cache Seconds (D6)</summary>
         internal const int defaultTtlSeconds = 300;
         /// <summary>default for site property Page Cache Max Kb</summary>
@@ -228,6 +228,7 @@ namespace Contensive.Processor.Controllers {
             foreach (string cookieName in facts.cookieNames ?? Array.Empty<string>()) {
                 if (string.IsNullOrEmpty(cookieName)) { continue; }
                 if (sessionCookies.Contains(cookieName)) { continue; }
+                if (isOtherAppSessionCookie(cookieName)) { continue; }
                 if (matchesAnyPrefix(cookieName, cookiePrefixes)) { continue; }
                 return notEligible($"request cookie [{sanitizeForLog(cookieName)}] not allowed");
             }
@@ -495,6 +496,22 @@ namespace Contensive.Processor.Controllers {
         }
         //
         //====================================================================================================
+        //
+        /// <summary>
+        /// Contensive session cookie suffixes (Constants.cookieNameVisit, Constants.cookieNameVisitor). Other Contensive apps on the same
+        /// parent domain send their own "{app}visit" and "{app}visitor" cookies. This app never reads them: core reads only its own
+        /// session cookies by exact name, and an addon read of any cookie trips the cp.Request.Cookie detector at render, so they
+        /// cannot change this app's output and do not make a request ineligible.
+        /// </summary>
+        private static readonly string[] otherAppSessionCookieSuffixes = ["visit", "visitor"];
+        //
+        internal static bool isOtherAppSessionCookie(string cookieName) {
+            if (string.IsNullOrEmpty(cookieName)) { return false; }
+            foreach (string suffix in otherAppSessionCookieSuffixes) {
+                if (cookieName.Length > suffix.Length && cookieName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) { return true; }
+            }
+            return false;
+        }
         //
         private static bool matchesAnyPrefix(string name, List<string> prefixes) {
             foreach (string prefix in prefixes) {
