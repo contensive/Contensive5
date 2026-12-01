@@ -179,9 +179,9 @@ public class RenderProfilerTests {
         Assert.IsTrue(comment.StartsWith("<!--"));
         // the text between the opening "<!--" and the closing "-->"
         string body = comment.Substring(4, comment.Length - 7);
-        Assert.IsFalse(body.Contains("--", StringComparison.Ordinal), $"no double hyphen inside the comment: {comment}");
-        Assert.IsFalse(body.Contains('>'), $"no > inside the comment: {comment}");
-        Assert.IsFalse(body.Contains('<'), $"no < inside the comment: {comment}");
+        Assert.IsFalse(body.IndexOf("--", StringComparison.Ordinal) >= 0, $"no double hyphen inside the comment: {comment}");
+        Assert.IsFalse(body.IndexOf('>') >= 0, $"no > inside the comment: {comment}");
+        Assert.IsFalse(body.IndexOf('<') >= 0, $"no < inside the comment: {comment}");
         Assert.IsTrue(comment.Contains("ok name (v1.2)_a-b"), "allowed characters are kept");
         Assert.AreEqual(comment.Length - 3, comment.IndexOf("-->"));
     }

@@ -161,6 +161,11 @@ namespace Contensive.Processor.Controllers {
                     }
                 }
                 //
+                // -- anonymous page cache lookup (mode on: serve a hit, or strip header doc properties and arm the detectors; observe: arm only; off: nothing)
+                if (PageCacheController.tryLookup(core, routeOverride, routeRequest, requestedRoute, out string pageCacheResponse)) {
+                    return pageCacheResponse;
+                }
+                //
                 // -- legacy email intercept methods
                 // todo -- convert email intercept methods to remote methods
                 if (core.docProperties.getInteger(rnEmailOpenFlag) > 0) {
@@ -236,7 +241,10 @@ namespace Contensive.Processor.Controllers {
                         },
                         errorContextMessage = "calling default route addon [" + core.domain.defaultRouteId + "] during execute route method"
                     };
-                    return core.addon.execute(routeAddon, executeContext);
+                    string routeAddonResult = core.addon.execute(routeAddon, executeContext);
+                    //
+                    // -- anonymous page cache store decision, and the per-visit cookie test when it was left out of the render
+                    return PageCacheController.afterRender(core, routeAddon, routeAddonResult);
                 }
                 //
                 // -- unrecognized route and no default route
@@ -246,6 +254,9 @@ namespace Contensive.Processor.Controllers {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 return "";
             } finally {
+                //
+                // -- the page cache detectors are only armed between lookup and store
+                PageCacheController.disarm(core);
                 LogController.log(core, "CoreController executeRoute, exit", BaseClasses.CPLogBaseClass.LogLevel.Trace);
             }
         }
@@ -260,6 +271,14 @@ namespace Contensive.Processor.Controllers {
         /// <param name="returnResult">This is the actual pathpage the was requested from the server. Needed bacause if this is a link-alias, and the case is wrong, we may redirect to the correct case.</param>
         /// <returns></returns>
         public static bool tryExecuteRouteDictionary(CoreController core, string normalizedRequestedRoute, string requestedUrlPathPage, ref string returnResult) {
+            return tryExecuteRouteDictionary(core, normalizedRequestedRoute, requestedUrlPathPage, false, ref returnResult);
+        }
+        //
+        /// <summary>
+        /// Execute a route from the dictionary. isRecursion is true when called again for a link alias replacement url
+        /// (pageAliasRedirectMethod 0); then requestedUrlPathPage is made up and the page cache canonical flag is never set (S0 C2).
+        /// </summary>
+        private static bool tryExecuteRouteDictionary(CoreController core, string normalizedRequestedRoute, string requestedUrlPathPage, bool isRecursion, ref string returnResult) {
             try {
                 //
                 logger.Debug($"{core.logCommonMessage}, tryExecuteRouteDictionary enter, requestedRoute [{normalizedRequestedRoute}], requestedPathPage [{requestedUrlPathPage}]");
@@ -291,6 +310,7 @@ namespace Contensive.Processor.Controllers {
                     case RouteMapModel.RouteTypeEnum.admin: {
                             //
                             logger.Debug($"{core.logCommonMessage}, tryExecuteRouteDictionary, execute route, admin.");
+                            core.doc.pageCacheRouteType = nameof(RouteMapModel.RouteTypeEnum.admin);
                             //
                             // -- admin site, force platform to 4 until layouts upgraded
                             core.siteProperties.htmlPlatformOverride = 5;
@@ -314,6 +334,7 @@ namespace Contensive.Processor.Controllers {
                             // -- these urls do not support canonic tags
                             //
                             logger.Debug($"{core.logCommonMessage}, tryExecuteRouteDictionary, execute route, remoteMethod, remoteMethodAddonId [{route.remoteMethodAddonId}].");
+                            core.doc.pageCacheRouteType = nameof(RouteMapModel.RouteTypeEnum.remoteMethod);
                             //
                             //
                             // -- remote method
@@ -369,7 +390,7 @@ namespace Contensive.Processor.Controllers {
                                             // -- no redirect, return the result from the new route
                                             string normalizedLinkAliasRedirect = normalizeRoute(replacementUrl);
                                             //string normalizedLinkAliasRedirect = normalizeRoute(route.linkAliasRedirect);
-                                            if (tryExecuteRouteDictionary(core, normalizedLinkAliasRedirect, $"/{normalizedLinkAliasRedirect}", ref returnResult)) {
+                                            if (tryExecuteRouteDictionary(core, normalizedLinkAliasRedirect, $"/{normalizedLinkAliasRedirect}", true, ref returnResult)) {
                                                 //if (tryExecuteRouteDictionary(core, normalizedLinkAliasRedirect, route.linkAliasRedirect, ref returnResult)) {
                                                 return true;
                                             }
@@ -388,6 +409,13 @@ namespace Contensive.Processor.Controllers {
                                     ? string.Join("&", route.linkAliasQSList.Select(nv => $"{nv.name}={nv.value}"))
                                     : "";
                                 addCanonicalTag(core, route.linkAliasPageId, qsSuffix);
+                            }
+                            //
+                            // -- page cache canonical route (S0 C2): only the real request path, exactly (ordinal) the alias, and never in the
+                            // -- recursion for a replacement url, where the requested path is made up
+                            if (!isRecursion && string.Equals(core.webServer.requestPathPage, normalizedWorkingUrl, StringComparison.Ordinal)) {
+                                core.doc.pageCacheCanonicalRoute = true;
+                                core.doc.pageCacheCanonicalPageId = route.linkAliasPageId;
                             }
                             core.docProperties.setProperty("bid", route.linkAliasPageId);
                             if (route.linkAliasQSList != null) {
@@ -420,6 +448,26 @@ namespace Contensive.Processor.Controllers {
             }
         }
 
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: the type of the route the dictionary walk would select for a normalized route (the same walk as
+        /// tryExecuteRouteDictionary, without executing anything), or null when no route matches.
+        /// </summary>
+        internal static RouteMapModel.RouteTypeEnum? peekRouteType(CoreController core, string normalizedRequestedRoute) {
+            string normalizedWorkingRoute = normalizedRequestedRoute ?? "";
+            var routeDictionary = core.routeMap?.routeDictionary;
+            if (routeDictionary == null) { return null; }
+            int routeCnt = 100;
+            while (routeCnt > 0) {
+                if (routeDictionary.TryGetValue(normalizedWorkingRoute, out RouteMapModel.RouteClass route)) { return route?.routeType; }
+                if (normalizedWorkingRoute.IndexOf("/") < 0) { return null; }
+                normalizedWorkingRoute = normalizedWorkingRoute.left(normalizedWorkingRoute.LastIndexOf("/", StringComparison.InvariantCulture));
+                routeCnt -= 1;
+            }
+            return null;
+        }
+        //
         private static string tryExecuteRouteDictionary_remoteMethod(CoreController core, string returnResult, RouteMapModel.RouteClass route) {
             AddonModel addon = core.cacheRuntime.addonCache.create(route.remoteMethodAddonId);
             if (addon == null) {

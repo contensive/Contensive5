@@ -122,6 +122,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int Id {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visitor.Id read");
                 return cp.core.session.visitor.id;
             }
         }
@@ -132,6 +134,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override bool IsNew {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visitor.IsNew read");
                 return cp.core.session.visit.visitorNew;
             }
         }
@@ -242,6 +246,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int UserId {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visitor.UserId read");
                 return cp.core.session.visitor.memberId;
             }
         }

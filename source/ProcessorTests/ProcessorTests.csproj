@@ -76,5 +76,9 @@
     <Compile Include="..\Processor\Controllers\SessionFingerprintPolicy.cs" Link="Linked\SessionFingerprintPolicy.cs" />
     <Compile Include="..\Processor\Controllers\RequestScopedCache.cs" Link="Linked\RequestScopedCache.cs" />
     <Compile Include="..\Processor\Controllers\SharedRedisConnectionPool.cs" Link="Linked\SharedRedisConnectionPool.cs" />
+    <Compile Include="..\Processor\Controllers\PageCachePolicy.cs" Link="Linked\PageCachePolicy.cs" />
+    <Compile Include="..\Processor\Controllers\PageCacheEngine.cs" Link="Linked\PageCacheEngine.cs" />
+    <Compile Include="..\Processor\Controllers\PageCacheObserveAggregator.cs" Link="Linked\PageCacheObserveAggregator.cs" />
+    <Compile Include="..\..\addons\aoStatus\server\Status\PerformanceDiagnosticsController.cs" Link="Linked\PerformanceDiagnosticsController.cs" />
   </ItemGroup>
 </Project>

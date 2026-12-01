@@ -42,6 +42,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Email {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.Email read");
                 if (cp?.core?.session?.user == null) { return ""; }
                 return cp.core.session.user.email;
             }
@@ -67,6 +69,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int Id {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.Id read");
                 if (cp?.core?.session?.user == null) { return 0; }
                 if (cp.core.session.user.id != 0) { return cp.core.session.user.id; }
                 cp.core.session.verifyUser();
@@ -80,6 +84,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int IdInSession {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.IdInSession read");
                 if (cp?.core?.session?.user == null) { return 0; }
                 return cp.core.session.user.id;
             }
@@ -205,6 +211,8 @@ namespace Contensive.Processor {
         //
         public override bool IsGuest {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.IsGuest read");
                 if (cp?.core?.session == null) { return true; }
                 return cp.core.session.isGuest();
             }
@@ -285,6 +293,8 @@ namespace Contensive.Processor {
         //
         public override bool IsRecognized {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.IsRecognized read");
                 if (cp?.core?.session == null) { return false; }
                 return cp.core.session.isRecognized();
             }
@@ -303,6 +313,8 @@ namespace Contensive.Processor {
         //
         public override string Language {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.Language read");
                 if (cp?.core?.session == null) { return string.Empty; }
                 if (cp.core.session.userLanguage != null) {
                     return cp.core.session.userLanguage.name;
@@ -315,6 +327,8 @@ namespace Contensive.Processor {
         //
         public override int LanguageID {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.LanguageID read");
                 if (cp?.core?.session == null) { return 0; }
                 return cp.core.session.user.languageId;
             }
@@ -416,6 +430,8 @@ namespace Contensive.Processor {
         //
         public override string Name {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.Name read");
                 if (cp?.core?.session?.user == null) { return ""; }
                 return cp.core.session.user.name;
             }
@@ -425,6 +441,8 @@ namespace Contensive.Processor {
         //
         public override bool IsNew {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.IsNew read");
                 if (cp?.core?.session?.visit == null) { return true; }
                 return cp.core.session.visit.memberNew;
             }
@@ -454,6 +472,8 @@ namespace Contensive.Processor {
         //
         public override int OrganizationID {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.OrganizationID read");
                 if (cp?.core?.session?.user == null) { return 0; }
                 return cp.core.session.user.organizationId;
             }
@@ -469,6 +489,8 @@ namespace Contensive.Processor {
         //
         public override string Username {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.User.Username read");
                 if (cp?.core?.session == null) { return ""; }
                 return cp.core.session.user.username;
             }

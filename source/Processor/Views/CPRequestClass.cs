@@ -31,6 +31,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Browser {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Browser read");
                 return cp.core.webServer.requestBrowser;
             }
         }
@@ -52,6 +54,8 @@ namespace Contensive.Processor {
         /// <param name="CookieName"></param>
         /// <returns></returns>
         public override string Cookie(string CookieName) {
+            // -- page cache detector (B3): request cookie read while armed
+            cp?.core?.doc?.pageCacheBlock($"cp.Request.Cookie read [{CookieName}]");
             if (!cp.core.webServer.requestCookies.ContainsKey(CookieName)) { return ""; }
             return cp.core.webServer.requestCookies[CookieName].value;
         }
@@ -63,6 +67,8 @@ namespace Contensive.Processor {
         /// <returns></returns>
         public override string CookieString {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.CookieString read");
                 string returnCookies = "";
                 foreach (KeyValuePair<string,HttpContextRequestCookie> kvp in cp.core.webServer.httpContext.Request.Cookies) {
                     returnCookies += "&" + GenericController.encodeRequestVariable(kvp.Key) + "=" + GenericController.encodeRequestVariable(kvp.Value.Value);
@@ -183,6 +189,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string HTTPAccept {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.HTTPAccept read");
                 if ((cp.core.webServer.httpContext == null) || (cp.core.webServer.httpContext.Request == null) || (cp.core.webServer.httpContext.Request.ServerVariables == null)) { return ""; }
                 if (!cp.core.webServer.httpContext.Request.ServerVariables.ContainsKey("HTTP_ACCEPT")) { return ""; }
                 return cp.core.webServer.httpContext.Request.ServerVariables["HTTP_ACCEPT"];
@@ -195,6 +203,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string HTTPAcceptCharset {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.HTTPAcceptCharset read");
                 if ((cp.core.webServer.httpContext == null) || (cp.core.webServer.httpContext.Request == null) || (cp.core.webServer.httpContext.Request.ServerVariables == null)) { return ""; }
                 if (!cp.core.webServer.httpContext.Request.ServerVariables.ContainsKey("HTTP_ACCEPT_CHARSET")) { return ""; }
                 return cp.core.webServer.httpContext.Request.ServerVariables["HTTP_ACCEPT_CHARSET"];
@@ -207,6 +217,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string HTTPProfile {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.HTTPProfile read");
                 if ((cp.core.webServer.httpContext == null) || (cp.core.webServer.httpContext.Request == null) || (cp.core.webServer.httpContext.Request.ServerVariables == null)) { return ""; }
                 if (!cp.core.webServer.httpContext.Request.ServerVariables.ContainsKey("HTTP_PROFILE")) { return ""; }
                 return cp.core.webServer.httpContext.Request.ServerVariables["HTTP_PROFILE"];
@@ -219,6 +231,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string HTTPXWapProfile {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.HTTPXWapProfile read");
                 if ((cp.core.webServer.httpContext == null) || (cp.core.webServer.httpContext.Request == null) || (cp.core.webServer.httpContext.Request.ServerVariables == null)) { return ""; }
                 if (!cp.core.webServer.httpContext.Request.ServerVariables.ContainsKey("HTTP_X_WAP_PROFILE")) { return ""; }
                 return cp.core.webServer.httpContext.Request.ServerVariables["HTTP_X_WAP_PROFILE"];
@@ -231,6 +245,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Language {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Language read");
                 if (cp.core.session.userLanguage == null) { return ""; }
                 LanguageModel userLanguage = DbBaseModel.create<LanguageModel>(cp, cp.core.session.user.languageId);
                 if (userLanguage != null) { return userLanguage.name; }
@@ -244,6 +260,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Link {
             get {
+                // -- page cache detector (F2): the request url can carry text the cache key does not (an encoded '#')
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Link read");
                 return cp.core.webServer.requestUrl;
             }
         }
@@ -254,6 +272,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string LinkForwardSource {
             get {
+                // -- page cache detector (S4 M1): the raw requested url, including any query text, read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.LinkForwardSource read");
                 return cp.core.webServer.requestLinkForwardSource;
             }
         }
@@ -264,6 +284,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string LinkSource {
             get {
+                // -- page cache detector (S4 M1): the raw requested url, including any query text, read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.LinkSource read");
                 return cp.core.webServer.requestUrlSource;
             }
         }
@@ -274,6 +296,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Page {
             get {
+                // -- page cache detector (F2): see Link
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Page read");
                 return cp.core.webServer.requestPage;
             }
         }
@@ -284,6 +308,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Path {
             get {
+                // -- page cache detector (F2): see Link
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Path read");
                 return cp.core.webServer.requestPath;
             }
         }
@@ -335,6 +361,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override Dictionary<string, string> HeadersDictionary {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.HeadersDictionary read");
                 return cp.core.webServer.requestHeaders ?? new Dictionary<string, string>();
             }
         }
@@ -345,6 +373,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Referer {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Referer read");
                 return cp.core.webServer.requestReferer;
             }
         }
@@ -355,6 +385,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string RemoteIP {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.RemoteIP read");
                 return cp.core.webServer.requestRemoteIP;
             }
         }
@@ -375,6 +407,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Body {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Request.Body read");
                 if ((cp.core.webServer.httpContext == null) || (cp.core.webServer.httpContext.Request == null)) { return ""; }
                 return cp.core.webServer.httpContext.Request.requestBody;
             }

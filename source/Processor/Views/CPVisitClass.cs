@@ -31,6 +31,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override bool CookieSupport {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.CookieSupport read");
                 return cp.core.session.visit.cookieSupport;
             }
         }
@@ -41,6 +43,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int Id {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.Id read");
                 if (cp?.core?.session?.visit == null) { return 0; }
                 if (cp.core.session.visit.id != 0) { return cp.core.session.visit.id; }
                 cp.core.session.verifyUser();
@@ -54,6 +58,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override DateTime LastTime {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.LastTime read");
                 return GenericController.getDate(cp.core.session.visit.lastVisitTime);
             }
         }
@@ -64,6 +70,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int LoginAttempts {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.LoginAttempts read");
                 return cp.core.session.visit.loginAttempts;
             }
         }
@@ -74,6 +82,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Name {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.Name read");
                 return cp.core.session.visit.name;
             }
         }
@@ -84,6 +94,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override int Pages {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.Pages read");
                 return cp.core.session.visit.pageVisits;
             }
         }
@@ -94,6 +106,8 @@ namespace Contensive.Processor {
         /// </summary>
         public override string Referer {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.Referer read");
                 return cp.core.session.visit.http_referer;
             }
         }
@@ -242,6 +256,8 @@ namespace Contensive.Processor {
         //
         public override int StartDateValue {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.StartDateValue read");
                 return GenericController.getInteger(cp.core.doc.profileStartTime.ToOADate());
             }
         }
@@ -250,6 +266,8 @@ namespace Contensive.Processor {
         //
         public override DateTime StartTime {
             get {
+                // -- page cache detector (B3): per-visitor value read while armed
+                cp?.core?.doc?.pageCacheBlock("cp.Visit.StartTime read");
                 return GenericController.getDate(cp.core.session.visit.startTime);
             }
         }

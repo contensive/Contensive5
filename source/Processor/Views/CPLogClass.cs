@@ -127,6 +127,7 @@ namespace Contensive.Processor {
         /// </summary>
         /// <param name="logMessage"></param>
         public override void Error(string logMessage) {
+            cp?.core?.doc.pageCacheCountError();
             if (!logger.IsErrorEnabled) { return; }
             logger.Error($"{cp.core.logCpommonMessage_forStructuredLogging},{{Message}}", logMessage);
         }
@@ -137,6 +138,7 @@ namespace Contensive.Processor {
         /// </summary>
         /// <param name="logMessage"></param>
         public override void Error(Exception ex, string logMessage) {
+            cp?.core?.doc.pageCacheCountError();
             if (!logger.IsErrorEnabled) { return; }
             logger.Error(ex, $"{cp.core.logCpommonMessage_forStructuredLogging},{{Message}}", logMessage);
         }
@@ -147,6 +149,7 @@ namespace Contensive.Processor {
         /// </summary>
         /// <param name="logMessage"></param>
         public override void Error(Exception ex) {
+            cp?.core?.doc.pageCacheCountError();
             if (!logger.IsErrorEnabled) { return; }
             logger.Error(ex, cp.core.logCpommonMessage_forStructuredLogging);
         }
@@ -157,6 +160,7 @@ namespace Contensive.Processor {
         /// </summary>
         /// <param name="logMessage"></param>
         public override void Fatal(string logMessage) {
+            cp?.core?.doc.pageCacheCountError();
             if (!logger.IsFatalEnabled) { return; }
             logger.Fatal($"{cp.core.logCpommonMessage_forStructuredLogging},{{Message}}", logMessage);
         }
@@ -167,6 +171,7 @@ namespace Contensive.Processor {
         /// </summary>
         /// <param name="logMessage"></param>
         public override void Fatal(Exception ex, string logMessage) {
+            cp?.core?.doc.pageCacheCountError();
             if (!logger.IsFatalEnabled) { return; }
             logger.Fatal(ex, $"{cp.core.logCpommonMessage_forStructuredLogging},{{Message}}", logMessage);
         }
@@ -177,6 +182,7 @@ namespace Contensive.Processor {
         /// </summary>
         /// <param name="logMessage"></param>
         public override void Fatal(Exception ex) {
+            cp?.core?.doc.pageCacheCountError();
             if (!logger.IsFatalEnabled) { return; }
             logger.Fatal(ex, cp.core.logCpommonMessage_forStructuredLogging);
         }

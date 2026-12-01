@@ -257,6 +257,142 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Page cache: number of errors logged during this request (LogController.log at Error or Fatal, which includes cp.Site.ErrorReport,
+        /// cp.Log.Error and cp.Log.Fatal, and the exception swallow sites in the render path). A render with errors is never stored in the page cache.
+        /// Bookkeeping only; it does not change behaviour. Kept separate from errorList so LinkForwardAutoInsert is unaffected.
+        /// Errors logged directly through NLog elsewhere are not counted (design 6.2.2, D5).
+        /// </summary>
+        public int pageCacheErrorCount { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: true when WebServerController.redirect was called during this request (any overload, including the
+        /// guard paths that return a "Redirecting to" message without setting a redirect). A render after a redirect call is never stored.
+        /// </summary>
+        public bool pageCacheRedirectCalled { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: count one error for this request.
+        /// </summary>
+        internal void pageCacheCountError() {
+            pageCacheErrorCount++;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: true between the lookup (RouteController, after the staging gate) and the store decision, for an eligible request
+        /// in mode on or observe. While armed, detectors record block reasons and AddonController.execute records every addon id.
+        /// Never true in mode off.
+        /// </summary>
+        public bool pageCacheArmed { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: the reasons recorded by the detectors and cp.Doc.BlockPageCache while armed (distinct, at most pageCacheMaxBlockReasons).
+        /// Any reason means the render is not stored.
+        /// </summary>
+        public List<string> pageCacheBlockReasons { get; } = new List<string>();
+        //
+        /// <summary>
+        /// Page cache: the block reasons joined with "; ", or empty when none
+        /// </summary>
+        public string pageCacheBlockReason => string.Join("; ", pageCacheBlockReasons);
+        /// <summary>
+        /// Page cache (F2): the reasons of the last store decision (all failing store conditions, including "addons not page cache safe [ids]"),
+        /// kept for logs and tests. Empty until afterRender has decided.
+        /// </summary>
+        public List<string> pageCacheStoreReasons { get; } = new List<string>();
+        //
+        private const int pageCacheMaxBlockReasons = 20;
+        private const int pageCacheMaxBlockReasonLength = 256;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: record a reason this render must not be stored. Does nothing unless armed.
+        /// </summary>
+        internal void pageCacheBlock(string reason) {
+            if (!pageCacheArmed) { return; }
+            //
+            // -- S4 m6: reasons reach the logs and may carry visitor or addon text (cookie and header names)
+            if (string.IsNullOrEmpty(reason)) { reason = "blocked"; }
+            //
+            // -- F3: name the innermost addon running when the detector fired (core code inside an addon is attributed to that addon),
+            // -- so observe data and tests show which addon read per-request data. Same text in observe and on.
+            AddonModel runningAddon = (addonExecutionStack.Count > 0) ? addonExecutionStack.Peek() : null;
+            if (runningAddon != null) { reason = $"{reason} in addon [{runningAddon.id}]"; }
+            reason = PageCachePolicy.sanitizeForLog(reason, pageCacheMaxBlockReasonLength);
+            if (string.IsNullOrEmpty(reason)) { reason = "blocked"; }
+            if (pageCacheBlockReasons.Count >= pageCacheMaxBlockReasons) { return; }
+            if (pageCacheBlockReasons.Contains(reason)) { return; }
+            pageCacheBlockReasons.Add(reason);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache (S0 C1): every addon id passed to AddonController.execute while armed, including repeats, dependencies and addons that
+        /// already ran before the lookup (OnNewVisit). The store rule requires every id to be pageCacheSafe in the addon cache.
+        /// </summary>
+        public HashSet<int> pageCacheAddonIds { get; } = new HashSet<int>();
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache (S0 C2): true when the real request path (core.webServer.requestPathPage) is exactly the link alias of the page
+        /// the route dictionary selected, with no redirect, replacement or recursion. Set in RouteController.tryExecuteRouteDictionary.
+        /// </summary>
+        public bool pageCacheCanonicalRoute { get; internal set; }
+        //
+        /// <summary>
+        /// Page cache: the page id of the link alias that set pageCacheCanonicalRoute. The rendered page must be this page.
+        /// </summary>
+        public int pageCacheCanonicalPageId { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: set in mode on while armed. PageManagerController leaves the per-visit cookie-test script out of the render
+        /// so it is never in a stored body; PageCacheController injects it per response instead (step 8).
+        /// </summary>
+        public bool pageCacheSkipCookieTest { get; internal set; }
+        //
+        /// <summary>
+        /// Page cache: true when PageManagerController skipped the cookie-test script because of pageCacheSkipCookieTest
+        /// </summary>
+        public bool pageCacheCookieTestSkipped { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: true when this response was served from the page cache
+        /// </summary>
+        public bool pageCacheHit { get; internal set; }
+        //
+        /// <summary>
+        /// Page cache: what the page cache did with this request, for the render profiler. Empty in mode off.
+        /// Mode on: hit, stored, not-stored, store-failed, not-eligible. Mode observe: not-eligible, would-store, would-serve, would-not-store.
+        /// </summary>
+        public string pageCacheOutcome { get; internal set; } = "";
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: true when this request must bump the page cache epoch at the end of the request (for example a clipboard paste, S0 C10)
+        /// </summary>
+        public bool pageCacheEpochBumpRequested { get; internal set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache (S0 C9): the route type that executeRoute dispatched to from the route dictionary (admin or remote method), so
+        /// CoreController.dispose does not need to re-derive it. Empty for page routes.
+        /// </summary>
+        public string pageCacheRouteType { get; internal set; } = "";
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache: the state of the current request between lookup and store (mode, key, epoch read at lookup, request decision,
+        /// response header count at lookup). Null when the request was not eligible.
+        /// </summary>
+        internal PageCacheRequestState pageCacheState { get; set; }
+        //
+        //====================================================================================================
+        /// <summary>
         /// List of test points displayed on debug footer
         /// </summary>
         public string testPointMessage { get; set; } = "";

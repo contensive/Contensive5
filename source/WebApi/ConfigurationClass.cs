@@ -69,6 +69,8 @@ namespace Contensive.WebApi {
                 context.Request.ServerVariables.Add("REMOTE_ADDR", remoteIPAddress);
                 context.Request.ServerVariables.Add("HTTP_USER_AGENT", httpContext.Request.Headers["User-Agent"].ToString());
                 context.Request.ServerVariables.Add("HTTP_ACCEPT_LANGUAGE", requestBrowserLang);
+                // -- request method, read by WebServerController.requestMethod (IIS copies all server variables, including REQUEST_METHOD)
+                context.Request.ServerVariables.Add("REQUEST_METHOD", httpContext.Request.Method);
                 // 
                 // -- request headers
                 foreach (var header in httpContext.Request.Headers) {

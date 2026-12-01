@@ -126,6 +126,17 @@ namespace Contensive.BaseClasses {
         //
         //====================================================================================================
         /// <summary>
+        /// Prevent the current render from being stored in the anonymous page cache. Call it from an addon whose output for this
+        /// request depends on the visitor or the request (for example a cart count or a per-visit token). Has no effect when the
+        /// page cache is off or the request is not a page cache candidate. The reason is reported in the page cache log.
+        /// </summary>
+        /// <param name="reason">Why this render must not be cached</param>
+        public virtual void BlockPageCache(string reason) {
+            // -- default implementation does nothing; overridden in CPDocClass
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Get the html DOCTYPE declaration for this document
         /// </summary>
         public abstract string Type { get; }

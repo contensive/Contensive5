@@ -175,6 +175,13 @@ namespace Contensive.Processor.Controllers {
                 // todo move cookie test to htmlDoc controller
                 // -- Add cookie test
                 bool AllowCookieTest = !core.siteProperties.disableSessionCookies && (core.session.visit.pageVisits == 1);
+                if (AllowCookieTest && core.doc.pageCacheSkipCookieTest) {
+                    //
+                    // -- page cache (step 8): the cookie test carries this visit's token, so it is left out of a render that may be stored.
+                    // -- PageCacheController adds it to this response (and to each hit) instead.
+                    AllowCookieTest = false;
+                    core.doc.pageCacheCookieTestSkipped = true;
+                }
                 if (AllowCookieTest) {
                     core.html.addScriptCode_onLoad("if (document.cookie && document.cookie != null){cj.ajax.qs('" + rnCookieDetect + "=" + SecurityController.encodeToken(core, core.session.visit.id, core.doc.profileStartTime.AddSeconds(30)) + "')};", "Cookie Test");
                 }
@@ -261,6 +268,9 @@ namespace Contensive.Processor.Controllers {
                         //
                         // -- clicked paste, do the paste and clear the cliboard
                         attemptClipboardPaste(core, clipParentContentId, clipParentRecordId);
+                        //
+                        // -- page cache (S0 C10): a paste moves a page on a GET page route, so bump the epoch at the end of the request
+                        PageCacheController.requestEpochBump(core);
                     }
                     modifyLinkQuery(core.doc.refreshQueryString, rnPasteParentContentId, "");
                     modifyLinkQuery(core.doc.refreshQueryString, rnPasteParentRecordId, "");
@@ -925,7 +935,9 @@ namespace Contensive.Processor.Controllers {
                             // -- Process Trigger Conditions
                             if (!core.doc.pageController.page.triggerConditionId.Equals(0)) {
                                 string pageTriggerName = "page" + core.doc.pageController.page.id + "trigger";
-                                if (!core.visitProperty.getBoolean(pageTriggerName, false)) {
+                                // -- page cache (F3): this flag only gates the trigger actions below, never the html. A page whose trigger has an action
+                                // -- is refused by the page cache store rule, so the read skips the detector (Page Content defaults TriggerConditionID to 1, Always)
+                                if (!core.visitProperty.getBooleanWithoutPageCacheDetector(pageTriggerName, false)) {
                                     core.visitProperty.setProperty(pageTriggerName, true);
                                     switch (core.doc.pageController.page.triggerConditionId) {
                                         case 1: {
@@ -1058,6 +1070,7 @@ namespace Contensive.Processor.Controllers {
                     return core.webServer.redirect(core.doc.redirectLink, core.doc.redirectReason, core.doc.redirectBecausePageNotFound);
                 }
             } catch (Exception ex) {
+                core.doc.pageCacheCountError();
                 logger.Error(ex, $"{core.logCommonMessage}");
             }
             return result;

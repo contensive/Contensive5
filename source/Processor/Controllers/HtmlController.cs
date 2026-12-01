@@ -979,6 +979,9 @@ namespace Contensive.Processor.Controllers {
         /// Return the CSRF token for the current visit. If one does not exist, generate and store it.
         /// </summary>
         public static string getCsrfToken(CoreController core) {
+            //
+            // -- page cache detector (row 2): a csrf token is per visit, a render that issues one is never stored
+            core.doc.pageCacheBlock("csrf token issued");
             string token = core.visitProperty.getText("csrfToken");
             if (string.IsNullOrEmpty(token)) {
                 token = GenericController.getRandomString(32);
@@ -2929,6 +2932,7 @@ namespace Contensive.Processor.Controllers {
                     + Environment.NewLine + "</html>"
                     + "";
             } catch (Exception ex) {
+                core.doc.pageCacheCountError();
                 logger.Error(ex, $"{core.logCommonMessage}");
             }
             return result;

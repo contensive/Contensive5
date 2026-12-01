@@ -178,7 +178,43 @@ namespace Contensive.Processor.Models.Domain {
         /// <param name="Key"></param>
         /// <returns></returns>
         public bool containsKey(string Key) {
-            return docPropertiesDict.ContainsKey(encodeDocPropertyKey(Key));
+            string propKey = encodeDocPropertyKey(Key);
+            if (core?.doc != null && core.doc.pageCacheArmed && !string.IsNullOrEmpty(propKey) && docPropertiesDict.TryGetValue(propKey, out DocPropertyModel property)) {
+                //
+                // -- page cache detector (B1, S0 C14): a header-sourced key tested while the page cache is armed
+                pageCacheDetectHeaderSource(propKey, property);
+            }
+            return docPropertiesDict.ContainsKey(propKey);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache (B1, D4 option c): remove every doc property of the given source types (for example header and server variable)
+        /// so request headers cannot select or change a page that may be stored. Returns the number removed.
+        /// </summary>
+        /// <param name="propertyTypes"></param>
+        /// <returns></returns>
+        internal int removeByType(params DocPropertyModel.DocPropertyTypesEnum[] propertyTypes) {
+            if (propertyTypes == null || propertyTypes.Length == 0) { return 0; }
+            var types = new HashSet<DocPropertyModel.DocPropertyTypesEnum>(propertyTypes);
+            var removeKeys = new List<string>();
+            foreach (KeyValuePair<string, DocPropertyModel> kvp in docPropertiesDict) {
+                if (kvp.Value != null && types.Contains(kvp.Value.propertyType)) { removeKeys.Add(kvp.Key); }
+            }
+            foreach (string key in removeKeys) {
+                docPropertiesDict.Remove(key);
+            }
+            return removeKeys.Count;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Page cache detector: record a block reason when a header or server-variable doc property is read while armed.
+        /// </summary>
+        private void pageCacheDetectHeaderSource(string key, DocPropertyModel property) {
+            if (property == null) { return; }
+            if (property.propertyType != DocPropertyModel.DocPropertyTypesEnum.header && property.propertyType != DocPropertyModel.DocPropertyTypesEnum.serverVariable) { return; }
+            core.doc.pageCacheBlock($"header-sourced doc property {PageCachePolicy.sanitizeForLog(key)}");
         }
         //
         //====================================================================================================
@@ -287,7 +323,11 @@ namespace Contensive.Processor.Models.Domain {
                 string Key = encodeDocPropertyKey(RequestName);
                 if (!string.IsNullOrEmpty(Key)) {
                     if (docPropertiesDict.ContainsKey(Key)) {
-                        return docPropertiesDict[Key];
+                        DocPropertyModel property = docPropertiesDict[Key];
+                        //
+                        // -- page cache detector (B1): a header-sourced value read while the page cache is armed
+                        if (core?.doc != null && core.doc.pageCacheArmed) { pageCacheDetectHeaderSource(Key, property); }
+                        return property;
                     }
                 }
             } catch (Exception ex) {
