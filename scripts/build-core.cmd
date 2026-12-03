@@ -10,7 +10,13 @@ rem   /version X.Y.Z.N - Override automatic version (for hotfixes)
 rem                      Example: build-core /version 24.10.15.12345
 rem
 @echo off
+setlocal
 cls
+
+rem Repo root comes from this script's own location, never a hard-coded path.
+rem Set before the argument loop: shift changes %0 and so %~dp0.
+cd /d "%~dp0"
+for %%I in ("%~dp0..") do set "repoRoot=%%~fI"
 
 rem Check for /nopause flag and custom version override
 set PAUSE_ON_ERROR=1
@@ -37,10 +43,12 @@ goto parse_args
 @echo .NET 10.0 Core Build and Publish
 @echo +++++++++++++++++++++++++++++
 
-c:
-cd \Git\Contensive5\scripts
+cd /d "%repoRoot%\scripts"
 
-pause
+if not exist "%repoRoot%\source" (
+   set "failStep=source folder not found under %repoRoot%"
+   goto buildFailed
+)
 
 rem Setup deployment folder with date-based version (YY.M.D.S where S = seconds/2)
 rem Use PowerShell for reliable date/time parsing (matches contensive-build.psm1)
@@ -62,7 +70,21 @@ for /f "tokens=1 delims=-" %%n in ("%versionNumber%") do set numericVersion=%%n
 rem Temp NuGet staging folder holds only the packages from this build.
 rem The iisDefaultSite restore uses this as its sole Contensive package source,
 rem eliminating version ambiguity regardless of branch name or prerelease suffix.
-set NuGetStagingFolder=%deploymentFolderRoot%%versionNumber%\NugetStaging
+rem Both NuGet folders live outside the version folder so they never reach contensive.zip.
+set nugetWorkFolder=%deploymentFolderRoot%_nuget\%versionNumber%
+set NuGetStagingFolder=%nugetWorkFolder%\NugetStaging
+set NuGetPackFolder=%nugetWorkFolder%\Nuget
+
+rem Never build into an existing version folder: leftovers would be swept into the zip.
+if exist "%deploymentFolderRoot%%versionNumber%" (
+   echo.
+   echo FAILURE the version folder %deploymentFolderRoot%%versionNumber% already exists.
+   echo Delete it, or build with a new version.
+   if %PAUSE_ON_ERROR%==1 pause
+   exit /b 1
+)
+rem the NuGet work folder is rebuilt from scratch
+rd /s /q "%nugetWorkFolder%" 2>nul
 
 md "%deploymentFolderRoot%%versionNumber%"
 
@@ -132,29 +154,45 @@ rem Each subfolder under ui\ is zipped into source\Processor\ so the
 rem collection installer can process them via Resource nodes in aoBase51.xml.
 rem
 
-set uiRoot=C:\Git\Contensive5\ui
-set processorDir=C:\Git\Contensive5\source\Processor
+set uiRoot=%repoRoot%\ui
+set processorDir=%repoRoot%\source\Processor
 
 for %%F in (wwwFiles cdnFiles privateFiles layoutFiles) do (
    del "%processorDir%\%%F.zip" 2>nul
    pushd "%uiRoot%\%%F"
+   if errorlevel 1 (
+      set "failStep=entering ui folder %%F"
+      goto buildFailed
+   )
    "c:\program files\7-zip\7z.exe" a -tzip -r "%processorDir%\%%F.zip" *
+   if errorlevel 1 (
+      set "failStep=zipping ui folder %%F"
+      goto buildFailed
+   )
    popd
 )
 
 del "%processorDir%\helpFiles.zip" 2>nul
-pushd "C:\Git\Contensive5\helpfiles"
+pushd "%repoRoot%\helpfiles"
+if errorlevel 1 (
+   set "failStep=entering helpfiles folder"
+   goto buildFailed
+)
 "c:\program files\7-zip\7z.exe" a -tzip -r "%processorDir%\helpFiles.zip" *
+if errorlevel 1 (
+   set "failStep=zipping helpfiles"
+   goto buildFailed
+)
 popd
 
-cd "C:\Git\Contensive5\scripts"
+cd /d "%repoRoot%\scripts"
 
 rem ==============================================================
 rem
 rem copy baseassets into WebApi webroot for static file serving
 rem
 
-robocopy "C:\Git\Contensive5\ui\wwwFiles\BaseAssets" "C:\Git\Contensive5\source\WebApi\webroot\baseassets" /MIR /NJH /NJS /NDL /NP
+robocopy "%repoRoot%\ui\wwwFiles\BaseAssets" "%repoRoot%\source\WebApi\webroot\baseassets" /MIR /NJH /NJS /NDL /NP
 if errorlevel 8 (
    echo.
    echo FAILURE copying baseassets to WebApi webroot
@@ -241,22 +279,67 @@ if errorlevel 1 (
    exit /b %errorlevel%
 )
 
-rem move packages to deployment folder (Nuget subfolder), local package cache,
+rem move packages to the NuGet work folder (outside the version folder), the local package cache,
 rem and the temp staging folder used by the iisDefaultSite build
-md "%deploymentFolderRoot%%versionNumber%\Nuget" 2>nul
+md "%NuGetPackFolder%" 2>nul
 md "%NuGetStagingFolder%" 2>nul
+if not exist "%NuGetPackFolder%" (
+   set "failStep=creating the NuGet work folder %NuGetPackFolder%"
+   goto buildFailed
+)
+if not exist "%NuGetStagingFolder%" (
+   set "failStep=creating the NuGet staging folder %NuGetStagingFolder%"
+   goto buildFailed
+)
+if not exist "%NuGetLocalPackagesFolder%" md "%NuGetLocalPackagesFolder%" 2>nul
 
-move /y "CPBase\bin\debug\Contensive.CPBaseClass.%versionNumber%.nupkg" "%deploymentFolderRoot%%versionNumber%\Nuget\"
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\Contensive.CPBaseClass.%versionNumber%.nupkg" "%NuGetLocalPackagesFolder%" /Y
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\Contensive.CPBaseClass.%versionNumber%.nupkg" "%NuGetStagingFolder%\" /Y
+move /y "CPBase\bin\debug\Contensive.CPBaseClass.%versionNumber%.nupkg" "%NuGetPackFolder%\"
+if errorlevel 1 (
+   set "failStep=moving Contensive.CPBaseClass nupkg"
+   goto buildFailed
+)
+xcopy "%NuGetPackFolder%\Contensive.CPBaseClass.%versionNumber%.nupkg" "%NuGetLocalPackagesFolder%" /Y
+if errorlevel 1 (
+   set "failStep=copying Contensive.CPBaseClass nupkg to the local package folder"
+   goto buildFailed
+)
+xcopy "%NuGetPackFolder%\Contensive.CPBaseClass.%versionNumber%.nupkg" "%NuGetStagingFolder%\" /Y
+if errorlevel 1 (
+   set "failStep=copying Contensive.CPBaseClass nupkg to the staging folder"
+   goto buildFailed
+)
 
-move /y "Models\Bin\Debug\Contensive.DBModels.%versionNumber%.nupkg" "%deploymentFolderRoot%%versionNumber%\Nuget\"
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\Contensive.DBModels.%versionNumber%.nupkg" "%NuGetLocalPackagesFolder%" /Y
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\Contensive.DBModels.%versionNumber%.nupkg" "%NuGetStagingFolder%\" /Y
+move /y "Models\Bin\Debug\Contensive.DBModels.%versionNumber%.nupkg" "%NuGetPackFolder%\"
+if errorlevel 1 (
+   set "failStep=moving Contensive.DBModels nupkg"
+   goto buildFailed
+)
+xcopy "%NuGetPackFolder%\Contensive.DBModels.%versionNumber%.nupkg" "%NuGetLocalPackagesFolder%" /Y
+if errorlevel 1 (
+   set "failStep=copying Contensive.DBModels nupkg to the local package folder"
+   goto buildFailed
+)
+xcopy "%NuGetPackFolder%\Contensive.DBModels.%versionNumber%.nupkg" "%NuGetStagingFolder%\" /Y
+if errorlevel 1 (
+   set "failStep=copying Contensive.DBModels nupkg to the staging folder"
+   goto buildFailed
+)
 
-move /y "Processor\bin\debug\Contensive.Processor.%versionNumber%.nupkg" "%deploymentFolderRoot%%versionNumber%\Nuget\"
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\Contensive.Processor.%versionNumber%.nupkg" "%NuGetLocalPackagesFolder%" /Y
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\Contensive.Processor.%versionNumber%.nupkg" "%NuGetStagingFolder%\" /Y
+move /y "Processor\bin\debug\Contensive.Processor.%versionNumber%.nupkg" "%NuGetPackFolder%\"
+if errorlevel 1 (
+   set "failStep=moving Contensive.Processor nupkg"
+   goto buildFailed
+)
+xcopy "%NuGetPackFolder%\Contensive.Processor.%versionNumber%.nupkg" "%NuGetLocalPackagesFolder%" /Y
+if errorlevel 1 (
+   set "failStep=copying Contensive.Processor nupkg to the local package folder"
+   goto buildFailed
+)
+xcopy "%NuGetPackFolder%\Contensive.Processor.%versionNumber%.nupkg" "%NuGetStagingFolder%\" /Y
+if errorlevel 1 (
+   set "failStep=copying Contensive.Processor nupkg to the staging folder"
+   goto buildFailed
+)
 
 rem ==============================================================
 rem
@@ -281,7 +364,7 @@ git -C "%NuGetDevRepoFolder%" pull --rebase --quiet
 if errorlevel 1 goto nugetDevFailed
 
 if not exist "%NuGetDevRepoFolder%\packages" md "%NuGetDevRepoFolder%\packages"
-xcopy "%deploymentFolderRoot%%versionNumber%\Nuget\*.nupkg" "%NuGetDevRepoFolder%\packages\" /Y
+xcopy "%NuGetPackFolder%\*.nupkg" "%NuGetDevRepoFolder%\packages\" /Y
 if errorlevel 1 goto nugetDevFailed
 
 git -C "%NuGetDevRepoFolder%" add packages
@@ -303,7 +386,7 @@ goto nugetDevDone
 goto nugetDevDone
 
 :nugetDevFailed
-@echo WARNING: the dev NuGet push to contensive/nuget-dev failed. The build continues. Packages are still in %deploymentFolderRoot%%versionNumber%\Nuget and %NuGetLocalPackagesFolder%
+@echo WARNING: the dev NuGet push to contensive/nuget-dev failed. The build continues. Packages are still in %NuGetPackFolder% and %NuGetLocalPackagesFolder%
 if %PAUSE_ON_ERROR%==1 pause
 
 :nugetDevDone
@@ -326,12 +409,24 @@ set msbuildLocation=C:\Program Files\Microsoft Visual Studio\2022\Community\MSBu
 cd ..\source\iisdefaultsite
 dotnet remove package Contensive.CPBaseClass
 dotnet add package Contensive.CPBaseClass --version "%versionNumber%" --source "%NuGetStagingFolder%"
+if errorlevel 1 (
+   set "failStep=adding package Contensive.CPBaseClass to iisDefaultSite"
+   goto buildFailed
+)
 
 dotnet remove package Contensive.DbModels
 dotnet add package Contensive.DbModels --version "%versionNumber%" --source "%NuGetStagingFolder%"
+if errorlevel 1 (
+   set "failStep=adding package Contensive.DbModels to iisDefaultSite"
+   goto buildFailed
+)
 
 dotnet remove package Contensive.Processor
 dotnet add package Contensive.Processor --version "%versionNumber%" --source "%NuGetStagingFolder%"
+if errorlevel 1 (
+   set "failStep=adding package Contensive.Processor to iisDefaultSite"
+   goto buildFailed
+)
 cd ..\..\scripts
 
 @echo.
@@ -344,22 +439,25 @@ cd ..\source
 
 dotnet restore ContensiveAspx.sln --source "%NuGetStagingFolder%" --source https://api.nuget.org/v3/index.json
 if errorlevel 1 (
-   echo.
-   echo FAILURE restoring iisDefaultSite packages
-   if %PAUSE_ON_ERROR%==1 pause
-   exit /b %errorlevel%
+   set "failStep=restoring iisDefaultSite packages"
+   goto buildFailed
 )
 
 "%msbuildLocation%msbuild.exe" ContensiveAspx.sln /p:DeployOnBuild=true /p:PublishProfile=defaultSite
 if errorlevel 1 (
-   echo.
-   echo FAILURE building iisDefaultSite
-   if %PAUSE_ON_ERROR%==1 pause
-   exit /b %errorlevel%
+   set "failStep=building iisDefaultSite"
+   goto buildFailed
 )
+
+rem the package updates above rewrite a tracked file; put it back so the tree stays clean for the release runner
+call :restoreTrackedBuildFiles
 
 md "%deploymentFolderRoot%%versionNumber%\FrameworkSite" 2>nul
 xcopy "..\WebDeploymentPackage\*.zip" "%deploymentFolderRoot%%versionNumber%\FrameworkSite\" /Y
+if errorlevel 1 (
+   set "failStep=copying the FrameworkSite package"
+   goto buildFailed
+)
 
 cd ..\scripts
 
@@ -448,6 +546,10 @@ if errorlevel 1 (
 
 rem -- copy iisutil into TaskService folder (needed for syncIpBlocksToIIS)
 copy "%deploymentFolderRoot%%versionNumber%\Cli\iisutil.exe" "%deploymentFolderRoot%%versionNumber%\TaskService\iisutil.exe"
+if errorlevel 1 (
+   set "failStep=copying iisutil.exe into TaskService"
+   goto buildFailed
+)
 copy "%deploymentFolderRoot%%versionNumber%\Cli\iisutil.dll" "%deploymentFolderRoot%%versionNumber%\TaskService\iisutil.dll" 2>nul
 copy "%deploymentFolderRoot%%versionNumber%\Cli\iisutil.runtimeconfig.json" "%deploymentFolderRoot%%versionNumber%\TaskService\iisutil.runtimeconfig.json" 2>nul
 copy "%deploymentFolderRoot%%versionNumber%\Cli\iisutil.deps.json" "%deploymentFolderRoot%%versionNumber%\TaskService\iisutil.deps.json" 2>nul
@@ -502,15 +604,51 @@ rem
 rem copy install/uninstall scripts into the deployment folder
 rem
 
-copy "C:\Git\Contensive5\etc\install-core.ps1" "%deploymentFolderRoot%%versionNumber%\install.ps1"
-copy "C:\Git\Contensive5\etc\uninstall-core.ps1" "%deploymentFolderRoot%%versionNumber%\uninstall.ps1"
-copy "C:\Git\Contensive5\etc\upgrade-core.ps1" "%deploymentFolderRoot%%versionNumber%\upgrade.ps1"
-copy "C:\Git\Contensive5\etc\install-core.cmd" "%deploymentFolderRoot%%versionNumber%\install.cmd"
-copy "C:\Git\Contensive5\etc\uninstall-core.cmd" "%deploymentFolderRoot%%versionNumber%\uninstall.cmd"
-copy "C:\Git\Contensive5\etc\upgrade-core.cmd" "%deploymentFolderRoot%%versionNumber%\upgrade.cmd"
-copy "C:\Git\Contensive5\etc\upgrade-full-core.ps1" "%deploymentFolderRoot%%versionNumber%\upgrade-full.ps1"
-copy "C:\Git\Contensive5\etc\upgrade-full-core.cmd" "%deploymentFolderRoot%%versionNumber%\upgrade-full.cmd"
-copy "C:\Git\Contensive5\etc\README-core.txt" "%deploymentFolderRoot%%versionNumber%\README.txt"
+copy "%repoRoot%\etc\install-core.ps1" "%deploymentFolderRoot%%versionNumber%\install.ps1"
+if errorlevel 1 (
+   set "failStep=copying etc\install-core.ps1"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\uninstall-core.ps1" "%deploymentFolderRoot%%versionNumber%\uninstall.ps1"
+if errorlevel 1 (
+   set "failStep=copying etc\uninstall-core.ps1"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\upgrade-core.ps1" "%deploymentFolderRoot%%versionNumber%\upgrade.ps1"
+if errorlevel 1 (
+   set "failStep=copying etc\upgrade-core.ps1"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\install-core.cmd" "%deploymentFolderRoot%%versionNumber%\install.cmd"
+if errorlevel 1 (
+   set "failStep=copying etc\install-core.cmd"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\uninstall-core.cmd" "%deploymentFolderRoot%%versionNumber%\uninstall.cmd"
+if errorlevel 1 (
+   set "failStep=copying etc\uninstall-core.cmd"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\upgrade-core.cmd" "%deploymentFolderRoot%%versionNumber%\upgrade.cmd"
+if errorlevel 1 (
+   set "failStep=copying etc\upgrade-core.cmd"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\upgrade-full-core.ps1" "%deploymentFolderRoot%%versionNumber%\upgrade-full.ps1"
+if errorlevel 1 (
+   set "failStep=copying etc\upgrade-full-core.ps1"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\upgrade-full-core.cmd" "%deploymentFolderRoot%%versionNumber%\upgrade-full.cmd"
+if errorlevel 1 (
+   set "failStep=copying etc\upgrade-full-core.cmd"
+   goto buildFailed
+)
+copy "%repoRoot%\etc\README-core.txt" "%deploymentFolderRoot%%versionNumber%\README.txt"
+if errorlevel 1 (
+   set "failStep=copying etc\README-core.txt"
+   goto buildFailed
+)
 
 rem ==============================================================
 rem
@@ -518,7 +656,11 @@ rem copy install-scripts into the deployment scripts folder
 rem
 
 md "%deploymentFolderRoot%%versionNumber%\scripts" 2>nul
-copy "C:\Git\Contensive5\etc\install-scripts\*" "%deploymentFolderRoot%%versionNumber%\scripts\"
+copy "%repoRoot%\etc\install-scripts\*" "%deploymentFolderRoot%%versionNumber%\scripts\"
+if errorlevel 1 (
+   set "failStep=copying etc\install-scripts\*"
+   goto buildFailed
+)
 
 rem ==============================================================
 rem
@@ -526,7 +668,11 @@ rem copy Docker setup documentation into the deployment folder
 rem
 
 md "%deploymentFolderRoot%%versionNumber%\Docker" 2>nul
-copy "C:\Git\Contensive5\etc\Docker\*" "%deploymentFolderRoot%%versionNumber%\Docker\"
+copy "%repoRoot%\etc\Docker\*" "%deploymentFolderRoot%%versionNumber%\Docker\"
+if errorlevel 1 (
+   set "failStep=copying etc\Docker\*"
+   goto buildFailed
+)
 
 rem ==============================================================
 rem
@@ -537,12 +683,27 @@ rem
 @echo Creating distribution package...
 @echo.
 
+rem 7z a updates an existing archive, so make sure none is there
+del /q "%deploymentFolderRoot%%versionNumber%\contensive.zip" 2>nul
+
 "c:\program files\7-zip\7z.exe" a "%deploymentFolderRoot%%versionNumber%\contensive.zip" "%deploymentFolderRoot%%versionNumber%\*"
 if errorlevel 1 (
    echo.
    echo FAILURE creating zip package
    if %PAUSE_ON_ERROR%==1 pause
-   exit /b %errorlevel%
+   exit /b 1
+)
+
+if not exist "%deploymentFolderRoot%%versionNumber%\contensive.zip" (
+   set "failStep=contensive.zip was not created"
+   goto buildFailed
+)
+set zipSize=
+for %%Z in ("%deploymentFolderRoot%%versionNumber%\contensive.zip") do set zipSize=%%~zZ
+if "%zipSize%"=="" set zipSize=0
+if "%zipSize%"=="0" (
+   set "failStep=contensive.zip is empty"
+   goto buildFailed
 )
 
 rem ==============================================================
@@ -568,9 +729,11 @@ del /q "%deploymentFolderRoot%%versionNumber%\upgrade-full.ps1" 2>nul
 del /q "%deploymentFolderRoot%%versionNumber%\upgrade-full.cmd" 2>nul
 del /q "%deploymentFolderRoot%%versionNumber%\README.txt" 2>nul
 rd /s /q "%deploymentFolderRoot%%versionNumber%\FrameworkSite" 2>nul
-rd /s /q "%deploymentFolderRoot%%versionNumber%\Nuget" 2>nul
-rd /s /q "%NuGetStagingFolder%" 2>nul
 rd /s /q "%deploymentFolderRoot%%versionNumber%\Docker" 2>nul
+
+rem NuGet work folders were never in the version folder; remove them (the parent only if empty)
+rd /s /q "%nugetWorkFolder%" 2>nul
+rd "%deploymentFolderRoot%_nuget" 2>nul
 
 rem ==============================================================
 rem
@@ -595,4 +758,27 @@ rem
 @echo ==============================================================
 @echo.
 
+rem the Processor build refreshes bot data files and the iisDefaultSite step edits its csproj;
+rem put the committed copies back so the tree stays clean for the release runner (the zip keeps the fresh data)
+call :restoreTrackedBuildFiles
+
 if %PAUSE_ON_ERROR%==1 pause
+exit /b 0
+
+rem ==============================================================
+rem
+rem common failure exit: set failStep, then goto buildFailed
+rem
+:buildFailed
+call :restoreTrackedBuildFiles
+echo.
+echo FAILURE %failStep%
+if %PAUSE_ON_ERROR%==1 pause
+exit /b 1
+
+rem undo build-time edits to tracked files:
+rem  - dotnet add package rewrites iisDefaultSite.csproj with the build's version
+rem  - Processor.csproj (UpdateBotDetectionData) downloads fresh regexes.yaml and crawler-user-agents.json
+:restoreTrackedBuildFiles
+git -C "%repoRoot%" checkout -- source/iisDefaultSite/iisDefaultSite.csproj source/Processor/regexes.yaml source/Processor/crawler-user-agents.json
+exit /b 0
