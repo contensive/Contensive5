@@ -73,6 +73,60 @@ function Read-YesNo {
     return ($answer -and $answer.Trim().ToLower() -eq 'y')
 }
 
+function Invoke-GitChecked {
+    <#
+    .SYNOPSIS
+        Runs git in the repo being released and throws when it exits non-zero. The message carries git's
+        own output (stderr included). Returns the stdout lines.
+    #>
+    param([string[]]$Arguments, [string]$WorkingPath = '')
+    $path = $WorkingPath
+    if (-not $path) { $path = $script:Cfg.RepoPath }
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $all = @(& git -C $path @Arguments 2>&1)
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $prevPref
+    }
+    $stdout = @()
+    $errText = @()
+    foreach ($item in $all) {
+        if ($item -is [System.Management.Automation.ErrorRecord]) { $errText += "$item" } else { $stdout += "$item" }
+    }
+    if ($code -ne 0) {
+        $detail = (($stdout + $errText) -join ' ').Trim()
+        throw "git $($Arguments -join ' ') failed (exit $code) in ${path}: $detail"
+    }
+    return $stdout
+}
+
+function Get-GitText {
+    param([string[]]$Arguments)
+    return ((@(Invoke-GitChecked -Arguments $Arguments) -join "`n").Trim())
+}
+
+function Assert-CleanTree {
+    # .release\ is ours (git-ignored on current branches; excluded here for older hotfix branches)
+    $dirty = @(Invoke-GitChecked -Arguments @('status', '--porcelain', '--', '.', ':(exclude).release'))
+    if ($dirty.Count -gt 0) {
+        $more = ''
+        if ($dirty.Count -gt 1) { $more = " (and $($dirty.Count - 1) more)" }
+        throw "Working tree not clean in $($script:Cfg.RepoPath): $($dirty[0])$more. Commit or stash first."
+    }
+}
+
+function Write-JsonFile {
+    <#
+    .SYNOPSIS
+        Writes JSON as UTF-8 without a BOM (Set-Content -Encoding UTF8 writes a BOM in Windows PowerShell 5.1).
+    #>
+    param([string]$Path, $Object, [int]$Depth = 8)
+    $json = $Object | ConvertTo-Json -Depth $Depth
+    [System.IO.File]::WriteAllText($Path, $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function ConvertTo-PlainHashtable {
     <#
     .SYNOPSIS
@@ -605,26 +659,29 @@ function Get-TestProjects {
 
 function New-ReleaseState {
     param([string]$Kind = 'release', [string]$Branch = '')
-    $steps = @{}
-    foreach ($n in $script:StepOrder) { $steps[$n] = New-StepRecord }
-    if (@(Get-TestProjects).Count -eq 0) { $steps['test'] = New-StepRecord -Status 'skipped' -Notes 'no test project' }
-    if (-not $script:Cfg.E2EPath) { $steps['e2e'] = New-StepRecord -Status 'skipped' -Notes 'no e2e suite' }
-    if ($Kind -eq 'hotfix') {
-        $steps['merge'] = New-StepRecord -Status 'skipped' -Notes 'hotfix: branch built directly'
-        $steps['packages'] = New-StepRecord -Status 'skipped' -Notes "hotfix: uses the branch's package references"
+    $state = @{
+        repo          = $script:Cfg.Name
+        collection    = $script:Cfg.CollectionName
+        kind          = $Kind
+        branch        = $Branch
+        created       = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
+        commit        = ''
+        record_commit = ''
+        build_started = ''
+        version       = ''
+        zip_path      = ''
+        zip_sha256    = ''
+        steps         = @{}
     }
-    return @{
-        repo         = $script:Cfg.Name
-        collection   = $script:Cfg.CollectionName
-        kind         = $Kind
-        branch       = $Branch
-        created      = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
-        commit       = ''
-        version      = ''
-        zip_path     = ''
-        zip_sha256   = ''
-        steps        = $steps
+    foreach ($n in $script:StepOrder) {
+        $note = Get-StructuralSkipNote -State $state -Name $n
+        if ($note) {
+            $state.steps[$n] = New-StepRecord -Status 'skipped' -Notes $note
+        } else {
+            $state.steps[$n] = New-StepRecord
+        }
     }
+    return $state
 }
 
 function Read-ReleaseState {
@@ -646,7 +703,7 @@ function Save-ReleaseState {
     $path = Get-StatePath
     $dir = Split-Path -Parent $path
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-    ($State | ConvertTo-Json -Depth 8) | Set-Content -Path $path -Encoding UTF8
+    Write-JsonFile -Path $path -Object $State -Depth 8
 }
 
 function Test-ReleaseInProgress {
@@ -658,6 +715,106 @@ function Test-ReleaseInProgress {
         if ($s -eq 'done' -or $s -eq 'failed') { return $true }
     }
     return $false
+}
+
+function Get-StructuralSkipNote {
+    <#
+    .SYNOPSIS
+        Why a step is skipped by the nature of the repo (not by a person): '' when it is not.
+    #>
+    param([hashtable]$State, [string]$Name)
+    if ($State.kind -eq 'hotfix') {
+        if ($Name -eq 'merge') { return 'hotfix: branch built directly' }
+        if ($Name -eq 'packages') { return "hotfix: uses the branch's package references" }
+    }
+    if ($Name -eq 'test' -and @(Get-TestProjects).Count -eq 0) { return 'no test project' }
+    if ($Name -eq 'e2e' -and -not $script:Cfg.E2EPath) { return 'no e2e suite' }
+    return ''
+}
+
+function Reset-LaterSteps {
+    <#
+    .SYNOPSIS
+        Re-running a step makes everything after it stale: reset each later step to a fresh pending
+        record (structural skips stay skipped). When the step is at or before build, the recorded
+        build (version, zip, commit) is cleared too.
+    #>
+    param([hashtable]$State, [string]$AfterStep)
+    $idx = [array]::IndexOf($script:StepOrder, $AfterStep)
+    for ($i = $idx + 1; $i -lt $script:StepOrder.Count; $i++) {
+        $n = $script:StepOrder[$i]
+        $note = Get-StructuralSkipNote -State $State -Name $n
+        if ($note) {
+            $State.steps[$n] = New-StepRecord -Status 'skipped' -Notes $note
+        } else {
+            $State.steps[$n] = New-StepRecord
+        }
+    }
+    $State.record_commit = ''
+    if ($idx -le [array]::IndexOf($script:StepOrder, 'build')) {
+        Reset-ArtifactFields -State $State
+        $State.build_started = ''
+        $State.commit = ''
+    }
+}
+
+function Get-ReleaseBranchName {
+    param([hashtable]$State)
+    if ($State.kind -eq 'hotfix') { return $State.branch }
+    return 'main'
+}
+
+function Assert-ReleaseTree {
+    <#
+    .SYNOPSIS
+        The checks a step makes before it touches the build: HEAD is on the release branch (main, or the
+        hotfix branch) and the tree is clean. -ForBuild: the branch contains origin/main.
+        -RequireCommit: HEAD is the commit the build step recorded.
+    #>
+    param([hashtable]$State, [switch]$ForBuild, [switch]$RequireCommit)
+    $target = Get-ReleaseBranchName -State $State
+    $current = Get-GitText -Arguments @('rev-parse', '--abbrev-ref', 'HEAD')
+    if ($current -ne $target) {
+        throw "The repo is on '$current' but this release runs on '$target'. Run: git -C `"$($script:Cfg.RepoPath)`" checkout $target"
+    }
+    Assert-CleanTree
+    if ($ForBuild) {
+        Invoke-RepoGit -Arguments @('merge-base', '--is-ancestor', 'origin/main', 'HEAD') | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "'$target' does not contain origin/main. Merge or rebase it first." }
+    }
+    if ($RequireCommit) {
+        $head = Get-GitText -Arguments @('rev-parse', 'HEAD')
+        if (-not $State.commit) { throw "No build commit is recorded. Run the build step." }
+        if ($head -ne $State.commit) {
+            throw "HEAD is $head but the build was made from $($State.commit). Run the build step again."
+        }
+    }
+}
+
+function Assert-PushedToOrigin {
+    <#
+    .SYNOPSIS
+        Publish needs the built commit on origin: origin/main for a release, the pushed hotfix branch for a hotfix.
+    #>
+    param([hashtable]$State)
+    Invoke-GitChecked -Arguments @('fetch', 'origin') | Out-Null
+    $ref = 'origin/main'
+    if ($State.kind -eq 'hotfix') { $ref = "origin/$($State.branch)" }
+    Invoke-RepoGit -Arguments @('merge-base', '--is-ancestor', 'HEAD', $ref) | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        if ($State.kind -eq 'hotfix') {
+            throw "HEAD is not on $ref. Push the hotfix branch first: git -C `"$($script:Cfg.RepoPath)`" push origin $($State.branch)"
+        }
+        throw "HEAD is not on $ref. Push main first: git -C `"$($script:Cfg.RepoPath)`" push origin main"
+    }
+}
+
+function Get-ReleaseTip {
+    param([hashtable]$State)
+    if ($State.kind -eq 'hotfix') { return $script:HotfixHead }
+    $r = Invoke-RepoGit -Arguments @('rev-parse', '--verify', '--quiet', 'refs/heads/main')
+    if ($LASTEXITCODE -ne 0) { return '' }
+    return (($r | Out-String).Trim())
 }
 
 function Reset-ArtifactFields {
@@ -738,24 +895,33 @@ function Test-PublishGate {
     <#
     .SYNOPSIS
         Publish precondition: e2e is done or skipped (the step order already requires that).
-        The zip publish would upload must be the zip e2e tested (SHA-256), unless the e2e step
-        was overridden. A skip is only legitimate for a repo with no e2e suite.
+        The zip publish would upload must be the zip e2e tested (SHA-256), or, for an override, the zip
+        the override was made for. A skip is only legitimate for a repo with no e2e suite.
     #>
     param([hashtable]$State)
 
     $e2e = $State.steps['e2e']
-    if ($e2e.status -eq 'skipped') {
-        if ($e2e.override_reason) {
-            Write-Host "  Publishing $($script:Cfg.Name) with e2e skipped by OVERRIDE: $($e2e.override_reason)" -ForegroundColor Yellow
-            return
+    if (-not $State.zip_path -or -not (Test-Path $State.zip_path)) {
+        throw "No built collection zip is recorded. Run the build step."
+    }
+    $zipHash = (Get-FileHash -Path $State.zip_path -Algorithm SHA256).Hash
+    $uploadZip = Find-CollectionZip -DeploymentPath $script:Cfg.DeploymentRoot
+    $uploadHash = (Get-FileHash -Path $uploadZip.FullName -Algorithm SHA256).Hash
+
+    if ($e2e.override_reason) {
+        if (-not $e2e.override_sha256) {
+            throw "The e2e override has no recorded zip hash. Re-mark it after the build: scripts\release.cmd -Mark done -Step e2e -Reason '<why>'."
         }
+        if ($e2e.override_sha256 -ne $zipHash -or $e2e.override_sha256 -ne $uploadHash) {
+            throw "The e2e override was made for a different zip (override $($e2e.override_sha256), now $zipHash, upload would use $uploadHash). Re-mark it for this build, or run e2e."
+        }
+        Write-Host "  Publishing $($script:Cfg.Name) with e2e OVERRIDE ($($e2e.status)): $($e2e.override_reason)" -ForegroundColor Yellow
+        return
+    }
+    if ($e2e.status -eq 'skipped') {
         if ($script:Cfg.E2EPath) {
             throw "e2e is skipped for $($script:Cfg.Name) but it has an e2e suite ($($script:Cfg.E2EPath)). Run the e2e step, or mark it with -Mark skipped -Step e2e -Reason '<why>'."
         }
-        return
-    }
-    if ($e2e.override_reason) {
-        Write-Host "  Publishing $($script:Cfg.Name) with e2e OVERRIDE: $($e2e.override_reason)" -ForegroundColor Yellow
         return
     }
     # done with no hash and no override has no legitimate path (-Mark done needs -Reason; a
@@ -763,16 +929,8 @@ function Test-PublishGate {
     if (-not $e2e.artifact_sha256) {
         throw "e2e is marked done but has no recorded artifact hash; re-run e2e (scripts\release.cmd -Mark pending -Step e2e; scripts\release.cmd -Step e2e) or mark it with -Reason."
     }
-
-    $nowHash = ''
-    if ($State.zip_path -and (Test-Path $State.zip_path)) {
-        $nowHash = (Get-FileHash -Path $State.zip_path -Algorithm SHA256).Hash
-    }
-    # the zip the library upload will pick must be the recorded one too
-    $uploadZip = Find-CollectionZip -DeploymentPath $script:Cfg.DeploymentRoot
-    $uploadHash = (Get-FileHash -Path $uploadZip.FullName -Algorithm SHA256).Hash
-    if ($nowHash -ne $e2e.artifact_sha256 -or $uploadHash -ne $e2e.artifact_sha256) {
-        throw "Collection zip changed since e2e tested it (tested $($e2e.artifact_sha256), now $nowHash, upload would use $uploadHash). Re-test with: scripts\release.cmd -Mark pending -Step e2e; scripts\release.cmd -Step e2e"
+    if ($zipHash -ne $e2e.artifact_sha256 -or $uploadHash -ne $e2e.artifact_sha256) {
+        throw "Collection zip changed since e2e tested it (tested $($e2e.artifact_sha256), now $zipHash, upload would use $uploadHash). Re-test with: scripts\release.cmd -Mark pending -Step e2e; scripts\release.cmd -Step e2e"
     }
 }
 
@@ -787,13 +945,11 @@ function Invoke-StepPreflight {
     foreach ($tool in @('git', 'dotnet')) {
         if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool not found on PATH." }
     }
-    # .release\ is ours (git-ignored on current branches; excluded here for older hotfix branches)
-    $dirty = Invoke-RepoGit -Arguments @('status', '--porcelain', '--', '.', ':(exclude).release')
-    if ($dirty) { throw "Working tree not clean in $repoPath. Commit or stash first." }
-    Invoke-RepoGit -Arguments @('fetch', 'origin') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git fetch origin failed in $repoPath" }
+    Assert-CleanTree
+    Invoke-GitChecked -Arguments @('fetch', 'origin') | Out-Null
 
-    if ($script:Cfg.E2EPath) {
+    # node and the e2e settings matter only when this run can reach the e2e step
+    if ($script:Cfg.E2EPath -and $script:CheckE2ETools) {
         $nodeExe = Resolve-E2ETool -Name 'node.exe'
         Resolve-E2ETool -Name 'npm.cmd' | Out-Null
         Resolve-E2ETool -Name 'npx.cmd' | Out-Null
@@ -821,33 +977,33 @@ function Invoke-StepMerge {
     $hasLocalDev = ($LASTEXITCODE -eq 0)
     Invoke-RepoGit -Arguments @('rev-parse', '--verify', 'origin/dev') | Out-Null
     $hasRemoteDev = ($LASTEXITCODE -eq 0)
-    if (-not $hasLocalDev -and -not $hasRemoteDev) {
-        Write-Host "  No dev branch found for $($script:Cfg.Name) - marking done" -ForegroundColor Yellow
-        return
-    }
 
-    # Checkout main
-    Invoke-RepoGit -Arguments @('checkout', 'main') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git checkout main failed in $repoPath" }
-
-    Invoke-RepoGit -Arguments @('pull', 'origin', 'main') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git pull main failed in $repoPath" }
-
+    Invoke-GitChecked -Arguments @('checkout', 'main') | Out-Null
+    Invoke-GitChecked -Arguments @('pull', '--ff-only', 'origin', 'main') | Out-Null
     # Fetch latest so origin/dev is current
-    Invoke-RepoGit -Arguments @('fetch', 'origin') | Out-Null
+    Invoke-GitChecked -Arguments @('fetch', 'origin') | Out-Null
 
-    # Check if there are any differences between main and origin/dev
-    $devRef = 'dev'
-    if ($hasRemoteDev) { $devRef = 'origin/dev' }
-    $diffOutput = Invoke-RepoGit -Arguments @('diff', "main..$devRef", '--stat')
-    if (-not $diffOutput) {
-        Write-Host "  No changes between main and dev for $($script:Cfg.Name) - marking done" -ForegroundColor Yellow
-        return
+    if (-not $hasLocalDev -and -not $hasRemoteDev) {
+        Write-Host "  No dev branch found for $($script:Cfg.Name) - nothing to merge" -ForegroundColor Yellow
+    } else {
+        $devRef = 'dev'
+        if ($hasRemoteDev) { $devRef = 'origin/dev' }
+        $diffOutput = @(Invoke-GitChecked -Arguments @('diff', "main..$devRef", '--stat'))
+        if ($diffOutput.Count -eq 0) {
+            Write-Host "  No changes between main and dev for $($script:Cfg.Name)" -ForegroundColor Yellow
+        } else {
+            try {
+                Invoke-GitChecked -Arguments @('merge', '--no-edit', $devRef) | Out-Null
+            } catch {
+                throw "git merge $devRef failed in $repoPath - resolve the conflicts by hand (or git merge --abort), commit, then run: scripts\release.cmd -Mark done -Step merge -Reason 'resolved by hand'. $($_.Exception.Message)"
+            }
+            Write-Host "  Merge complete for $($script:Cfg.Name)" -ForegroundColor Green
+        }
     }
-
-    Invoke-RepoGit -Arguments @('merge', $devRef) | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git merge dev failed in $repoPath - resolve conflicts manually" }
-    Write-Host "  Merge complete for $($script:Cfg.Name)" -ForegroundColor Green
+    # Publish requires the built commit on origin/main
+    Invoke-GitChecked -Arguments @('push', 'origin', 'main') | Out-Null
+    Write-Host "  Pushed main to origin" -ForegroundColor Green
+    $State.commit = Get-GitText -Arguments @('rev-parse', 'HEAD')
 }
 
 function Invoke-StepPackages {
@@ -859,9 +1015,25 @@ function Invoke-StepPackages {
     }
     $updateScript = Join-Path $script:ReleaseDir 'update-contensive-packages.ps1'
     if (-not (Test-Path $updateScript)) { throw "update-contensive-packages.ps1 not found at: $updateScript" }
+    Assert-ReleaseTree -State $State
     Write-Host "  Updating Contensive NuGet packages for $($script:Cfg.Name)..."
     & $updateScript -RepoPath $script:Cfg.RepoPath | Out-Host
     Write-Host "  NuGet update complete for $($script:Cfg.Name)" -ForegroundColor Green
+
+    $changes = @(Invoke-GitChecked -Arguments @('status', '--porcelain', '--', '.', ':(exclude).release'))
+    if ($changes.Count -gt 0) {
+        Write-Host "  The package update changed these files:" -ForegroundColor Yellow
+        foreach ($c in $changes) { Write-Host "    $c" }
+        if (-not (Read-YesNo -Question 'Commit package updates on main?')) {
+            throw "Package updates are not committed and the build needs a clean tree. Commit them (or git checkout -- .), then run: scripts\release.cmd -Step packages -Retry -UpdatePackages"
+        }
+        Invoke-GitChecked -Arguments @('add', '-A', '--', '.', ':(exclude).release') | Out-Null
+        Invoke-GitChecked -Arguments @('commit', '-m', 'Update Contensive packages') | Out-Null
+        # publish needs the built commit on origin/main
+        Invoke-GitChecked -Arguments @('push', 'origin', 'main') | Out-Null
+        Write-Host "  Committed the package updates and pushed main" -ForegroundColor Green
+    }
+    $State.commit = Get-GitText -Arguments @('rev-parse', 'HEAD')
 }
 
 function Invoke-StepBuild {
@@ -869,10 +1041,19 @@ function Invoke-StepBuild {
     $repoPath = $script:Cfg.RepoPath
     $buildPs1 = Join-Path $repoPath 'scripts\build.ps1'
     if (-not (Test-Path $buildPs1)) { throw "build.ps1 not found at $buildPs1" }
+    Assert-ReleaseTree -State $State -ForBuild
+
+    # Snapshot every zip under the deployment root, so the zip this build makes can be told from old ones
+    $before = @{}
+    if (Test-Path $script:Cfg.DeploymentRoot) {
+        foreach ($z in @(Get-ChildItem -Path $script:Cfg.DeploymentRoot -Filter '*.zip' -Recurse -File -ErrorAction SilentlyContinue)) {
+            $before[$z.FullName] = @{ ticks = $z.LastWriteTimeUtc.Ticks; hash = (Get-FileHash -Path $z.FullName -Algorithm SHA256).Hash }
+        }
+    }
 
     Write-Host "  Building $($script:Cfg.Name) via scripts\build.ps1..."
-    $buildStarted = (Get-Date).AddMinutes(-1)
     Reset-ArtifactFields -State $State
+    $State.build_started = (Get-Date).ToString('o')
     $env:CONTENSIVE_NOPAUSE = '1'
     try {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $buildPs1 | Out-Host
@@ -884,19 +1065,44 @@ function Invoke-StepBuild {
 
     # The newest collection zip under the deployment root (same finder publish uses)
     $zip = Find-CollectionZip -DeploymentPath $script:Cfg.DeploymentRoot
-    if ($zip.LastWriteTime -lt $buildStarted) {
-        throw "The build produced no new collection zip (newest is $($zip.FullName), written $($zip.LastWriteTime))."
-    }
     $version = Get-E2EExpectedVersion -Zip $zip
-    if (-not $version) { $version = $zip.Directory.Name }
+    if (-not $version) {
+        throw "The newest zip ($($zip.FullName)) is not in a version folder (<DeploymentRoot>\<version>\...). The build did not produce the expected zip."
+    }
+    $zipHash = (Get-FileHash -Path $zip.FullName -Algorithm SHA256).Hash
+    if ($before.ContainsKey($zip.FullName)) {
+        $old = $before[$zip.FullName]
+        if ($old.ticks -eq $zip.LastWriteTimeUtc.Ticks -and $old.hash -eq $zipHash) {
+            throw "The build produced no new or changed collection zip (the newest is the unchanged $($zip.FullName))."
+        }
+    }
+    # a build must not leave tracked changes: publish and record need the built commit and a clean tree
+    Assert-CleanTree
     $State.version = $version
     $State.zip_path = $zip.FullName
-    $State.zip_sha256 = (Get-FileHash -Path $zip.FullName -Algorithm SHA256).Hash
-    $State.commit = (Invoke-RepoGit -Arguments @('rev-parse', 'HEAD') | Out-String).Trim()
+    $State.zip_sha256 = $zipHash
+    $State.commit = Get-GitText -Arguments @('rev-parse', 'HEAD')
     $State.steps['build'].notes = "version $version"
     Write-Host "  Build complete: $version" -ForegroundColor Green
     Write-Host "  Zip: $($zip.FullName)" -ForegroundColor DarkGray
     Write-Host "  SHA-256: $($State.zip_sha256)" -ForegroundColor DarkGray
+}
+
+function Test-TestProjectBuilt {
+    <#
+    .SYNOPSIS
+        True when the build step already compiled this test project in Release: its dll in bin\Release is
+        newer than the moment the build step started. Then dotnet test can run with --no-build.
+    #>
+    param($Project, [hashtable]$State)
+    if (-not $State.build_started) { return $false }
+    $started = [datetime]::MinValue
+    if (-not [datetime]::TryParse("$($State.build_started)", [ref]$started)) { return $false }
+    $releaseDir = Join-Path $Project.DirectoryName 'bin\Release'
+    if (-not (Test-Path $releaseDir)) { return $false }
+    $dlls = @(Get-ChildItem -Path $releaseDir -Filter "$($Project.BaseName).dll" -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $started })
+    return ($dlls.Count -gt 0)
 }
 
 function Invoke-StepTest {
@@ -907,12 +1113,18 @@ function Invoke-StepTest {
         $State.steps['test'].notes = 'no test project'
         return 'skipped'
     }
+    Assert-ReleaseTree -State $State -RequireCommit
     $passed = 0
     $failedCount = 0
     $skippedCount = 0
     foreach ($tp in $testProjects) {
         Write-Host "  Running tests: $($tp.Name)..."
-        $lines = @(& dotnet test $tp.FullName --configuration Release | ForEach-Object { Write-Host $_; "$_" })
+        $testArgs = @('test', $tp.FullName, '--configuration', 'Release')
+        if (Test-TestProjectBuilt -Project $tp -State $State) {
+            $testArgs += '--no-build'
+            Write-Host "  (built by the build step: --no-build)" -ForegroundColor DarkGray
+        }
+        $lines = @(& dotnet @testArgs | ForEach-Object { Write-Host $_; "$_" })
         $testExit = $LASTEXITCODE
         foreach ($line in $lines) {
             if ($line -match 'Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+)') {
@@ -963,6 +1175,7 @@ function Invoke-StepE2E {
     if ($zipHash -ne $State.zip_sha256) {
         throw "Collection zip changed since the build step recorded it (recorded $($State.zip_sha256), now $zipHash). Re-run the build step."
     }
+    Assert-ReleaseTree -State $State -RequireCommit
 
     # --- Settings: nothing has changed yet, so a failure here is clean ---
     # The deploy token is kept out of the process environment, so npm ci scripts, Playwright and
@@ -1139,7 +1352,7 @@ function Invoke-StepE2E {
             & $nodeExe 'scripts/scan-secrets.mjs' | Out-Host
             $scanExit = $LASTEXITCODE
             if ($scanExit -eq 1) {
-                throw "secret value found in e2e output (nothing was archived). Review $(Join-Path $e2eDir 'e2e-results') and the suite's scan-secrets output, remove the leak, then re-run e2e."
+                throw "secret value found in e2e output. The results in $(Join-Path $e2ePath 'e2e-results') and $(Join-Path $e2ePath 'playwright-report') contain the leak and must not be shared. Nothing was archived. Remove the leak, delete those folders, then re-run e2e."
             }
             if ($scanExit -eq 2) {
                 Write-Host "  WARNING: scan-secrets.mjs reported warnings (exit 2) - see its output above." -ForegroundColor Yellow
@@ -1147,6 +1360,9 @@ function Invoke-StepE2E {
             } elseif ($scanExit -ne 0) {
                 throw "scan-secrets.mjs failed with exit code $scanExit"
             }
+        } else {
+            Write-Host "  WARNING: scripts/scan-secrets.mjs not found, e2e output not scanned" -ForegroundColor Yellow
+            $warnings += 'scripts/scan-secrets.mjs not found, e2e output not scanned'
         }
 
         # --- Archive the report ---
@@ -1217,12 +1433,14 @@ function Invoke-StepE2E {
 function Invoke-StepPublish {
     param([hashtable]$State)
 
+    # The built commit, on the release branch, clean tree, and on origin
+    Assert-ReleaseTree -State $State -RequireCommit
     # Publish gate: e2e passed (or was overridden/skipped) and the zip is the one e2e tested
     Test-PublishGate -State $State
+    Assert-PushedToOrigin -State $State
 
     $name = $script:Cfg.CollectionName
     $version = $State.version
-    if (-not $State.zip_path -or -not (Test-Path $State.zip_path)) { throw "No built collection zip is recorded. Run the build step." }
     $zipNow = (Get-FileHash -Path $State.zip_path -Algorithm SHA256).Hash
     if ($zipNow -ne $State.zip_sha256) {
         throw "Collection zip changed since the build step recorded it. Re-run the build step."
@@ -1250,6 +1468,15 @@ function Invoke-StepPublish {
         return 'pending'
     }
 
+    # Re-check right before the upload: nothing changed while the questions were open
+    Assert-ReleaseTree -State $State -RequireCommit
+    Assert-PushedToOrigin -State $State
+    $uploadZip = Find-CollectionZip -DeploymentPath $script:Cfg.DeploymentRoot
+    $uploadHash = (Get-FileHash -Path $uploadZip.FullName -Algorithm SHA256).Hash
+    if ($uploadHash -ne $State.zip_sha256) {
+        throw "The zip the library upload would use ($($uploadZip.FullName), $uploadHash) is not the zip the build step recorded ($($State.zip_sha256)). Nothing was uploaded."
+    }
+
     Write-Host "  Publishing '$name' via shared deploy module..."
     $deployArgs = @{
         CollectionName = $name
@@ -1262,6 +1489,34 @@ function Invoke-StepPublish {
     Write-Host "  Publish complete for $name $version" -ForegroundColor Green
 }
 
+function Merge-MainIntoDev {
+    <#
+    .SYNOPSIS
+        After a release: merge main into dev and push dev. A conflict is aborted and reported; the repo
+        goes back to main either way.
+    #>
+    Invoke-GitChecked -Arguments @('fetch', 'origin') | Out-Null
+    try {
+        Invoke-RepoGit -Arguments @('rev-parse', '--verify', '--quiet', 'refs/heads/dev') | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            Invoke-GitChecked -Arguments @('checkout', 'dev') | Out-Null
+            Invoke-GitChecked -Arguments @('pull', '--ff-only', 'origin', 'dev') | Out-Null
+        } else {
+            Invoke-GitChecked -Arguments @('checkout', '-b', 'dev', '--track', 'origin/dev') | Out-Null
+        }
+        try {
+            Invoke-GitChecked -Arguments @('merge', '--no-edit', 'main') | Out-Null
+        } catch {
+            Invoke-RepoGit -Arguments @('merge', '--abort') | Out-Null
+            throw "Merging main into dev conflicted, so the merge was aborted. Do it by hand: git checkout dev; git merge main; resolve; git push origin dev. Then run scripts\release.cmd -Step record -Retry. $($_.Exception.Message)"
+        }
+        Invoke-GitChecked -Arguments @('push', 'origin', 'dev') | Out-Null
+        Write-Host "  Merged main into dev and pushed dev" -ForegroundColor Green
+    } finally {
+        Invoke-RepoGit -Arguments @('checkout', 'main', '--') | Out-Null
+    }
+}
+
 function Invoke-StepRecord {
     param([hashtable]$State)
     $repoPath = $script:Cfg.RepoPath
@@ -1270,68 +1525,85 @@ function Invoke-StepRecord {
     if ($State.steps['publish'].status -ne 'done') { throw "Publish is not done." }
 
     # The record is committed on the branch that was built: main, or the hotfix branch
-    $targetBranch = 'main'
-    if ($State.kind -eq 'hotfix') { $targetBranch = $State.branch }
-    $current = (Invoke-RepoGit -Arguments @('rev-parse', '--abbrev-ref', 'HEAD') | Out-String).Trim()
+    $targetBranch = Get-ReleaseBranchName -State $State
+    $current = Get-GitText -Arguments @('rev-parse', '--abbrev-ref', 'HEAD')
     if ($current -ne $targetBranch) {
-        Invoke-RepoGit -Arguments @('checkout', $targetBranch, '--') | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "git checkout $targetBranch failed in $repoPath" }
+        Invoke-GitChecked -Arguments @('checkout', $targetBranch, '--') | Out-Null
     }
-    $head = (Invoke-RepoGit -Arguments @('rev-parse', 'HEAD') | Out-String).Trim()
-    if ($State.commit -and $head -ne $State.commit) {
-        throw "$targetBranch is at $head but the build was made from $($State.commit). Do not record a release for a different commit."
-    }
-    $dirty = Invoke-RepoGit -Arguments @('status', '--porcelain', '--', '.', ':(exclude).release')
-    if ($dirty) { throw "Working tree not clean in $repoPath" }
-
+    $head = Get-GitText -Arguments @('rev-parse', 'HEAD')
     $tag = "v$version"
-    $existingTag = Invoke-RepoGit -Arguments @('tag', '--list', $tag)
-    if ($existingTag) { throw "Tag $tag already exists in $repoPath" }
+    $recordRel = "releases/$version.json"
 
-    $testStep = $State.steps['test']
-    $e2eStep = $State.steps['e2e']
-    $record = [ordered]@{
-        version         = $version
-        repo            = $script:Cfg.Name
-        collection      = $script:Cfg.CollectionName
-        kind            = $State.kind
-        branch          = $targetBranch
-        commit          = $head
-        zip_sha256      = $State.zip_sha256
-        test_results    = "$($testStep.results)"
-        test_status     = "$($testStep.status)"
-        e2e_status      = "$($e2eStep.status)"
-        e2e_results     = "$($e2eStep.results)"
-        e2e_report      = "$($e2eStep.report)"
-        override_reason = "$($e2eStep.override_reason)"
-        published       = "$($State.steps['publish'].published)"
-        user            = "$($env:USERNAME)"
+    # Resumable: a run that stopped after the commit or the tag carries on from there
+    $tagCommit = ''
+    $t = Invoke-RepoGit -Arguments @('rev-parse', '-q', '--verify', "refs/tags/$tag^{commit}")
+    if ($LASTEXITCODE -eq 0) { $tagCommit = (($t | Out-String).Trim()) }
+    Invoke-RepoGit -Arguments @('cat-file', '-e', "HEAD:$recordRel") | Out-Null
+    $recordCommitted = ($LASTEXITCODE -eq 0)
+    $haveCommit = ($recordCommitted -and (($State.record_commit -and $State.record_commit -eq $head) -or ($tagCommit -and $tagCommit -eq $head)))
+    if ($tagCommit -and $tagCommit -ne $head) {
+        throw "Tag $tag already exists in $repoPath but not on HEAD ($head). Do not reuse a version."
     }
-    $releasesDir = Join-Path $repoPath 'releases'
-    if (-not (Test-Path $releasesDir)) { New-Item -ItemType Directory -Path $releasesDir -Force | Out-Null }
-    $recordFile = Join-Path $releasesDir "$version.json"
-    ($record | ConvertTo-Json -Depth 4) | Set-Content -Path $recordFile -Encoding UTF8
+    Assert-CleanTree
 
-    Invoke-RepoGit -Arguments @('add', '--', "releases/$version.json") | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git add failed for the release record" }
-    Invoke-RepoGit -Arguments @('commit', '-m', "Release $version") | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git commit failed for the release record" }
-    Invoke-RepoGit -Arguments @('tag', '-a', $tag, '-m', "Release $version") | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git tag $tag failed" }
-    Write-Host "  Committed releases/$version.json and tagged $tag" -ForegroundColor Green
-
-    if (Read-YesNo -Question "Push $targetBranch and tag $tag to origin?") {
-        Invoke-RepoGit -Arguments @('push', 'origin', $targetBranch) | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "git push origin $targetBranch failed. Push by hand: git push origin $targetBranch; git push origin $tag" }
-        Invoke-RepoGit -Arguments @('push', 'origin', $tag) | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "git push origin $tag failed. Push by hand: git push origin $tag" }
-        Write-Host "  Pushed $targetBranch and $tag" -ForegroundColor Green
+    if ($haveCommit) {
+        $State.record_commit = $head
+        Write-Host "  Release record $recordRel is already committed: resuming at the push" -ForegroundColor Yellow
     } else {
-        $State.steps['record'].notes = "not pushed. Run: git push origin $targetBranch; git push origin $tag"
-        Write-Host "  Not pushed. When ready: git -C `"$repoPath`" push origin $targetBranch; git -C `"$repoPath`" push origin $tag" -ForegroundColor Yellow
+        if ($State.commit -and $head -ne $State.commit) {
+            throw "$targetBranch is at $head but the build was made from $($State.commit). Do not record a release for a different commit."
+        }
+        $testStep = $State.steps['test']
+        $e2eStep = $State.steps['e2e']
+        $record = [ordered]@{
+            version         = $version
+            repo            = $script:Cfg.Name
+            collection      = $script:Cfg.CollectionName
+            kind            = $State.kind
+            branch          = $targetBranch
+            commit          = $head
+            zip_sha256      = $State.zip_sha256
+            test_results    = "$($testStep.results)"
+            test_status     = "$($testStep.status)"
+            e2e_status      = "$($e2eStep.status)"
+            e2e_results     = "$($e2eStep.results)"
+            e2e_report      = "$($e2eStep.report)"
+            override_reason = "$($e2eStep.override_reason)"
+            override_user   = "$($e2eStep.override_user)"
+            override_time   = "$($e2eStep.override_time)"
+            published       = "$($State.steps['publish'].published)"
+            user            = "$($env:USERNAME)"
+        }
+        $releasesDir = Join-Path $repoPath 'releases'
+        if (-not (Test-Path $releasesDir)) { New-Item -ItemType Directory -Path $releasesDir -Force | Out-Null }
+        Write-JsonFile -Path (Join-Path $releasesDir "$version.json") -Object $record -Depth 4
+        Invoke-GitChecked -Arguments @('add', '--', $recordRel) | Out-Null
+        Invoke-GitChecked -Arguments @('commit', '-m', "Release $version") | Out-Null
+        $State.record_commit = Get-GitText -Arguments @('rev-parse', 'HEAD')
+        Write-Host "  Committed $recordRel" -ForegroundColor Green
     }
+    if (-not $tagCommit) {
+        Invoke-GitChecked -Arguments @('tag', '-a', $tag, '-m', "Release $version") | Out-Null
+        Write-Host "  Tagged $tag" -ForegroundColor Green
+    }
+
+    # The step stays pending until the push has succeeded
+    if (-not (Read-YesNo -Question "Push $targetBranch and tag $tag to origin?")) {
+        $State.steps['record'].notes = "committed and tagged, not pushed. Run: scripts\release.cmd -Step record (or git push origin $targetBranch; git push origin $tag)"
+        Write-Host "  Not pushed. Run the record step again to push." -ForegroundColor Yellow
+        return 'pending'
+    }
+    Invoke-GitChecked -Arguments @('push', 'origin', $targetBranch) | Out-Null
+    Invoke-GitChecked -Arguments @('push', 'origin', $tag) | Out-Null
+    Write-Host "  Pushed $targetBranch and $tag" -ForegroundColor Green
+
     if ($State.kind -eq 'hotfix') {
         Write-Host "  Hotfix released. Now open PRs to merge $targetBranch into main and dev." -ForegroundColor Green
+    } elseif (Read-YesNo -Question 'Merge main back into dev and push dev?') {
+        Merge-MainIntoDev
+    } else {
+        $State.steps['record'].notes = 'dev not updated: merge main into dev when ready'
+        Write-Host "  dev not updated. Merge main into dev when ready." -ForegroundColor Yellow
     }
 }
 
@@ -1380,31 +1652,40 @@ function Invoke-ReleaseStep {
 function Set-ManualMark {
     param([hashtable]$State, [string]$Mark, [string]$StepName, [string]$Reason)
 
-    $stepRec = $State.steps[$StepName]
-    if ($StepName -eq 'e2e') {
-        if (($Mark -eq 'done' -or $Mark -eq 'skipped') -and [string]::IsNullOrWhiteSpace($Reason)) {
-            throw "-Mark $Mark -Step e2e is an override and needs -Reason '<why>'."
-        }
-        if ($Mark -eq 'pending' -or $Mark -eq 'failed') {
-            # a re-run or a failure clears any override and the tested artifact
-            foreach ($k in @('override_reason', 'override_user', 'override_time', 'artifact', 'artifact_sha256', 'report', 'results')) {
-                if ($stepRec.ContainsKey($k)) { $stepRec.Remove($k) }
-            }
-        }
-        if (($Mark -eq 'done' -or $Mark -eq 'skipped')) {
-            $stepRec.override_reason = $Reason
-            $stepRec.override_user = "$($env:USERNAME)"
-            $stepRec.override_time = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
-        }
+    if (($Mark -eq 'done' -or $Mark -eq 'skipped') -and [string]::IsNullOrWhiteSpace($Reason)) {
+        throw "-Mark $Mark needs -Reason '<why>'."
     }
-    if ($StepName -eq 'build' -and ($Mark -eq 'pending' -or $Mark -eq 'failed')) {
-        Reset-ArtifactFields -State $State
+    if ($StepName -eq 'build' -and $Mark -eq 'done') {
+        throw "The build step cannot be marked done by hand: it records the version and the zip. Run it: scripts\release.cmd -Step build"
+    }
+    $now = Get-Date -Format 'yyyy-MM-ddTHH:mm:ss'
+
+    if ($Mark -eq 'pending' -or $Mark -eq 'failed') {
+        # a re-run or a failure clears the step's own data (an e2e override, artifact, report) and makes every later step stale
+        if ($Mark -eq 'failed') {
+            $State.steps[$StepName] = New-StepRecord -Status 'failed' -Notes "marked failed by hand: $Reason"
+            $State.steps[$StepName].timestamp = $now
+        } else {
+            $State.steps[$StepName] = New-StepRecord
+        }
+        Reset-LaterSteps -State $State -AfterStep $StepName
+        Write-Host "  Marked $StepName as $Mark; later steps reset" -ForegroundColor Yellow
+        return
+    }
+
+    $stepRec = $State.steps[$StepName]
+    if ($StepName -eq 'e2e' -and ($Mark -eq 'done' -or $Mark -eq 'skipped')) {
+        if (-not $State.zip_sha256) {
+            throw "An e2e override is tied to the built zip. Run the build step first, then mark e2e."
+        }
+        $stepRec.override_reason = $Reason
+        $stepRec.override_user = "$($env:USERNAME)"
+        $stepRec.override_time = $now
+        $stepRec.override_sha256 = $State.zip_sha256
     }
     $stepRec.status = $Mark
-    $stepRec.timestamp = (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')
-    if ($Mark -eq 'pending') { $stepRec.notes = '' }
-    elseif ($Reason) { $stepRec.notes = "marked $Mark by hand: $Reason" }
-    else { $stepRec.notes = "marked $Mark by hand" }
+    $stepRec.timestamp = $now
+    $stepRec.notes = "marked $Mark by hand: $Reason"
     Write-Host "  Marked $StepName as $Mark" -ForegroundColor Yellow
 }
 
@@ -1415,7 +1696,7 @@ function Initialize-HotfixBranch {
     <#
     .SYNOPSIS
         Validates the branch name, requires a clean tree, checks the branch out and fast-forwards it.
-        Returns the branch to go back to, and sets $script:HotfixHead.
+        It must contain origin/main. Sets $script:HotfixReturnTo (the branch to go back to) and $script:HotfixHead.
     #>
     param([string]$Branch)
     $repoPath = $script:Cfg.RepoPath
@@ -1431,45 +1712,41 @@ function Initialize-HotfixBranch {
     Invoke-GitCommand -Arguments @('check-ref-format', '--branch', $Branch) | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Branch name '$Branch' is not a valid git branch name." }
 
-    $dirty = Invoke-RepoGit -Arguments @('status', '--porcelain', '--', '.', ':(exclude).release')
-    if ($dirty) { throw "Working tree not clean in $repoPath" }
-    $originalBranch = (Invoke-RepoGit -Arguments @('rev-parse', '--abbrev-ref', 'HEAD') | Out-String).Trim()
+    Assert-CleanTree
+    $originalBranch = Get-GitText -Arguments @('rev-parse', '--abbrev-ref', 'HEAD')
     if ($originalBranch -eq 'HEAD') {
         # detached: return to the commit
-        $originalBranch = (Invoke-RepoGit -Arguments @('rev-parse', 'HEAD') | Out-String).Trim()
+        $originalBranch = Get-GitText -Arguments @('rev-parse', 'HEAD')
     }
-    Invoke-RepoGit -Arguments @('fetch', 'origin') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git fetch origin failed in $repoPath" }
+    Invoke-GitChecked -Arguments @('fetch', 'origin') | Out-Null
     Invoke-RepoGit -Arguments @('rev-parse', '--verify', '--quiet', "refs/remotes/origin/$Branch") | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Branch '$Branch' does not exist on origin. Push it first." }
 
     # From here the caller must return to $originalBranch, so hand it back through a script variable first
     $script:HotfixReturnTo = $originalBranch
-    Invoke-RepoGit -Arguments @('checkout', $Branch, '--') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git checkout $Branch failed in $repoPath (check that the tree is clean and the branch exists)" }
-    Invoke-RepoGit -Arguments @('pull', '--ff-only', 'origin', $Branch) | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "git pull --ff-only origin $Branch failed in $repoPath" }
+    Invoke-GitChecked -Arguments @('checkout', $Branch, '--') | Out-Null
+    Invoke-GitChecked -Arguments @('pull', '--ff-only', 'origin', $Branch) | Out-Null
     Invoke-RepoGit -Arguments @('merge-base', '--is-ancestor', 'origin/main', 'HEAD') | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "  WARNING: $Branch does not contain origin/main" -ForegroundColor Yellow
+        throw "Hotfix branch '$Branch' does not contain origin/main. Merge origin/main into it, push it, then run again."
     }
-    $script:HotfixHead = (Invoke-RepoGit -Arguments @('rev-parse', 'HEAD') | Out-String).Trim()
+    $script:HotfixHead = Get-GitText -Arguments @('rev-parse', 'HEAD')
 }
 
 function Reset-StateForMovedBranch {
-    param([hashtable]$State, [string]$HeadFull)
-    $oldCommit = "$($State.commit)".Trim()
-    if ($oldCommit -and $oldCommit -ne $HeadFull) {
-        Write-Host "  Branch moved from $oldCommit to $HeadFull since the last run: resetting build, test, e2e, publish and record to pending" -ForegroundColor Yellow
-        foreach ($resetStep in @('build', 'test', 'e2e', 'publish', 'record')) {
-            $old = $State.steps[$resetStep]
-            # a structural skip (no test project, no suite) stays; anything else, including an override, is redone
-            if ($old.status -eq 'skipped' -and -not $old.override_reason) { continue }
-            $State.steps[$resetStep] = New-StepRecord
-        }
-        Reset-ArtifactFields -State $State
-    }
-    $State.commit = $HeadFull
+    <#
+    .SYNOPSIS
+        The release branch moved since the build was recorded: build, test, e2e, publish and record of the
+        old commit must not be reused (an old zip would be published under a new commit). The release
+        record commit made by this script does not count as a move.
+    #>
+    param([hashtable]$State, [string]$TipFull)
+    $old = "$($State.commit)".Trim()
+    if (-not $old -or -not $TipFull) { return }
+    if ($TipFull -eq $old) { return }
+    if ($State.record_commit -and $TipFull -eq $State.record_commit) { return }
+    Write-Host "  The release branch moved from $old to $TipFull since the last run: resetting build, test, e2e, publish and record to pending" -ForegroundColor Yellow
+    Reset-LaterSteps -State $State -AfterStep 'packages'
 }
 
 # ===========================================================================
@@ -1512,6 +1789,8 @@ function Invoke-AddonRelease {
     $global:LASTEXITCODE = 0
     $script:HotfixReturnTo = ''
     $script:HotfixHead = ''
+    # node and the e2e settings are checked by preflight only when this run can reach the e2e step
+    $script:CheckE2ETools = ((-not $Step) -or $Step -eq 'e2e' -or $Step -eq 'preflight')
     $resolvedRepo = $RepoPath
     if (Test-Path $RepoPath) { $resolvedRepo = (Resolve-Path $RepoPath).Path }
     $script:Cfg = @{
@@ -1527,6 +1806,33 @@ function Invoke-AddonRelease {
     }
 
     try {
+        # --- Switch combinations that make no sense are refused before anything happens ---
+        $infoModes = @()
+        if ($Status) { $infoModes += '-Status' }
+        if ($SetupE2E) { $infoModes += '-SetupE2E' }
+        if ($CheckE2E) { $infoModes += '-CheckE2E' }
+        if ($infoModes.Count -gt 1) { throw "$($infoModes -join ' and ') cannot be combined." }
+        if ($infoModes.Count -eq 1) {
+            $actions = @()
+            if ($Step) { $actions += '-Step' }
+            if ($Mark) { $actions += '-Mark' }
+            if ($Reason) { $actions += '-Reason' }
+            if ($Retry) { $actions += '-Retry' }
+            if ($New) { $actions += '-New' }
+            if ($Force) { $actions += '-Force' }
+            if ($UpdatePackages) { $actions += '-UpdatePackages' }
+            if ($Hotfix) { $actions += '-Hotfix' }
+            if ($Branch) { $actions += '-Branch' }
+            if ($actions.Count -gt 0) { throw "$($infoModes[0]) cannot be combined with $($actions -join ', ')." }
+        }
+        if ($Reason -and -not $Mark) { throw "-Reason is only used with -Mark." }
+        if ($Force -and -not $New) { throw "-Force is only used with -New." }
+        if ($Retry -and $Mark) { throw "-Retry cannot be combined with -Mark." }
+        if ($Mark -and -not $Step) { throw "-Mark needs -Step <name>." }
+        if ($Mark -and ($Hotfix -or $New -or $UpdatePackages -or $Branch)) { throw "-Mark works on the current release state; leave out -Hotfix, -Branch, -New and -UpdatePackages." }
+        if ($Hotfix -and -not $Branch) { throw "-Hotfix needs -Branch <hotfix branch>." }
+        if ($Branch -and -not $Hotfix) { throw "-Branch is only used with -Hotfix." }
+
         # --- Commands that never touch the release state ---
         if ($SetupE2E) { Invoke-E2ESetupCommand; return }
         if ($CheckE2E) {
@@ -1535,10 +1841,6 @@ function Invoke-AddonRelease {
             return
         }
         if (-not (Test-Path $script:Cfg.RepoPath)) { throw "Repo path not found: $($script:Cfg.RepoPath)" }
-        if ($Hotfix -and -not $Branch) { throw "-Hotfix needs -Branch <hotfix branch>." }
-        if ($Branch -and -not $Hotfix) { throw "-Branch is only used with -Hotfix." }
-        if ($Mark -and -not $Step) { throw "-Mark needs -Step <name>." }
-        if ($Mark -and $Hotfix) { throw "-Mark works on the current release state; leave out -Hotfix." }
 
         $state = Read-ReleaseState
 
@@ -1590,21 +1892,19 @@ function Invoke-AddonRelease {
                 Initialize-HotfixBranch -Branch $Branch
             }
             if (-not $state) { $state = New-ReleaseState -Kind $kind -Branch $Branch }
-            if ($Hotfix) { Reset-StateForMovedBranch -State $state -HeadFull $script:HotfixHead }
+            # a release branch that moved since the build was recorded makes the build and everything after it stale
+            Reset-StateForMovedBranch -State $state -TipFull (Get-ReleaseTip -State $state)
             Save-ReleaseState -State $state
 
             $stopped = $false
-            # preflight runs first on every run that executes a step (except when it is the step asked for)
-            $queue = @('preflight')
-            foreach ($n in $script:StepOrder) { if ($n -ne 'preflight') { $queue += $n } }
-            foreach ($name in $queue) {
-                $isTarget = ($runnable -contains $name)
-                if ($name -eq 'preflight') { $isTarget = $true }
+            foreach ($name in $script:StepOrder) {
+                # preflight runs first on every run that executes a step; the others only when asked for or in a full run
+                $isTarget = ($runnable -contains $name) -or ($name -eq 'preflight')
                 $rec = $state.steps[$name]
 
                 if (-not $isTarget) {
                     # a step before the one asked for must already be finished
-                    if ($Step -and $script:StepOrder.IndexOf($name) -lt $script:StepOrder.IndexOf($Step)) {
+                    if ($Step -and [array]::IndexOf($script:StepOrder, $name) -lt [array]::IndexOf($script:StepOrder, $Step)) {
                         if ($rec.status -ne 'done' -and $rec.status -ne 'skipped') {
                             throw "Cannot run '$Step': step '$name' is $($rec.status). Run it first."
                         }
@@ -1617,15 +1917,21 @@ function Invoke-AddonRelease {
 
                 if ($name -ne 'preflight') {
                     $current = $rec.status
-                    # -UpdatePackages after an earlier no-op run of the packages step (never in a hotfix)
+                    # -UpdatePackages after an earlier no-op run of the packages step (never in a hotfix):
+                    # reopen it, and everything after it is stale
                     if ($name -eq 'packages' -and $UpdatePackages -and $current -eq 'skipped' -and $state.kind -ne 'hotfix') {
+                        $state.steps[$name] = New-StepRecord
+                        Reset-LaterSteps -State $state -AfterStep $name
+                        $rec = $state.steps[$name]
                         $current = 'pending'
+                        Write-Host "  Reopened packages for -UpdatePackages; later steps reset" -ForegroundColor Yellow
                     }
                     if ($current -eq 'failed') {
                         if ($Retry) {
                             $state.steps[$name] = New-StepRecord
+                            Reset-LaterSteps -State $state -AfterStep $name
                             $rec = $state.steps[$name]
-                            Write-Host "  Reset $name from failed to pending" -ForegroundColor Yellow
+                            Write-Host "  Reset $name from failed to pending; later steps reset" -ForegroundColor Yellow
                             $current = 'pending'
                         } else {
                             Write-Host "  '$name' failed earlier: $($rec.notes)" -ForegroundColor Red
