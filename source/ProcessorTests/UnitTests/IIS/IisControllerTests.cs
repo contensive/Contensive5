@@ -19,8 +19,8 @@ public class IISControllerUnitTests {
             Assert.Inconclusive("Test requires elevated (admin) permissions to access IIS configuration.");
         }
         // iisutil.exe is published with the Cli and TaskService, not copied into the test output
-        string iisUtilPath = Path.Combine(Path.GetDirectoryName(typeof(CPClass).Assembly.Location), "iisutil.exe");
-        if (!File.Exists(iisUtilPath)) {
+        string iisUtilPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(CPClass).Assembly.Location), "iisutil.exe");
+        if (!System.IO.File.Exists(iisUtilPath)) {
             Assert.Inconclusive($"Test requires iisutil.exe next to Processor.dll ({iisUtilPath}).");
         }
         string appPoolName = "testAppPool";
