@@ -450,7 +450,7 @@ if errorlevel 1 (
 )
 
 rem the package updates above rewrite a tracked file; put it back so the tree stays clean for the release runner
-call :restoreIisDefaultSiteProject
+call :restoreTrackedBuildFiles
 
 md "%deploymentFolderRoot%%versionNumber%\FrameworkSite" 2>nul
 xcopy "..\WebDeploymentPackage\*.zip" "%deploymentFolderRoot%%versionNumber%\FrameworkSite\" /Y
@@ -758,6 +758,10 @@ rem
 @echo ==============================================================
 @echo.
 
+rem the Processor build refreshes bot data files and the iisDefaultSite step edits its csproj;
+rem put the committed copies back so the tree stays clean for the release runner (the zip keeps the fresh data)
+call :restoreTrackedBuildFiles
+
 if %PAUSE_ON_ERROR%==1 pause
 exit /b 0
 
@@ -766,13 +770,15 @@ rem
 rem common failure exit: set failStep, then goto buildFailed
 rem
 :buildFailed
-call :restoreIisDefaultSiteProject
+call :restoreTrackedBuildFiles
 echo.
 echo FAILURE %failStep%
 if %PAUSE_ON_ERROR%==1 pause
 exit /b 1
 
-rem undo the iisDefaultSite package edits (dotnet add package rewrites the tracked csproj)
-:restoreIisDefaultSiteProject
-git -C "%repoRoot%" checkout -- source/iisDefaultSite/iisDefaultSite.csproj
+rem undo build-time edits to tracked files:
+rem  - dotnet add package rewrites iisDefaultSite.csproj with the build's version
+rem  - Processor.csproj (UpdateBotDetectionData) downloads fresh regexes.yaml and crawler-user-agents.json
+:restoreTrackedBuildFiles
+git -C "%repoRoot%" checkout -- source/iisDefaultSite/iisDefaultSite.csproj source/Processor/regexes.yaml source/Processor/crawler-user-agents.json
 exit /b 0
