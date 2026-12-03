@@ -715,6 +715,7 @@ if ($New) {
     }
     if ((Test-ReleaseInProgress -State $existingState) -and -not $Force) {
         Write-Host 'A release is in progress. Finish it, or start over with -New -Force.' -ForegroundColor Red
+        $script:state = $existingState
         Show-Status
         exit 1
     }
