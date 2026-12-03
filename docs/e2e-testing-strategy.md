@@ -298,81 +298,69 @@ This is why the renewal row is "later" in the matrix.
 
 ## 7. Release integration
 
-### New step order
+The e2e gate is part of each addon's own release. There is no shared monthly cycle: a repo with a suite releases when it is ready, and the gate runs in that release. The procedure, the commands and the step-by-step description of the e2e step are in [addon-release.md](addon-release.md). This section is the policy.
+
+### Step order
 
 ```
-merge → nuget → build → test → staging → e2e → smoke → publish
+preflight -> merge -> packages -> build -> test -> e2e -> publish -> record
 ```
 
-- `test` runs before `staging`. This matches `new-release.ps1` and the docs. Tier 0 also needs it,
-  because its `test` step upgrades the local server that `staging` then skips. The runner's old
-  order (`staging` before `test`) is corrected.
-- `e2e` runs after `staging` and before the manual `smoke`. The automated check runs first. When
-  e2e passes, smoke is a short look at the local site, or it can be marked skipped.
-- Repos with no `e2e_path` in `repo-catalog.yml` get `e2e: skipped` automatically. A repo whose catalog entry declares a suite that is missing on the checked-out branch fails the step; it is never skipped.
+- `test` runs before `e2e`, and `e2e` runs after the build, because it deploys the zip the build recorded.
+- The automated check replaces the manual smoke step. A repo with no suite skips `e2e`, and `publish` then asks for a local-site confirmation instead.
+- Each addon repo has a wrapper (`scripts\release.ps1`) that declares its suite folder (`E2EPath`). A repo with a declared suite whose `playwright.config.ts` is missing on the checked-out branch fails the step; it is never skipped.
 
 ### What the e2e step does
 
 1. Loads secrets, checks that the target host is on the allow-list (`test.sitefpo.com`).
 2. Takes the local lock and the site lock, and reads `E2E Manual Job`.
-3. Deploys **the same collection zip that publish will upload** (the newest zip in the repo's
-   deployment folder) to `https://test.sitefpo.com/installCollection`, using the bearer token
-   from `CONTENSIVE_TEST_TOKEN`. It records the zip path and its SHA-256 in the manifest.
+3. Deploys **the same collection zip that publish will upload** (the zip the build step recorded) to `https://test.sitefpo.com/installCollection`, using the bearer token from `CONTENSIVE_TEST_TOKEN`. It records the zip path and its SHA-256 in the release state.
 4. Waits until the site answers, runs `npm ci` and `npx playwright test`.
-5. Reads `e2e-results/results.json`, copies the HTML report to
-   `C:\Deployments\e2e-reports\<repo>\<runId>\`, and writes the report path into the manifest.
-6. Releases the site lock and the local lock in `finally`, whatever happened.
+5. Scans the output with the suite's `scripts/scan-secrets.mjs` when it exists (a found secret value fails the step before anything is archived).
+6. Reads `e2e-results/results.json`, copies the HTML report to `C:\Deployments\e2e-reports\<repo>\<runId>\`, and writes the report path into the release state.
+7. Releases the site lock and the local lock in `finally`, whatever happened.
 
 ### The gate and the override
 
 - `publish` cannot start until `e2e` is `done` or `skipped`.
-- Publish also checks that the zip it is about to upload has the same SHA-256 as the zip that e2e
-  tested. If someone rebuilt in between, publish stops and asks for e2e to run again.
-- To publish despite a failure (for example, a known flaky third-party page during an urgent
-  release):
+- Publish also checks that the zip it is about to upload has the same SHA-256 as the zip that e2e tested. If someone rebuilt in between, publish stops and asks for e2e to run again.
+- To publish despite a failure (for example, a known flaky third-party page during an urgent release):
 
-  ```powershell
-  .\release-runner.ps1 -Mark done -Step e2e -Repo aoEcommerce -Reason "Stripe hosted page outage, AcceptAll regression passed"
+  ```cmd
+  scripts\release.cmd -Mark done -Step e2e -Reason "Stripe hosted page outage, AcceptAll regression passed"
   ```
 
-  `-Reason` is required. It is written to the manifest as `override_reason` with the user name
-  and time, shown on the dashboard as `OVRD`, and listed in `-Report`.
+  `-Reason` is required. It is stored in the release state as `override_reason` with the user name and time, shown by `-Status`, and copied into the repo's `releases\<version>.json`.
 
 ### Hotfix flow
 
-Today: branch off `main`, build, deploy by hand, merge back to `dev`. New:
-
-```powershell
-.\release-runner.ps1 -Hotfix -Repo aoEcommerce -Branch hotfix/20261106-tax-rounding
+```cmd
+scripts\release.cmd -Hotfix -Branch hotfix/20261106-tax-rounding
 ```
 
-This checks out the branch and runs build → test → e2e → publish from it, stopping at the first
-failure. The state goes into its own `hotfix-manifest-<yyyyMMdd>-<repo>.yml`, so the monthly
-manifest is not touched. Merge, nuget, staging and smoke are recorded as skipped. After publish,
-the runner reminds you to merge the hotfix branch into `main` and `dev`. Hotfixes get the same
-gate as monthly releases. That matters most for a hotfix, because it is the release made in a hurry.
+This checks out the branch and runs preflight, build, test, e2e, publish and record from it, stopping at the first failure. Merge and packages are skipped. After the release, open PRs to merge the hotfix branch into `main` and `dev`. A hotfix gets the same gate as any release. That matters most for a hotfix, because it is the release made in a hurry.
 
 ### Reports and artifacts
 
 | What | Where |
 |---|---|
-| HTML report (screenshots, video, traces on failure) | `C:\Deployments\e2e-reports\<repo>\<runId>\playwright-report\index.html`, path in manifest `report:` |
-| Machine-readable results | same folder, `e2e-results\results.json`; counts in manifest `results:` |
+| HTML report (screenshots, video, traces on failure) | `C:\Deployments\e2e-reports\<repo>\<runId>\playwright-report\index.html`, path in the release state `report` |
+| Machine-readable results | same folder, `e2e-results\results.json`; counts in `results` |
 | Run info (lock, manual-job warning, properties restored, cleanup) | same folder, `e2e-results\run-info.json` |
 | Lock phase result (acquire/release) | same folder, `e2e-results\site-lock.json` |
-| Tested artifact | manifest `artifact:` and `artifact_sha256:` |
+| Tested artifact | release state `artifact` and `artifact_sha256` |
 
 Open a report with `npx playwright show-report <folder>` or just open `index.html`.
 
 ### Retries and flakiness
 
 - In release runs `CI=1`, so each failing test is retried up to 2 times. A test that fails and then
-  passes is **flaky**. The step still passes, and the manifest notes list the flaky count.
+  passes is **flaky**. The step still passes, and the step notes list the flaky count.
 - A test that is flaky in **two release runs in a row** may be quarantined. Quarantine is never
   silent:
   1. Add `@quarantine` to the test's tags (the projects exclude it with `grepInvert`).
   2. Add a line to `tests/e2e/QUARANTINE.md`: test title, date, who, reason, and the issue to fix it.
-  3. Fix or delete it within one release cycle.
+  3. Fix or delete it before the next release.
 - A test that fails all 3 attempts is a failure. Fix the code or the test, or use the override
   with a reason.
 
