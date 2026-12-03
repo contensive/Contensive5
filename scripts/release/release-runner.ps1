@@ -37,15 +37,21 @@
 
 .PARAMETER Step
     Run one step: merge, build, test, publish or record. With -Mark: the step to mark.
-    With no -Step (and no -Mark), all remaining steps run in order and stop at the first
-    step that fails or does not finish.
+    Use -Run to run all remaining steps instead.
+
+.PARAMETER Run
+    With no -Step: run all remaining steps in order, stopping at the first step that fails
+    or does not finish. With none of -Step, -Run, -Retry the runner only shows the status.
 
 .PARAMETER Retry
     Reset a failed step to pending and run it again. With no -Step, retries the failed step
-    and carries on with the rest.
+    and carries on with the rest (implies -Run).
 
 .PARAMETER Mark
     Set a step status by hand: done, failed, skipped, pending, blocked. Needs -Step.
+    Marking a step pending or failed also resets every later step to pending, because
+    their results no longer apply. Marking done or skipped is a deliberate override and
+    leaves the later steps alone.
 
 .PARAMETER Reason
     With -Mark: why the step is being marked by hand. Stored in the step notes.
@@ -54,7 +60,7 @@
     .\release-runner.ps1 -New
     .\release-runner.ps1 -Status
     .\release-runner.ps1 -Step merge
-    .\release-runner.ps1
+    .\release-runner.ps1 -Run
     .\release-runner.ps1 -Step build -Retry
     .\release-runner.ps1 -Mark done -Step merge -Reason "merged by hand, conflicts resolved"
     .\release-runner.ps1 -Report
@@ -72,6 +78,8 @@ param(
 
     [ValidateSet('merge', 'build', 'test', 'publish', 'record')]
     [string]$Step,
+
+    [switch]$Run,
 
     [switch]$Retry,
 
@@ -192,7 +200,12 @@ function Save-State {
 
 function Read-State {
     if (-not (Test-Path $script:statePath)) { return $null }
-    $loaded = Get-Content -Path $script:statePath -Raw | ConvertFrom-Json
+    try {
+        $loaded = Get-Content -Path $script:statePath -Raw | ConvertFrom-Json
+        if ($null -eq $loaded -or $null -eq $loaded.steps) { throw 'no steps in file' }
+    } catch {
+        throw "Cannot read $($script:statePath) ($($_.Exception.Message)). Delete the file, or run -New -Force."
+    }
     # Make sure every current step exists (file written by an older runner)
     foreach ($name in $script:stepOrder) {
         if (-not ($loaded.steps.PSObject.Properties.Name -contains $name)) {
@@ -226,6 +239,31 @@ function Test-StepReady {
         }
     }
     return $true
+}
+
+function Assert-CleanTree {
+    $dirty = Invoke-Git -Arguments @('status', '--porcelain', '--untracked-files=no')
+    Assert-GitOk $dirty 'git status'
+    if (@($dirty.Output | Where-Object { $_ }).Count -gt 0) {
+        throw 'Working tree has uncommitted changes. Commit or stash them first.'
+    }
+}
+
+function Reset-LaterSteps {
+    # A step that finishes (or is reset by hand) invalidates every step after it.
+    param([string]$StepName, [string]$Why)
+    $idx = [array]::IndexOf($script:stepOrder, $StepName)
+    for ($i = $idx + 1; $i -lt $script:stepOrder.Count; $i++) {
+        $n = $script:stepOrder[$i]
+        $s = $script:state.steps.$n
+        if ($s.status -ne 'pending') {
+            $s.status = 'pending'
+            $s.timestamp = (Get-Timestamp)
+            $s.notes = "reset: $Why"
+        }
+        if ($n -eq 'test') { $script:state.test = $null }
+        if ($n -eq 'publish') { $script:state.publish = $null }
+    }
 }
 
 function Get-RecentRecordFiles {
@@ -295,15 +333,11 @@ function Show-Status {
 function Invoke-StepMerge {
     Write-Host '  Merging origin/dev into main...'
 
-    $dirty = Invoke-Git -Arguments @('status', '--porcelain', '--untracked-files=no')
-    Assert-GitOk $dirty 'git status'
-    if (@($dirty.Output | Where-Object { $_ }).Count -gt 0) {
-        throw 'Working tree has uncommitted changes. Commit or stash them first.'
-    }
+    Assert-CleanTree
 
     Assert-GitOk (Invoke-Git -Arguments @('fetch', 'origin')) 'git fetch origin'
     Assert-GitOk (Invoke-Git -Arguments @('checkout', 'main')) 'git checkout main'
-    Assert-GitOk (Invoke-Git -Arguments @('pull', 'origin', 'main')) 'git pull origin main'
+    Assert-GitOk (Invoke-Git -Arguments @('pull', '--ff-only', 'origin', 'main')) 'git pull --ff-only origin main'
 
     $diff = Invoke-Git -Arguments @('diff', 'main..origin/dev', '--stat')
     Assert-GitOk $diff 'git diff main..origin/dev'
@@ -315,7 +349,8 @@ function Invoke-StepMerge {
 
     $merge = Invoke-Git -Arguments @('merge', '--no-edit', 'origin/dev')
     if ($merge.ExitCode -ne 0) {
-        throw 'git merge origin/dev failed - resolve conflicts manually, commit, then -Mark done -Step merge'
+        $detail = ($merge.Output -join ' ').Trim()
+        throw "git merge origin/dev failed (exit $($merge.ExitCode)): $detail. If there are conflicts, resolve and commit them by hand, then -Mark done -Step merge."
     }
     Write-Host '  Merge complete (not pushed)' -ForegroundColor Green
     return 'done'
@@ -328,25 +363,35 @@ function Invoke-StepBuild {
         throw "The build must run from main (current branch: $($branch.Output -join ''))"
     }
 
+    Assert-CleanTree
+
     $buildCoreCmd = Join-Path $script:repoRoot 'scripts\build-core.cmd'
     if (-not (Test-Path $buildCoreCmd)) { throw "build-core.cmd not found at $buildCoreCmd" }
 
+    $namesBefore = @()
+    if (Test-Path $script:deployRoot) {
+        $namesBefore = @(Get-ChildItem -Path $script:deployRoot -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    }
     $buildStart = Get-Date
     Write-Host '  Building core via scripts\build-core.cmd...'
     Write-Host '  This builds the packages, WebApi, CLI, TaskService and the deployment package.' -ForegroundColor DarkGray
-    & cmd /c "$buildCoreCmd /nopause" | Out-Host
+    # "call" first, so cmd keeps the quotes PowerShell puts around a path with spaces
+    & cmd /c call $buildCoreCmd /nopause | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'build-core.cmd failed' }
 
-    # Newest version folder that contains contensive.zip
+    # The new version folder: not there before the build, or a contensive.zip written since the build started
     if (-not (Test-Path $script:deployRoot)) { throw "Deployment root not found: $($script:deployRoot)" }
-    $versionFolders = @(Get-ChildItem -Path $script:deployRoot -Directory -ErrorAction SilentlyContinue |
+    $candidates = @(Get-ChildItem -Path $script:deployRoot -Directory -ErrorAction SilentlyContinue |
         Where-Object { Test-Path (Join-Path $_.FullName 'contensive.zip') } |
-        Sort-Object -Property LastWriteTime -Descending)
-    if ($versionFolders.Count -eq 0) { throw "No folder with contensive.zip found in $($script:deployRoot)" }
-    $latest = $versionFolders[0]
-    if ($latest.LastWriteTime -lt $buildStart.AddMinutes(-1)) {
-        throw "Newest folder $($latest.FullName) is older than this build - the build did not produce a new version folder"
+        Where-Object {
+            ($namesBefore -notcontains $_.Name) -or
+            ((Get-Item (Join-Path $_.FullName 'contensive.zip')).LastWriteTime -ge $buildStart)
+        } |
+        Sort-Object -Property { (Get-Item (Join-Path $_.FullName 'contensive.zip')).LastWriteTime } -Descending)
+    if ($candidates.Count -eq 0) {
+        throw "The build did not produce a new version folder with contensive.zip under $($script:deployRoot)"
     }
+    $latest = $candidates[0]
 
     $version = $latest.Name
     if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') {
@@ -364,9 +409,8 @@ function Invoke-StepBuild {
     $script:state.zipSha256 = $sha
     $script:state.commit = ($head.Output -join '').Trim()
     $script:state.builtAt = (Get-Timestamp)
-    # A new build invalidates any earlier test or publish result
-    $script:state.test = $null
-    $script:state.publish = $null
+    # A new build invalidates any earlier test, publish and record
+    Reset-LaterSteps -StepName 'build' -Why 'build was re-run'
 
     Write-Host "  Built version $version" -ForegroundColor Green
     Write-Host "  Zip SHA-256: $sha" -ForegroundColor DarkGray
@@ -389,11 +433,10 @@ function Assert-BuildRecorded {
 
 function Invoke-StepTest {
     Assert-BuildRecorded
-    $folder = $script:state.folder
     $zipPath = $script:state.zipPath
 
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    $extractPath = Join-Path $folder '_extracted'
+    $extractPath = Join-Path ([System.IO.Path]::GetTempPath()) "c5-release-$($script:state.version)"
     if (-not $isAdmin) {
         Write-Host ''
         Write-Host '  upgrade-full.ps1 requires Administrator. Start PowerShell as Administrator and re-run:' -ForegroundColor Yellow
@@ -403,18 +446,21 @@ function Invoke-StepTest {
         return 'pending'
     }
 
-    if (Test-Path $extractPath) { Remove-Item -Path $extractPath -Recurse -Force }
-    Write-Host '  Extracting contensive.zip...'
-    Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
+    try {
+        if (Test-Path $extractPath) { Remove-Item -Path $extractPath -Recurse -Force }
+        Write-Host "  Extracting contensive.zip to $extractPath..."
+        Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
 
-    $upgradePsPath = Join-Path $extractPath 'upgrade-full.ps1'
-    if (-not (Test-Path $upgradePsPath)) { throw "upgrade-full.ps1 not found in $extractPath" }
+        $upgradePsPath = Join-Path $extractPath 'upgrade-full.ps1'
+        if (-not (Test-Path $upgradePsPath)) { throw "upgrade-full.ps1 not found in $extractPath" }
 
-    Write-Host '  Running upgrade-full.ps1 (server upgrade + database upgrade)...'
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $upgradePsPath -SourcePath $extractPath | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw 'upgrade-full.ps1 failed' }
-    Write-Host '  Local server upgrade complete' -ForegroundColor Green
-    Remove-Item -Path $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host '  Running upgrade-full.ps1 (server upgrade + database upgrade)...'
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $upgradePsPath -SourcePath $extractPath | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'upgrade-full.ps1 failed' }
+        Write-Host '  Local server upgrade complete' -ForegroundColor Green
+    } finally {
+        Remove-Item -Path $extractPath -Recurse -Force -ErrorAction SilentlyContinue
+    }
 
     $testProjects = @(Get-ChildItem -Path $script:repoRoot -Filter '*Test*.csproj' -Recurse -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -notmatch '[\\/](bin|obj|node_modules)[\\/]' })
@@ -424,6 +470,7 @@ function Invoke-StepTest {
     $sumFailed = 0; $sumPassed = 0; $sumSkipped = 0; $sumTotal = 0
     $countsKnown = $true
     $anyFailed = $false
+    $zeroTests = $false
     foreach ($tp in $testProjects) {
         Write-Host "  Running tests: $($tp.Name)..."
         $run = Invoke-Native -FilePath 'dotnet' -Arguments @('test', $tp.FullName, '--configuration', 'Release')
@@ -439,6 +486,7 @@ function Invoke-StepTest {
             $sumFailed += $failed; $sumPassed += $passed; $sumSkipped += $skipped; $sumTotal += $total
         }
         if ($run.ExitCode -ne 0) { $anyFailed = $true }
+        if ($null -ne $total -and $total -eq 0) { $anyFailed = $true; $zeroTests = $true }
         $projects += [pscustomobject]@{
             project = $tp.Name; exitCode = $run.ExitCode
             failed = $failed; passed = $passed; skipped = $skipped; total = $total
@@ -458,6 +506,7 @@ function Invoke-StepTest {
     }
     $script:state.test = $result
 
+    if ($zeroTests) { throw 'A test project reported 0 tests - treated as a failure' }
     if ($anyFailed) { throw 'One or more test projects failed' }
     Write-Host '  Tests passed' -ForegroundColor Green
     if ($countsKnown) { $script:stepNote = "passed $sumPassed of $sumTotal" }
@@ -476,6 +525,13 @@ function Invoke-StepPublish {
     }
     if (-not (Get-Command aws -ErrorAction SilentlyContinue)) {
         throw 'AWS CLI (aws) not found on the PATH'
+    }
+    # The zip being published must be the zip that was tested (unless test was deliberately skipped)
+    if ($script:state.steps.test.status -ne 'skipped') {
+        $t = $script:state.test
+        if ($null -eq $t -or -not $t.at -or -not $script:state.builtAt -or [string]::CompareOrdinal("$($t.at)", "$($script:state.builtAt)") -lt 0) {
+            throw 'No test result newer than the build is recorded. Run the test step on this build first.'
+        }
     }
 
     Write-Host "  Version $($script:state.version): $folder -> $($script:s3Target)"
@@ -496,6 +552,9 @@ function Invoke-StepPublish {
         return 'pending'
     }
 
+    # The zip must still be the one shown in the dry run
+    Assert-BuildRecorded
+
     # Order is rm, then cp, as in etc\s3-deploy-NOT-ELEVATED.cmd.
     # RISK: if the cp fails after the rm, s3://contensive/current is left empty.
     # Uploading under the version first (then switching current) would avoid that; undecided (Jay).
@@ -507,13 +566,16 @@ function Invoke-StepPublish {
     $cp = Invoke-Native -FilePath 'aws' -Arguments @('s3', 'cp', $folder, $script:s3Target, '--recursive')
     if ($cp.ExitCode -ne 0) { throw "aws s3 cp failed (exit $($cp.ExitCode)). s3://contensive/current may be EMPTY - upload again now." }
 
-    Write-Host '  Files now in current:'
-    $ls = Invoke-Native -FilePath 'aws' -Arguments @('s3', 'ls', $script:s3Target, '--recursive')
-    if ($ls.ExitCode -ne 0) { throw "aws s3 ls failed (exit $($ls.ExitCode))" }
-
     $script:state.publish = [pscustomobject]@{
         at   = (Get-Timestamp)
         user = "$env:USERNAME"
+    }
+
+    Write-Host '  Files now in current:'
+    $ls = Invoke-Native -FilePath 'aws' -Arguments @('s3', 'ls', $script:s3Target, '--recursive')
+    if ($ls.ExitCode -ne 0) {
+        Write-Host "  WARNING: aws s3 ls failed (exit $($ls.ExitCode)). The upload succeeded; check s3://contensive/current by hand." -ForegroundColor Yellow
+        $script:stepNote = 'uploaded; final aws s3 ls failed - check by hand'
     }
     Write-Host '  Published' -ForegroundColor Green
     return 'done'
@@ -528,11 +590,7 @@ function Invoke-StepRecord {
     Assert-GitOk $branch 'git rev-parse'
     if (($branch.Output -join '').Trim() -ne 'main') { throw 'The record must be committed on main' }
 
-    $dirty = Invoke-Git -Arguments @('status', '--porcelain', '--untracked-files=no')
-    Assert-GitOk $dirty 'git status'
-    if (@($dirty.Output | Where-Object { $_ }).Count -gt 0) {
-        throw 'Working tree has uncommitted changes. Commit or stash them first.'
-    }
+    Assert-CleanTree
 
     $head = Invoke-Git -Arguments @('rev-parse', 'HEAD')
     Assert-GitOk $head 'git rev-parse HEAD'
@@ -564,7 +622,7 @@ function Invoke-StepRecord {
         Write-TextFile -Path $recordPath -Text ($record | ConvertTo-Json -Depth 8)
         Write-Host "  Wrote releases\$version.json"
 
-        Assert-GitOk (Invoke-Git -Arguments @('add', '--', "releases/$version.json")) 'git add'
+        Assert-GitOk (Invoke-Git -Arguments @('add', '-f', '--', "releases/$version.json")) 'git add'
         Assert-GitOk (Invoke-Git -Arguments @('commit', '-m', "Release $version", '--', "releases/$version.json")) 'git commit'
     }
 
@@ -622,6 +680,7 @@ function Invoke-ReleaseStep {
         }
         $stepData.status = $result
         $stepData.notes = $script:stepNote
+        if ($result -eq 'done') { Reset-LaterSteps -StepName $StepName -Why "'$StepName' was run again" }
     } catch {
         Write-Host "  ERROR: $($_.Exception.Message)" -ForegroundColor Red
         $result = 'failed'
@@ -636,8 +695,19 @@ function Invoke-ReleaseStep {
 # ===========================================================================
 # Main
 # ===========================================================================
+if ($Force -and -not $New) { Write-Host '-Force only works with -New.' -ForegroundColor Red; exit 1 }
+if ($Reason -and -not $Mark) { Write-Host '-Reason only works with -Mark.' -ForegroundColor Red; exit 1 }
+
 if ($New) {
-    $existingState = Read-State
+    $existingState = $null
+    try {
+        $existingState = Read-State
+    } catch {
+        if (-not $Force) {
+            Write-Host $_.Exception.Message -ForegroundColor Red
+            exit 1
+        }
+    }
     if ((Test-ReleaseInProgress -State $existingState) -and -not $Force) {
         Write-Host 'A release is in progress. Finish it, or start over with -New -Force.' -ForegroundColor Red
         Show-Status
@@ -650,7 +720,12 @@ if ($New) {
     exit 0
 }
 
-$script:state = Read-State
+try {
+    $script:state = Read-State
+} catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    exit 1
+}
 
 if ($Report) {
     Show-Status -WithRecords
@@ -666,17 +741,16 @@ if ($Mark) {
     $note = "marked $Mark by $env:USERNAME"
     if ($Reason) { $note = "${note}: $Reason" }
     $s.notes = $note
+    if ($Mark -eq 'pending' -or $Mark -eq 'failed') {
+        Reset-LaterSteps -StepName $Step -Why "'$Step' was marked $Mark"
+    }
     Save-State
     Write-Host "Step '$Step' marked $Mark." -ForegroundColor Green
     Show-Status
     exit 0
 }
 
-if (-not $Step -and -not $Retry -and ($Status -or $PSBoundParameters.Count -eq 0)) {
-    Show-Status
-    exit 0
-}
-if ($Status) {
+if ($Status -or (-not $Step -and -not $Retry -and -not $Run)) {
     Show-Status
     exit 0
 }
@@ -706,7 +780,7 @@ if ($Step) {
     exit 1
 }
 
-# No -Step: run all remaining steps in order, stop at the first that does not finish
+# -Run (or -Retry) with no -Step: run all remaining steps in order, stop at the first that does not finish
 foreach ($name in $script:stepOrder) {
     $s = $script:state.steps.$name
     if ($s.status -eq 'done' -or $s.status -eq 'skipped') { continue }

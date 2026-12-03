@@ -30,20 +30,22 @@ Start a release, then run everything, or one step at a time:
 
 ```powershell
 .\release-runner.ps1 -New          # start a new release (resets .release\current.json)
-.\release-runner.ps1               # run all remaining steps in order; stops at the first failure
+.\release-runner.ps1 -Run          # run all remaining steps in order; stops at the first failure
 .\release-runner.ps1 -Step build   # or run one step
-.\release-runner.ps1 -Status       # where things stand
+.\release-runner.ps1 -Status       # where things stand (also what you get with no switches)
 ```
 
 A step runs only when every step before it is `done` or `skipped`.
+When a step finishes `done`, every later step is reset to `pending` (its result no longer applies). Re-running `build` therefore means `test`, `publish` and `record` must run again.
+`-Force` works only with `-New`, and `-Reason` only with `-Mark`.
 
 | Step | What it does |
 |------|--------------|
-| `merge` | `git checkout main`, `git pull origin main`, `git merge origin/dev`. Nothing is pushed. On a conflict, resolve and commit by hand, then `-Mark done -Step merge`. |
-| `build` | Runs `scripts\build-core.cmd /nopause` (must be on `main`). Then finds the newest folder under `C:\Deployments\Contensive5-Core` that holds `contensive.zip`, and records the version (`YY.M.D.S`, no suffix), folder, zip path, zip SHA-256 and the commit built. |
-| `test` | Refuses if `contensive.zip` no longer matches the recorded SHA-256. Extracts the zip, runs `upgrade-full.ps1` (Administrator) to upgrade the local server and database, then runs `dotnet test` on each `*Test*.csproj` (ProcessorTests, ModelsTests). Pass/fail/skipped counts are read from the `dotnet test` summary and recorded; if no summary is found only exit codes are kept. Not elevated: the step stays `pending` and says so. |
-| `publish` | Automates `etc\s3-deploy-NOT-ELEVATED.cmd`. Refuses unless `contensive.zip` is in the version folder with the recorded SHA-256 (and nothing else is in the folder). Runs `aws s3 rm --dryrun` and `aws s3 cp --dryrun` against `s3://contensive/current` and shows them. Then asks `Upload to s3://contensive/current? (y/N)`. Only `y` runs the real `rm`, then `cp`, then `aws s3 ls`. Any non-zero exit fails the step. |
-| `record` | Writes `releases\<version>.json` (version, commit of `main`, zip SHA-256, test results, publish time, user), commits it on `main` as `Release <version>`, creates tag `v<version>`, then asks `Push main and tag v<version> to origin? (y/N)`. Only `y` pushes. If you say no, the commands to push later are printed. |
+| `merge` | Needs a clean tracked tree. `git fetch`, `git checkout main`, `git pull --ff-only origin main`, `git merge origin/dev`. Nothing is pushed. A failed merge shows the git output. On a conflict, resolve and commit by hand, then `-Mark done -Step merge`. |
+| `build` | Needs `main` and a clean tracked tree. Runs `scripts\build-core.cmd /nopause`. Then finds the new folder under `C:\Deployments\Contensive5-Core` (not there before the build, or with a `contensive.zip` written since the build started; the newest zip wins), and records the version (`YY.M.D.S`, no suffix), folder, zip path, zip SHA-256 and the commit built. |
+| `test` | Refuses if `contensive.zip` no longer matches the recorded SHA-256. Extracts the zip to a temp folder (`%TEMP%\c5-release-<version>`, always removed afterwards), runs `upgrade-full.ps1` (Administrator) to upgrade the local server and database, then runs `dotnet test` on each `*Test*.csproj` (ProcessorTests, ModelsTests). Pass/fail/skipped counts are read from the `dotnet test` summary and recorded; if no summary is found only exit codes are kept. A project that reports 0 tests fails the step. Not elevated: the step stays `pending` and says so. |
+| `publish` | Automates `etc\s3-deploy-NOT-ELEVATED.cmd`. Refuses unless `contensive.zip` is in the version folder with the recorded SHA-256 (and nothing else is in the folder), and unless a test result newer than the build is recorded (or `test` was marked `skipped`). The hash is checked again after you type `y`, before anything is removed. Runs `aws s3 rm --dryrun` and `aws s3 cp --dryrun` against `s3://contensive/current` and shows them. Then asks `Upload to s3://contensive/current? (y/N)`. Only `y` runs the real `rm`, then `cp`, then `aws s3 ls`. Any non-zero exit fails the step, except a failed final `ls`, which only warns because the upload had already succeeded. |
+| `record` | Writes `releases\<version>.json` (version, commit of `main`, zip SHA-256, test results, publish time, user), commits it on `main` as `Release <version>` (`releases/` is un-ignored in `.gitignore`, and the file is added with `git add -f`), creates tag `v<version>`, then asks `Push main and tag v<version> to origin? (y/N)`. Only `y` pushes. If you say no, the commands to push later are printed. |
 
 Only two prompts exist: the upload and the push. Nothing uploads or pushes without a typed `y`.
 
@@ -61,7 +63,7 @@ Retry a failed step (resets it to `pending` and runs it again):
 
 ```powershell
 .\release-runner.ps1 -Step build -Retry
-.\release-runner.ps1 -Retry          # retry the failed step and carry on with the rest
+.\release-runner.ps1 -Retry          # retry the failed step and carry on with the rest (implies -Run)
 ```
 
 Mark a step by hand, for example after fixing a merge conflict yourself. `-Reason` goes in the step notes:
@@ -72,7 +74,8 @@ Mark a step by hand, for example after fixing a merge conflict yourself. `-Reaso
 .\release-runner.ps1 -Mark pending -Step build        # run a finished step again
 ```
 
-A new build clears the earlier test and publish results, so re-run `test` and `publish` after it.
+Marking a step `pending` or `failed` resets every later step to `pending`. Marking `done` or `skipped` is a deliberate override and leaves later steps alone.
+A new build clears the earlier test and publish results and resets `test`, `publish` and `record` to `pending`, so run them again after it.
 If you mark `build` done by hand, the version and zip hash are not recorded and `test`, `publish` and `record` will refuse: run `build`.
 
 ---
@@ -81,6 +84,7 @@ If you mark `build` done by hand, the version and zip hash are not recorded and 
 
 - **State** for the release in progress: `.release\current.json` in the repo root. It is git-ignored. It holds step statuses, timestamps, notes, version, zip path and hash, test results and publish time.
 - `-New` resets it (nothing is archived). It refuses while a release is in progress unless you add `-Force`.
+- If `current.json` is corrupt, the runner says so. Delete the file, or run `-New -Force`.
 - `-Status` shows the state and the last 5 files in `releases\`. `-Report` also prints the key facts of those records.
 - **Release records** are `releases\<version>.json`, committed on `main` by the `record` step and tagged `v<version>`. They are the permanent history of core releases.
 
