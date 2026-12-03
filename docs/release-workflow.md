@@ -14,7 +14,7 @@ cd C:\Git\Contensive5\scripts\release
 
 ## Prerequisites
 
-- Contensive5 cloned at `C:\Git\Contensive5` with `main` and `dev` branches. `scripts\build-core.cmd` builds from that path.
+- A Contensive5 clone with `main` and `dev` branches (the examples use `C:\Git\Contensive5`). `scripts\build-core.cmd` builds the clone it is started from.
 - Feature branches merged into `dev` before you start.
 - Administrator PowerShell (the test step runs `upgrade-full.ps1`).
 - Visual Studio installed (MSBuild).
