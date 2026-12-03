@@ -3,6 +3,8 @@
   <PropertyGroup>
     <RootNamespace>Contensive.Models.Tests</RootNamespace>
 	  <TargetFrameworks>net48;net10.0</TargetFrameworks>
+	  <!-- Both frameworks share the "test" app (one database, one set of site properties): never run them in parallel -->
+	  <TestTfmsInParallel>false</TestTfmsInParallel>
 	  <LangVersion>latest</LangVersion>
 	  <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
