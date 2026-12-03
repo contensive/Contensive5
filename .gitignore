@@ -23,6 +23,7 @@ docs/api/
 [Rr]elease/
 !scripts/[Rr]elease/
 [Rr]eleases/
+!/releases/
 x64/
 x86/
 bld/
