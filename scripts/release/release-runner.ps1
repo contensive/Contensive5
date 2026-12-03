@@ -473,11 +473,16 @@ function Invoke-StepTest {
     $zeroTests = $false
     foreach ($tp in $testProjects) {
         Write-Host "  Running tests: $($tp.Name)..."
-        $run = Invoke-Native -FilePath 'dotnet' -Arguments @('test', $tp.FullName, '--configuration', 'Release')
+        # SkipBotDetectionUpdate: the Processor build would otherwise re-download two tracked data files (dirty tree, and
+        # the net48/net10.0 builds race for the same file)
+        $run = Invoke-Native -FilePath 'dotnet' -Arguments @('test', $tp.FullName, '--configuration', 'Release', '-p:SkipBotDetectionUpdate=true')
         $failed = $null; $passed = $null; $skipped = $null; $total = $null
+        # A multi-target project prints one summary line per framework: add them all up
         foreach ($line in $run.Output) {
             if ($line -match '(Passed!|Failed!)\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+),\s+Total:\s+(\d+)') {
-                $failed = [int]$Matches[2]; $passed = [int]$Matches[3]; $skipped = [int]$Matches[4]; $total = [int]$Matches[5]
+                if ($null -eq $total) { $failed = 0; $passed = 0; $skipped = 0; $total = 0 }
+                $failed += [int]$Matches[2]; $passed += [int]$Matches[3]; $skipped += [int]$Matches[4]; $total += [int]$Matches[5]
+                if ([int]$Matches[5] -eq 0) { $zeroTests = $true; $anyFailed = $true }
             }
         }
         if ($null -eq $total) {
