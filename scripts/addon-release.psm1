@@ -6,7 +6,7 @@
 .DESCRIPTION
     Host: Contensive5\scripts\addon-release.psm1. Each addon repo has a thin wrapper
     (scripts\release.ps1) that passes its own settings to Invoke-AddonRelease. There is no shared
-    monthly cycle, no release-manifest.yml and no repo-catalog.yml: a release belongs to one repo,
+    shared release cycle and no cross-repo manifest: a release belongs to one repo,
     and its state lives in <repo>\.release\current.json (git-ignored).
 
     Steps, in order:
