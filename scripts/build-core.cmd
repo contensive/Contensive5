@@ -439,19 +439,18 @@ cd ..\source
 
 dotnet restore ContensiveAspx.sln --source "%NuGetStagingFolder%" --source https://api.nuget.org/v3/index.json
 if errorlevel 1 (
-   echo.
-   echo FAILURE restoring iisDefaultSite packages
-   if %PAUSE_ON_ERROR%==1 pause
-   exit /b %errorlevel%
+   set "failStep=restoring iisDefaultSite packages"
+   goto buildFailed
 )
 
 "%msbuildLocation%msbuild.exe" ContensiveAspx.sln /p:DeployOnBuild=true /p:PublishProfile=defaultSite
 if errorlevel 1 (
-   echo.
-   echo FAILURE building iisDefaultSite
-   if %PAUSE_ON_ERROR%==1 pause
-   exit /b %errorlevel%
+   set "failStep=building iisDefaultSite"
+   goto buildFailed
 )
+
+rem the package updates above rewrite a tracked file; put it back so the tree stays clean for the release runner
+call :restoreIisDefaultSiteProject
 
 md "%deploymentFolderRoot%%versionNumber%\FrameworkSite" 2>nul
 xcopy "..\WebDeploymentPackage\*.zip" "%deploymentFolderRoot%%versionNumber%\FrameworkSite\" /Y
@@ -767,7 +766,13 @@ rem
 rem common failure exit: set failStep, then goto buildFailed
 rem
 :buildFailed
+call :restoreIisDefaultSiteProject
 echo.
 echo FAILURE %failStep%
 if %PAUSE_ON_ERROR%==1 pause
 exit /b 1
+
+rem undo the iisDefaultSite package edits (dotnet add package rewrites the tracked csproj)
+:restoreIisDefaultSiteProject
+git -C "%repoRoot%" checkout -- source/iisDefaultSite/iisDefaultSite.csproj
+exit /b 0
