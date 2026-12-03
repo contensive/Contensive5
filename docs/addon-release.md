@@ -39,7 +39,7 @@ Releasing Contensive5 itself (the core) is a different process: see [release-wor
    | `E2EPath` | the suite folder relative to the repo, e.g. `tests\e2e`. Empty means no suite |
    | `NuGetPackageIds` | package ids the build publishes to `C:\NuGetLocalPackages`. Empty means none |
 
-3. Add `.release/` to `.gitignore`. Make sure `releases/` is not ignored (Visual Studio ignore lists often contain `[Rr]eleases/`; add `!/releases/`). Add a `releases/README.md`.
+3. Add `.release/` to `.gitignore`. (JSON written by the script, the state file and `releases\*.json`, is UTF-8 without a BOM.) Make sure `releases/` is not ignored (Visual Studio ignore lists often contain `[Rr]eleases/`; add `!/releases/`). Add a `releases/README.md`.
 4. The repo needs `scripts\build.ps1` (it is run with `CONTENSIVE_NOPAUSE=1`) and `main` and `dev` branches.
 
 ## The steps
@@ -48,14 +48,14 @@ A release runs these steps in order. With no `-Step`, it runs every remaining st
 
 | Step | What it does |
 |---|---|
-| `preflight` | Clean working tree, `git fetch origin`, `git` and `dotnet` present. With an e2e suite also: `node`, `npm`, `npx`, and the e2e settings check. Runs at the start of every run. |
-| `merge` | Checks out `main`, pulls it, merges `origin/dev`. Does not push. Skipped in a hotfix. |
-| `packages` | Only with `-UpdatePackages`: runs `scripts\release\update-contensive-packages.ps1` on the repo. Otherwise `skipped`. |
-| `build` | Runs the repo's `scripts\build.ps1`. Then finds the newest collection zip under `DeploymentRoot`, and records the version (the folder name), the zip path and its SHA-256. |
-| `test` | `dotnet test` on the repo's test projects. Records the counts. `skipped` when there is no test project. |
-| `e2e` | Only with an `E2EPath`; otherwise `skipped` ("no e2e suite"). See "The e2e gate" below. |
-| `publish` | Checks the publish gate, then asks `Publish <collection> <version> to the addon library? (y/N)` and uploads on `y`. |
-| `record` | Writes `releases\<version>.json`, commits it on `main` as `Release <version>`, tags `v<version>`, asks `Push main and tag v<version> to origin? (y/N)` and pushes on `y`. |
+| `preflight` | Clean working tree, `git fetch origin`, `git` and `dotnet` present. When the run can reach e2e (a full run, `-Step e2e` or `-Step preflight`) and the repo has a suite, also: `node`, `npm`, `npx` and the e2e settings check. Runs at the start of every run. |
+| `merge` | Checks out `main`, `pull --ff-only origin main`, merges `origin/dev` (`--no-edit`), then pushes `main` (`git push origin main`). Publish needs the built commit on `origin/main`. Skipped in a hotfix. |
+| `packages` | Only with `-UpdatePackages`: runs `scripts\release\update-contensive-packages.ps1` on the repo. If it changes files, they are listed and the script asks `Commit package updates on main? (y/N)`. `y` commits "Update Contensive packages" and pushes `main`; `n` fails the step with instructions. Otherwise `skipped`. |
+| `build` | Needs HEAD on `main` (the hotfix branch in a hotfix), a clean tree, and a branch that contains `origin/main`. Runs the repo's `scripts\build.ps1`. Then requires a **new or changed** collection zip in a version folder under `DeploymentRoot` (zips are snapshotted before the build), and records the version, the zip path, its SHA-256 and the commit. A build that leaves tracked changes fails. |
+| `test` | Needs HEAD = the build commit and a clean tree. `dotnet test` on the repo's test projects (`--no-build` when the build step already compiled the project). Records the counts. `skipped` when there is no test project. |
+| `e2e` | Only with an `E2EPath`; otherwise `skipped` ("no e2e suite"). Needs HEAD = the build commit and a clean tree. See "The e2e gate" below. |
+| `publish` | Needs HEAD = the build commit, a clean tree, and HEAD on `origin/main` (the pushed hotfix branch in a hotfix). Checks the publish gate, asks `Publish <collection> <version> to the addon library? (y/N)`, re-checks everything and that the zip the upload would use is the built zip, then uploads on `y`. |
+| `record` | Writes `releases\<version>.json`, commits it on `main` as `Release <version>`, tags `v<version>`, asks `Push main and tag v<version> to origin? (y/N)` and pushes. Then asks `Merge main back into dev and push dev? (y/N)` and does it on `y` (a conflict is aborted and reported). The step stays **pending** until the push has succeeded, and a re-run resumes: when the record is already committed and the tag is on HEAD it goes straight to the push. |
 
 ## A normal release
 
@@ -63,7 +63,7 @@ A release runs these steps in order. With no `-Step`, it runs every remaining st
 scripts\release.cmd
 ```
 
-Run it from the addon repo. It prints each step and a status table at the end. After the release, `main` is one commit ahead of `dev` (the release record): merge `main` into `dev` when convenient.
+Run it from the addon repo. It prints each step and a status table at the end. The last step offers to merge `main` back into `dev` (the release record is on `main`); if you answer `n`, do it by hand.
 
 Package refresh first (when core was released since the last addon release):
 
@@ -83,6 +83,10 @@ scripts\release.cmd -New -Force             throw away an unfinished release's s
 
 A failed step is never re-run silently: the next run stops at it and tells you to use `-Retry`. `-Retry` resets that step and runs it again, then carries on with the remaining steps (unless you gave `-Step`).
 
+Re-running a step makes every later step stale, so `-Retry`, `-Mark pending|failed` and `-UpdatePackages` (reopening `packages`) reset every later step to pending (a step skipped because the repo has no tests or no suite stays skipped). At or before `build` the recorded version, zip and commit are cleared too. If `main` (or the hotfix branch) moved since the build was recorded, build, test, e2e, publish and record are reset the same way. The release commit made by `record` does not count as a move.
+
+Switch combinations that make no sense are refused: `-Reason` without `-Mark`, `-Force` without `-New`, `-Retry` with `-Mark`, and `-Status`, `-SetupE2E` or `-CheckE2E` with any other switch.
+
 ## The e2e gate
 
 "Has a suite" is decided by the wrapper (`E2EPath`). If it is set but `playwright.config.ts` is missing in that folder on the checked-out branch, the step fails ("suite missing on branch X"). It is never skipped.
@@ -97,7 +101,7 @@ What the e2e step does, in order:
 4. Takes the test-site lock (site property `E2E Lock`). If a manual job's build is installed on the test site (`E2E Manual Job`), it prints a warning: the e2e deploy replaces that collection.
 5. Deploys **the zip the build step recorded** (the same file publish uploads) to the test site with `CONTENSIVE_TEST_TOKEN`, no prompts, after checking its SHA-256 still matches the build step's. `/installCollection` installs synchronously and answers `{"success":true|false,"message":...}`: HTTP 200 with `success` not `true` fails the step.
 6. Waits `E2E_SETTLE_SEC` (default 30 s) for the site to recycle, then for the site to answer 200 twice in a row (up to `E2E_READY_TIMEOUT_SEC`, default 180 s), then runs `npx playwright test`. Installed build = tested build rests on the install result plus the settle wait; the suite does not read the version back from the site.
-7. If the suite has `scripts\scan-secrets.mjs`, runs `node scripts/scan-secrets.mjs` in the suite folder. Exit code 1 fails the step ("secret value found in e2e output") before anything is archived; exit code 2 is a warning noted on the step.
+7. Scans the output after Playwright and before archiving, with the suite's `scripts\scan-secrets.mjs` (`node scripts/scan-secrets.mjs` in the suite folder). Exit code 1 fails the step ("secret value found in e2e output"): the results in `e2e-results` and `playwright-report` contain the leak and must not be shared, and nothing is archived. Exit code 2 is a warning noted on the step. When the suite has no `scan-secrets.mjs` (aoEcommerce gets it with the e2e-seed-endpoint PR), the step prints `WARNING: scripts/scan-secrets.mjs not found, e2e output not scanned` and puts that line in the step notes, so the run is visibly unscanned.
 8. Archives the HTML report and results under `C:\Deployments\e2e-reports\<repo>\<runId>\` (override the root with `E2E_REPORT_ROOT`) and records the passed/failed/flaky/skipped counts and the report path.
 9. Always (even on failure), restores any leftover site-property snapshot, releases the test-site lock and the machine lock.
 
@@ -108,7 +112,7 @@ The archive folder holds Playwright traces, screenshots and videos. Treat it as 
 ### The publish gate and the override
 
 - `publish` cannot start until `e2e` is `done` or `skipped`.
-- Publish recomputes the SHA-256 of the zip and refuses with "Collection zip changed since e2e tested it" if it differs from the zip e2e tested (someone rebuilt in between). Re-run e2e.
+- Publish recomputes the SHA-256 of the built zip and of the zip the library upload would pick, and refuses with "Collection zip changed since e2e tested it" if either differs from the zip e2e tested (someone rebuilt in between). Re-run e2e. The same check against the built zip runs right before the upload in every case, including when there is no suite.
 - A repo with an e2e suite cannot skip e2e without an override. A repo with no suite skips it, and publish asks `Verified on the local site? (y/N)` instead.
 - To publish despite a failure (for example a known third-party outage):
 
@@ -116,7 +120,7 @@ The archive folder holds Playwright traces, screenshots and videos. Treat it as 
   scripts\release.cmd -Mark done -Step e2e -Reason "Stripe hosted page outage, AcceptAll regression passed"
   ```
 
-  `-Reason` is required for `-Mark done` or `-Mark skipped` on e2e. It is stored as `override_reason` with the user name and time, shown in `-Status`, and copied into the release record. `-Mark pending -Step e2e` or `-Mark failed -Step e2e` clears the override and the tested artifact. For other steps `-Reason` goes into the notes.
+  `-Reason` is required for `-Mark done` or `-Mark skipped` on every step (the build step cannot be marked done by hand: it must run). On e2e it is stored as `override_reason` with the user name, time and the SHA-256 of the built zip (`override_sha256`), shown in `-Status`, and copied into the release record. An override needs a build first, and publish refuses it if the zip it would upload is a different one. `-Mark pending -Step e2e` or `-Mark failed -Step e2e` clears the override and the tested artifact, and resets the later steps. For other steps `-Reason` goes into the notes.
 - For each id in `NuGetPackageIds`, publish checks that `C:\NuGetLocalPackages\<id>.<version>.nupkg` exists (the build copies it there) and fails if not.
 
 ## Hotfix
@@ -127,9 +131,9 @@ A hotfix ships from its own branch, still through test, e2e and publish:
 scripts\release.cmd -Hotfix -Branch hotfix/20261106-fix-refund
 ```
 
-The branch name must be a safe git name, must exist on `origin`, and cannot be `main`, `master` or `dev`. The tree must be clean. The script checks the branch out and fast-forwards it (warning if it does not contain `origin/main`), runs preflight, build, test, e2e, publish and record, and returns the repo to the branch it was on, whether the run succeeded or not. `merge` and `packages` are skipped. The build uses the package references already on the branch.
+The branch name must be a safe git name, must exist on `origin`, must contain `origin/main`, and cannot be `main`, `master` or `dev`. The tree must be clean. The script checks the branch out and fast-forwards it (warning if it does not contain `origin/main`), runs preflight, build, test, e2e, publish and record, and returns the repo to the branch it was on, whether the run succeeded or not. `merge` and `packages` are skipped. The build uses the package references already on the branch.
 
-If the branch tip changed since the last run, build, test, e2e, publish and record are reset to pending, so an old zip is never tested or published under a new commit. `record` commits the release file on the hotfix branch and tags it; nothing is committed to `main`. Afterwards open PRs to merge the hotfix branch into `main` and `dev`. Pass `-Hotfix -Branch` again for `-Step` and `-Retry` runs.
+If the branch tip changed since the last run, build, test, e2e, publish and record are reset to pending, so an old zip is never tested or published under a new commit. Publish requires the hotfix branch to be pushed. `record` commits the release file on the hotfix branch, tags it and pushes the branch and the tag (after the question); nothing is committed to `main` and `dev` is not touched. Afterwards open PRs to merge the hotfix branch into `main` and `dev`. Pass `-Hotfix -Branch` again for `-Step` and `-Retry` runs.
 
 ## State and release records
 
@@ -138,4 +142,4 @@ If the branch tip changed since the last run, build, test, e2e, publish and reco
 
 ## When something fails
 
-The run stops at the first failing step, prints the error and marks the step `failed` with the message as its note. Nothing after it runs. Fix the cause and run `scripts\release.cmd -Retry` (or `-Step <name> -Retry`). A failure in `e2e` still restores the test site and releases both locks. If `merge` conflicts, resolve the conflict in git by hand and then mark it: `scripts\release.cmd -Mark done -Step merge -Reason "resolved by hand"`. If publish or the push was answered `n`, the step stays pending (publish) or notes the push command to run (record).
+The run stops at the first failing step, prints the error and marks the step `failed` with the message as its note. Nothing after it runs. Fix the cause and run `scripts\release.cmd -Retry` (or `-Step <name> -Retry`). A failure in `e2e` still restores the test site and releases both locks. If `merge` conflicts, resolve the conflict in git by hand, push `main`, and then mark it: `scripts\release.cmd -Mark done -Step merge -Reason "resolved by hand"`. If publish or the push was answered `n`, the step stays pending (publish, record) and the next run asks again. If the merge of `main` into `dev` conflicts, it is aborted; merge by hand, push `dev`, then `scripts\release.cmd -Step record -Retry` finishes (it resumes at the push).

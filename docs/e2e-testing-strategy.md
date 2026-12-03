@@ -316,7 +316,7 @@ preflight -> merge -> packages -> build -> test -> e2e -> publish -> record
 2. Takes the local lock and the site lock, and reads `E2E Manual Job`.
 3. Deploys **the same collection zip that publish will upload** (the zip the build step recorded) to `https://test.sitefpo.com/installCollection`, using the bearer token from `CONTENSIVE_TEST_TOKEN`. It records the zip path and its SHA-256 in the release state.
 4. Waits until the site answers, runs `npm ci` and `npx playwright test`.
-5. Scans the output with the suite's `scripts/scan-secrets.mjs` when it exists (a found secret value fails the step before anything is archived).
+5. Scans the output with the suite's `scripts/scan-secrets.mjs`: a found secret value fails the step before anything is archived. A suite without the script is run with a visible warning ("e2e output not scanned") noted on the step.
 6. Reads `e2e-results/results.json`, copies the HTML report to `C:\Deployments\e2e-reports\<repo>\<runId>\`, and writes the report path into the release state.
 7. Releases the site lock and the local lock in `finally`, whatever happened.
 
@@ -330,7 +330,7 @@ preflight -> merge -> packages -> build -> test -> e2e -> publish -> record
   scripts\release.cmd -Mark done -Step e2e -Reason "Stripe hosted page outage, AcceptAll regression passed"
   ```
 
-  `-Reason` is required. It is stored in the release state as `override_reason` with the user name and time, shown by `-Status`, and copied into the repo's `releases\<version>.json`.
+  `-Reason` is required. It is stored in the release state as `override_reason` with the user name, time and the SHA-256 of the built zip (the override only holds for that zip), shown by `-Status`, and copied into the repo's `releases\<version>.json`.
 
 ### Hotfix flow
 
