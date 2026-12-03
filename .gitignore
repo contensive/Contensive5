@@ -287,3 +287,6 @@ source/Processor/wwwFiles.zip
  
 # Collection zip files
 collections/**/*.zip
+
+# Release runner state
+.release/

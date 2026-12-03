@@ -1,4 +1,5 @@
 # repo-catalog.yml
+# Kept for the addon release job (docs/addon-release.md). The core release runner no longer reads this file.
 # Stable metadata for all repos that participate in the monthly Contensive release.
 # This file is the source of truth for tier assignments, package production/consumption,
 # and exclusions. new-release.ps1 reads this to generate a fresh release-manifest.yml.
