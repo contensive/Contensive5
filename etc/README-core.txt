@@ -12,6 +12,25 @@ All components are deployed to:
   C:\Program Files\Contensive\
 
 ============================================================
+OPTIONAL FOLDERS: scripts AND Docker
+============================================================
+
+The package also contains two optional folders:
+
+  scripts\  - server setup and maintenance helpers: backup scripts
+               (RunBackup.cmd, SQLExpressBackup.sql), clear-c-drive-space.cmd,
+               restart-service.cmd, enable-defender.ps1 and
+               disable-defender.ps1, disable-server-services.ps1 and its
+               readme. Review each script before running it. Some of them
+               change server security or service settings.
+
+  Docker\   - Docker-Setup.md, notes on running Contensive in Docker.
+
+The install script copies each of these folders to the server only if it
+is present in the package. Neither is needed to run Contensive.
+
+
+============================================================
 PREREQUISITES
 ============================================================
 
