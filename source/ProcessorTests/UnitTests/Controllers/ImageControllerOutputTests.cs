@@ -16,7 +16,6 @@ namespace Contensive.Processor.Tests.UnitTests.Controllers;
 /// (file, pixel size, format, alpha, frames, alt-size record), so a change of image library can be
 /// checked against them. File properties are read from headers by ImageFileInfo, not by an image library.
 /// Each test copies its fixtures from TestData\Images into its own CDN folder and deletes that folder.
-/// Values marked "current behaviour" are known defects, kept so a fix shows up as a deliberate test change.
 /// </summary>
 [TestClass()]
 public class ImageControllerOutputTests {
@@ -164,29 +163,31 @@ public class ImageControllerOutputTests {
     //
     //====================================================================================================
     /// <summary>
-    /// The aw/ah values stored in imageAltSizes for a newly created size.
-    /// Current behaviour (defect): when both dimensions are given, aw/ah are the source size, not the output size;
-    /// when a width-only size is larger than the source, aw/ah are the requested proportional size, not the unscaled file.
+    /// The aw/ah values stored in imageAltSizes for a newly created size are the size of the file written.
     /// </summary>
     [TestMethod]
-    [DataRow(300, 300, true, 1920, 600)]
-    [DataRow(300, 300, false, 1920, 600)]
-    [DataRow(3000, 3000, true, 1920, 600)]
+    [DataRow(300, 300, true, 300, 300)]
+    [DataRow(300, 300, false, 300, 300)]
+    [DataRow(3000, 3000, true, 600, 600)]
+    [DataRow(3000, 3000, false, 1920, 1920)]
     [DataRow(480, 0, true, 480, 150)]
     [DataRow(0, 100, true, 320, 100)]
-    [DataRow(3000, 0, true, 3000, 938)]
-    public void resize_newSize_recordsAltSizeDimensions_currentBehaviour(int width, int height, bool cropOrPad, int expectedAw, int expectedAh) {
+    [DataRow(3000, 0, true, 1920, 600)]
+    public void resize_newSize_recordsOutputFileDimensions(int width, int height, bool cropOrPad, int expectedAw, int expectedAh) {
         using CPClass cp = new(testAppName);
         string folder = newTestFolder();
         try {
             string src = addFixture(cp, folder, "CarouselSample.png");
             string imageAltSizes = "";
             //
-            resize(cp, src, width, height, false, cropOrPad, ref imageAltSizes, out bool _);
+            string result = resize(cp, src, width, height, false, cropOrPad, ref imageAltSizes, out bool _);
             //
             var entry = findEntry(imageAltSizes, width, height, cropOrPad);
             Assert.AreEqual(expectedAw, entry.aw, "aw");
             Assert.AreEqual(expectedAh, entry.ah, "ah");
+            var info = readOutput(cp, result);
+            Assert.AreEqual(info.width, entry.aw, $"aw must match the file: {info}");
+            Assert.AreEqual(info.height, entry.ah, $"ah must match the file: {info}");
         } finally {
             cp.CdnFiles.DeleteFolder(folder);
         }
@@ -266,11 +267,10 @@ public class ImageControllerOutputTests {
     //
     //====================================================================================================
     /// <summary>
-    /// cp.Image.ResizeAndCropWithDimensions: path and the width/height it reports.
-    /// Current behaviour (defect): reports the source size 1920x600 for a 300x300 crop.
+    /// cp.Image.ResizeAndCropWithDimensions: path and the width/height of the file written.
     /// </summary>
     [TestMethod]
-    public void resizeAndCropWithDimensions_currentBehaviour() {
+    public void resizeAndCropWithDimensions_reportsOutputFileDimensions() {
         using CPClass cp = new(testAppName);
         string folder = newTestFolder();
         try {
@@ -284,8 +284,8 @@ public class ImageControllerOutputTests {
             var info = readOutput(cp, result.path);
             Assert.AreEqual(300, info.width);
             Assert.AreEqual(300, info.height);
-            Assert.AreEqual(1920, result.width);
-            Assert.AreEqual(600, result.height);
+            Assert.AreEqual(300, result.width);
+            Assert.AreEqual(300, result.height);
         } finally {
             cp.CdnFiles.DeleteFolder(folder);
         }
@@ -325,10 +325,10 @@ public class ImageControllerOutputTests {
     //====================================================================================================
     /// <summary>
     /// cp.Image.GetImgSrcSet with width and height: breakpoints 400 and 800, cropped to 2:1.
-    /// Current behaviour (defect): imageWidth/imageHeight report the source size 1920x600.
+    /// imageWidth/imageHeight are the size of the largest file written.
     /// </summary>
     [TestMethod]
-    public void getImgSrcSet_widthAndHeight_currentBehaviour() {
+    public void getImgSrcSet_widthAndHeight() {
         using CPClass cp = new(testAppName);
         string folder = newTestFolder();
         try {
@@ -343,8 +343,8 @@ public class ImageControllerOutputTests {
             var info = readOutput(cp, $"{folder}CarouselSample-800x400.webp");
             Assert.AreEqual(800, info.width);
             Assert.AreEqual(400, info.height);
-            Assert.AreEqual(1920, result.imageWidth);
-            Assert.AreEqual(600, result.imageHeight);
+            Assert.AreEqual(800, result.imageWidth);
+            Assert.AreEqual(400, result.imageHeight);
         } finally {
             cp.CdnFiles.DeleteFolder(folder);
         }

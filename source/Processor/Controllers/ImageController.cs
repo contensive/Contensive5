@@ -347,8 +347,6 @@ namespace Contensive.Processor.Controllers {
                         return imageCdnPathFilename.Replace(@"\", "/");
                     }
                 //
-                int proportionalWidth = image.Width;
-                int proportionalHeight = image.Height;
                 if (holeWidth.Equals(0) || holeHeight.Equals(0)) {
                     //
                     // -- one dimension is 0: resize proportionally by the provided dimension, no crop
@@ -367,10 +365,6 @@ namespace Contensive.Processor.Controllers {
                     }
                     if (targetWidth < 1) { targetWidth = 1; }
                     if (targetHeight < 1) { targetHeight = 1; }
-                    //
-                    // -- track the proportional dimensions for the alt size entry
-                    proportionalWidth = targetWidth;
-                    proportionalHeight = targetHeight;
                     //
                     // -- only resize if the target is smaller than the original
                     if (targetWidth < image.Width || targetHeight < image.Height) {
@@ -533,11 +527,12 @@ namespace Contensive.Processor.Controllers {
                     core.cdnFiles.copyFileLocalToRemote(newImageFilename);
                     //
                     // -- save the new size back to the model and cache
+                    // -- aw/ah are the size of the file just saved (crop and pad never upscale, so it can differ from the hole)
                     altSizeModel.sizes.Add(new ImageAltSizeEntry {
                         w = holeWidth,
                         h = holeHeight,
-                        ah = proportionalHeight,
-                        aw = proportionalWidth,
+                        ah = image.Height,
+                        aw = image.Width,
                         f = $"{cropOrPadPrefix}{holeWidth}x{holeHeight}{filenameExt}",
                         crop = cropOrPad
                     });
