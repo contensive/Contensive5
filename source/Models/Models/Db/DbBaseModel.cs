@@ -899,7 +899,7 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// return a new model with the data selected.
         /// Models from this namespace are cached. 
-        /// If you update the Db outside of models, use invalidateCacheOfRecord<>() or invalidateCacheOfTable<>() for future model create calls.
+        /// If you update the Db outside of models, use invalidateCacheOfRecord or invalidateCacheOfTable for future model create calls.
         /// To prevent caching and lose the performance advantage, create and use a subclass.
         /// </summary>
         /// <param name="cp"></param>
@@ -915,7 +915,7 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// return a new model with active records selected. All cacheNames related to the object will be added to the cacheNameList.
         /// Models from this namespace are cached. 
-        /// If you update the Db outside of models, use invalidateCacheOfRecord<>() or invalidateCacheOfTable<>() for future model create calls.
+        /// If you update the Db outside of models, use invalidateCacheOfRecord or invalidateCacheOfTable for future model create calls.
         /// To prevent caching and lose the performance advantage, create and use a subclass.
         /// </summary>
         /// <param name="cp"></param>
@@ -945,7 +945,7 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// Return a model for the record with the matching ccguid, or null if not found.
         /// Models from this namespace are cached.
-        /// If you update the Db outside of models, use invalidateCacheOfRecord<>() or invalidateCacheOfTable<>() for future model create calls.
+        /// If you update the Db outside of models, use invalidateCacheOfRecord or invalidateCacheOfTable for future model create calls.
         /// To prevent caching and lose the performance advantage, create and use a subclass.
         /// If you need to get-or-create a record by ccguid, use verify() instead of create() followed by addDefault().
         /// </summary>
@@ -963,7 +963,7 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// create an object from an active record with matching ccguid, add an object cache name to the argument list.
         /// Models from this namespace are cached. 
-        /// If you update the Db outside of models, use invalidateCacheOfRecord<>() or invalidateCacheOfTable<>() for future model create calls.
+        /// If you update the Db outside of models, use invalidateCacheOfRecord or invalidateCacheOfTable for future model create calls.
         /// To prevent caching and lose the performance advantage, create and use a subclass.
         /// </summary>
         /// <param name="cp"></param>
@@ -993,7 +993,7 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// create an object from the first record found from a list created with matching name records, ordered by id
         /// Models from this namespace are cached. 
-        /// If you update the Db outside of models, use invalidateCacheOfRecord<>() or invalidateCacheOfTable<>() for future model create calls.
+        /// If you update the Db outside of models, use invalidateCacheOfRecord or invalidateCacheOfTable for future model create calls.
         /// To prevent caching and lose the performance advantage, create and use a subclass.
         /// </summary>
         /// <typeparam name="T"></typeparam>
@@ -1011,7 +1011,7 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// create an object from the first record active found from a list created with matching name records, ordered by id, add an object cache name to the argument list
         /// Models from this namespace are cached. 
-        /// If you update the Db outside of models, use invalidateCacheOfRecord<>() or invalidateCacheOfTable<>() for future model create calls.
+        /// If you update the Db outside of models, use invalidateCacheOfRecord or invalidateCacheOfTable for future model create calls.
         /// To prevent caching and lose the performance advantage, create and use a subclass.
         /// </summary>
         /// <param name="cp"></param>
