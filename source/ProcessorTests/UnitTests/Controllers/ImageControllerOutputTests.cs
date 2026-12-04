@@ -182,6 +182,7 @@ public class ImageControllerOutputTests {
             //
             string result = resize(cp, src, width, height, false, cropOrPad, ref imageAltSizes, out bool _);
             //
+            Assert.AreEqual(ImageAltSizeListModel.currentVersion, JsonConvert.DeserializeObject<ImageAltSizeListModel>(imageAltSizes).version);
             var entry = findEntry(imageAltSizes, width, height, cropOrPad);
             Assert.AreEqual(expectedAw, entry.aw, "aw");
             Assert.AreEqual(expectedAh, entry.ah, "ah");
@@ -240,7 +241,8 @@ public class ImageControllerOutputTests {
     //
     //====================================================================================================
     /// <summary>
-    /// A legacy comma-delimited alt size list is converted to JSON, and a missing height is read from the file.
+    /// A legacy comma-delimited alt size list is converted to JSON, its size is read from the file,
+    /// and isNewSize is true so the caller saves the converted list.
     /// </summary>
     [TestMethod]
     public void resize_legacyAltSizeList_convertedAndHeightReadFromFile() {
@@ -255,11 +257,52 @@ public class ImageControllerOutputTests {
             string result = ImageController.resizeAndCropNoTypeChange(cp.core, src, 480, 0, ref imageAltSizes, out bool isNewSize);
             //
             Assert.AreEqual($"{folder}CarouselSample-480x0.png", result);
-            Assert.IsFalse(isNewSize);
+            Assert.IsTrue(isNewSize);
             Assert.IsTrue(imageAltSizes.TrimStart().StartsWith("{"), $"expected JSON [{imageAltSizes}]");
             var entry = findEntry(imageAltSizes, 480, 0, true);
             Assert.AreEqual(480, entry.aw);
             Assert.AreEqual(150, entry.ah);
+        } finally {
+            cp.CdnFiles.DeleteFolder(folder);
+        }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// A version 2 list (saved before the size fix) with wrong aw/ah: the size is read from the file,
+    /// the list is saved as version 3 with isNewSize true, and the next call with that list changes nothing.
+    /// </summary>
+    [TestMethod]
+    public void resize_version2List_sizeCorrectedFromFile() {
+        using CPClass cp = new(testAppName);
+        string folder = newTestFolder();
+        try {
+            string src = addFixture(cp, folder, "CarouselSample.png");
+            string created = "";
+            ImageController.resizeAndCropNoTypeChange(cp.core, src, 300, 300, ref created, out bool _);
+            //
+            // -- the list as the old code saved it: version 2, aw/ah = source size
+            var oldModel = JsonConvert.DeserializeObject<ImageAltSizeListModel>(created);
+            oldModel.version = 2;
+            oldModel.sizes[0].aw = 1920;
+            oldModel.sizes[0].ah = 600;
+            string imageAltSizes = JsonConvert.SerializeObject(oldModel);
+            //
+            string result = ImageController.resizeAndCropNoTypeChange(cp.core, src, 300, 300, ref imageAltSizes, out bool isNewSize);
+            //
+            Assert.AreEqual($"{folder}CarouselSample-300x300.png", result);
+            Assert.IsTrue(isNewSize);
+            var corrected = JsonConvert.DeserializeObject<ImageAltSizeListModel>(imageAltSizes);
+            Assert.AreEqual(ImageAltSizeListModel.currentVersion, corrected.version);
+            var entry = findEntry(imageAltSizes, 300, 300, true);
+            Assert.AreEqual(300, entry.aw);
+            Assert.AreEqual(300, entry.ah);
+            //
+            // -- second call with the corrected list: nothing to save
+            string savedList = imageAltSizes;
+            ImageController.resizeAndCropNoTypeChange(cp.core, src, 300, 300, ref imageAltSizes, out bool isNewSize2);
+            Assert.IsFalse(isNewSize2);
+            Assert.AreEqual(savedList, imageAltSizes);
         } finally {
             cp.CdnFiles.DeleteFolder(folder);
         }
