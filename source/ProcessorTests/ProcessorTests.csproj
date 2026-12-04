@@ -72,6 +72,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="TestData\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <!-- the two sample images the site test files already ship; linked so the image tests do not depend on the site's cdn copy -->
+    <None Include="..\..\ui\cdnFiles\testFiles\CarouselSample.png;..\..\ui\cdnFiles\testFiles\SampleTextAndImage.png" Link="TestData\Images\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- Processor is strong-named and this project is not, so InternalsVisibleTo cannot be used. Pure internal helpers are compiled in as linked source. -->
