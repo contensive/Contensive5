@@ -43,6 +43,14 @@ namespace Contensive.Processor.Addons.OAuth {
                     return errorResponse("invalid_client_metadata", "redirect_uris is required.");
                 }
                 //
+                // -- validate each redirect_uri is a well-formed absolute URI
+                foreach (string uri in request.redirect_uris) {
+                    if (string.IsNullOrWhiteSpace(uri) || !Uri.TryCreate(uri, UriKind.Absolute, out _)) {
+                        cp.Response.SetStatus(Controllers.WebServerController.httpResponseStatus.BadRequest);
+                        return errorResponse("invalid_client_metadata", $"redirect_uri is not a valid absolute URI: {uri}");
+                    }
+                }
+                //
                 // -- generate a unique client_id
                 string generatedClientId = Guid.NewGuid().ToString("N");
                 //

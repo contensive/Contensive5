@@ -846,6 +846,16 @@ namespace Contensive.Processor.Controllers {
         public string normalizeUrl(string srcUrl_nonEncoded, out string absoluteUrl, out string rootRelativeUrl) {
             absoluteUrl = srcUrl_nonEncoded;
             rootRelativeUrl = "";
+            //
+            // -- pass through absolute URIs with non-http(s) schemes (e.g. claude://, custom://)
+            // -- these are valid redirect targets (OAuth custom-scheme callbacks) and must not
+            // -- be treated as relative paths on this site
+            if (srcUrl_nonEncoded.Contains("://")
+                && Uri.TryCreate(srcUrl_nonEncoded, UriKind.Absolute, out var parsedUri)
+                && !parsedUri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase)
+                && !parsedUri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)) {
+                return srcUrl_nonEncoded;
+            }
             if (!srcUrl_nonEncoded.left(4).ToLowerInvariant().Equals("http")) {
                 if (srcUrl_nonEncoded.left(1) == "/") {
                     // Root relative, do nothing
