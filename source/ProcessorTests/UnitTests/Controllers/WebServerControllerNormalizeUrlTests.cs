@@ -156,4 +156,41 @@ public class WebServerControllerNormalizeUrlTests {
             Assert.AreEqual("", rootRelativeUrl);
         }
     }
+    //
+    // -- Null input must not throw (code review finding F3)
+    //
+    [TestMethod]
+    public void NormalizeUrl_NullInput_ReturnsEmpty() {
+        using (var cp = new CPClass(testAppName)) {
+            string result = cp.core.webServer.normalizeUrl(null, out string absoluteUrl, out string rootRelativeUrl);
+            Assert.AreEqual("", result, "Null input should return empty string");
+            Assert.AreEqual("", absoluteUrl);
+            Assert.AreEqual("", rootRelativeUrl);
+        }
+    }
+    //
+    // -- Empty string input must not throw
+    //
+    [TestMethod]
+    public void NormalizeUrl_EmptyInput_ReturnsEmpty() {
+        using (var cp = new CPClass(testAppName)) {
+            string result = cp.core.webServer.normalizeUrl("", out string absoluteUrl, out string rootRelativeUrl);
+            Assert.AreEqual("", result, "Empty input should return empty string");
+            Assert.AreEqual("", absoluteUrl);
+            Assert.AreEqual("", rootRelativeUrl);
+        }
+    }
+    //
+    // -- Uppercase custom scheme (case-insensitive scheme check)
+    //
+    [TestMethod]
+    public void NormalizeUrl_UppercaseCustomScheme_PassedThrough() {
+        using (var cp = new CPClass(testAppName)) {
+            string input = "CLAUDE://claude.ai/mcp-auth-callback/sdk";
+            string result = cp.core.webServer.normalizeUrl(input, out string absoluteUrl, out string rootRelativeUrl);
+            Assert.AreEqual(input, result, "Uppercase custom scheme should pass through unchanged");
+            Assert.AreEqual(input, absoluteUrl);
+            Assert.AreEqual("", rootRelativeUrl);
+        }
+    }
 }

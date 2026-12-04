@@ -844,8 +844,9 @@ namespace Contensive.Processor.Controllers {
         /// <param name="rootRelativeUrl"></param>
         /// <returns></returns>
         public string normalizeUrl(string srcUrl_nonEncoded, out string absoluteUrl, out string rootRelativeUrl) {
-            absoluteUrl = srcUrl_nonEncoded;
+            absoluteUrl = srcUrl_nonEncoded ?? "";
             rootRelativeUrl = "";
+            if (string.IsNullOrEmpty(srcUrl_nonEncoded)) { return srcUrl_nonEncoded ?? ""; }
             //
             // -- pass through absolute URIs with non-http(s) schemes (e.g. claude://, custom://)
             // -- these are valid redirect targets (OAuth custom-scheme callbacks) and must not
