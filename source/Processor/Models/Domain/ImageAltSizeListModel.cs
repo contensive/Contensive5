@@ -9,10 +9,16 @@ namespace Contensive.Processor.Models.Domain {
     /// </summary>
     public class ImageAltSizeListModel {
         /// <summary>
-        /// Format version. Always 2 for JSON format.
+        /// Format version of the JSON format.
+        /// 3: aw/ah are the size of the saved file.
+        /// 2: aw/ah may be wrong (the source size, or the requested size), so they are re-read from the file when used.
         /// </summary>
         [JsonProperty("v")]
-        public int version { get; set; } = 2;
+        public int version { get; set; } = currentVersion;
+        /// <summary>
+        /// The version written by this code. Lists with a lower version have their aw/ah re-read.
+        /// </summary>
+        public const int currentVersion = 3;
         /// <summary>
         /// The original source image CDN pathFilename. Used to detect when the source image
         /// has been re-uploaded (if src doesn't match, the list is reset).

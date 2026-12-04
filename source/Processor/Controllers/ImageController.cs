@@ -275,10 +275,15 @@ namespace Contensive.Processor.Controllers {
                 if (existingEntry != null) {
                     //
                     // -- altSizeList shows the image exists
-                    // -- if actual dimensions are missing (legacy data), read the file once to populate them
+                    // -- if actual dimensions are unknown (legacy or version 2 data), read the file once to populate them
+                    // -- and report isNewSize so the caller saves the corrected list
                     if (existingEntry.ah == 0 || existingEntry.aw == 0) {
                         populateActualDimensions(core, existingEntry, newImageFilename);
-                        imageAltSizes = serializeAltSizeList(altSizeModel);
+                        string correctedAltSizes = serializeAltSizeList(altSizeModel);
+                        if (!string.Equals(correctedAltSizes, imageAltSizes, StringComparison.Ordinal)) {
+                            imageAltSizes = correctedAltSizes;
+                            isNewSize = true;
+                        }
                     }
                     return newImageFilename.Replace(@"\", "/");
                 }
@@ -347,8 +352,6 @@ namespace Contensive.Processor.Controllers {
                         return imageCdnPathFilename.Replace(@"\", "/");
                     }
                 //
-                int proportionalWidth = image.Width;
-                int proportionalHeight = image.Height;
                 if (holeWidth.Equals(0) || holeHeight.Equals(0)) {
                     //
                     // -- one dimension is 0: resize proportionally by the provided dimension, no crop
@@ -367,10 +370,6 @@ namespace Contensive.Processor.Controllers {
                     }
                     if (targetWidth < 1) { targetWidth = 1; }
                     if (targetHeight < 1) { targetHeight = 1; }
-                    //
-                    // -- track the proportional dimensions for the alt size entry
-                    proportionalWidth = targetWidth;
-                    proportionalHeight = targetHeight;
                     //
                     // -- only resize if the target is smaller than the original
                     if (targetWidth < image.Width || targetHeight < image.Height) {
@@ -533,11 +532,12 @@ namespace Contensive.Processor.Controllers {
                     core.cdnFiles.copyFileLocalToRemote(newImageFilename);
                     //
                     // -- save the new size back to the model and cache
+                    // -- aw/ah are the size of the file just saved (crop and pad never upscale, so it can differ from the hole)
                     altSizeModel.sizes.Add(new ImageAltSizeEntry {
                         w = holeWidth,
                         h = holeHeight,
-                        ah = proportionalHeight,
-                        aw = proportionalWidth,
+                        ah = image.Height,
+                        aw = image.Width,
                         f = $"{cropOrPadPrefix}{holeWidth}x{holeHeight}{filenameExt}",
                         crop = cropOrPad
                     });
@@ -708,6 +708,15 @@ namespace Contensive.Processor.Controllers {
                     if (!string.Equals(model.src, imageCdnPathFilename, StringComparison.OrdinalIgnoreCase)) {
                         return new ImageAltSizeListModel { src = imageCdnPathFilename };
                     }
+                    //
+                    // -- before version 3, aw/ah could hold the source or requested size; mark them unknown so they are read from the file when used
+                    if (model.version < ImageAltSizeListModel.currentVersion) {
+                        foreach (var entry in model.sizes) {
+                            entry.aw = 0;
+                            entry.ah = 0;
+                        }
+                        model.version = ImageAltSizeListModel.currentVersion;
+                    }
                     return model;
                 } catch {
                     return new ImageAltSizeListModel { src = imageCdnPathFilename };
@@ -729,6 +738,7 @@ namespace Contensive.Processor.Controllers {
                     if (string.IsNullOrEmpty(entry)) { continue; }
                     //
                     // -- entry format: [pad-]WIDTHxHEIGHT.ext
+                    // -- aw/ah are unknown (0) so they are read from the file when used
                     bool isCrop = true;
                     string sizePart = entry;
                     if (sizePart.StartsWith("pad-")) {
@@ -748,8 +758,8 @@ namespace Contensive.Processor.Controllers {
                         result.sizes.Add(new ImageAltSizeEntry {
                             w = w,
                             h = h,
-                            ah = (h > 0) ? h : 0,
-                            aw = w,
+                            ah = 0,
+                            aw = 0,
                             f = entry,
                             crop = isCrop
                         });
