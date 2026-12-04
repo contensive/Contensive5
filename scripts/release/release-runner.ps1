@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Contensive5 core release runner. Builds, tests and publishes the core only.
@@ -59,6 +58,9 @@
 .PARAMETER Help
     Show this help (also: --help, -h, /?, or Get-Help .\release-runner.ps1 -Detailed).
 
+.PARAMETER Rest
+    Not for use. Collects --help, -h, /?, help and unknown arguments so the runner can show the help or refuse them.
+
 .EXAMPLE
     .\release-runner.ps1 -New
     .\release-runner.ps1 -Status
@@ -70,7 +72,9 @@
     .\release-runner.ps1 -New -Force
     .\release-runner.ps1 -Help
 #>
-[CmdletBinding()]
+#Requires -Version 5.1
+# (#Requires sits below the help block: above it, Get-Help no longer finds the help)
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Status,
 
@@ -95,7 +99,7 @@ param(
     [switch]$Help,
 
     # Catches --help, /? and any argument the runner does not know
-    [Parameter(ValueFromRemainingArguments = $true)]
+    [Parameter(ValueFromRemainingArguments = $true, DontShow)]
     [string[]]$Rest
 )
 
