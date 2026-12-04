@@ -33,6 +33,7 @@ Start a release, then run everything, or one step at a time:
 .\release-runner.ps1 -Run          # run all remaining steps in order; stops at the first failure
 .\release-runner.ps1 -Step build   # or run one step
 .\release-runner.ps1 -Status       # where things stand (also what you get with no switches)
+.\release-runner.ps1 -Help         # list every argument (also --help)
 ```
 
 A step runs only when every step before it is `done` or `skipped`.

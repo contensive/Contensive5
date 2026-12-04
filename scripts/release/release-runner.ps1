@@ -56,6 +56,9 @@
 .PARAMETER Reason
     With -Mark: why the step is being marked by hand. Stored in the step notes.
 
+.PARAMETER Help
+    Show this help (also: --help, -h, /?, or Get-Help .\release-runner.ps1 -Detailed).
+
 .EXAMPLE
     .\release-runner.ps1 -New
     .\release-runner.ps1 -Status
@@ -65,6 +68,7 @@
     .\release-runner.ps1 -Mark done -Step merge -Reason "merged by hand, conflicts resolved"
     .\release-runner.ps1 -Report
     .\release-runner.ps1 -New -Force
+    .\release-runner.ps1 -Help
 #>
 [CmdletBinding()]
 param(
@@ -86,8 +90,23 @@ param(
     [ValidateSet('done', 'failed', 'skipped', 'pending', 'blocked')]
     [string]$Mark,
 
-    [string]$Reason = ''
+    [string]$Reason = '',
+
+    [switch]$Help,
+
+    # Catches --help, /? and any argument the runner does not know
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$Rest
 )
+
+if ($Help -or ($Rest | Where-Object { $_ -in @('--help', '-h', '/?', '-?', 'help', '/help') })) {
+    Get-Help $PSCommandPath -Detailed
+    exit 0
+}
+if ($Rest) {
+    Write-Host "Unknown argument(s): $($Rest -join ' '). Run .\release-runner.ps1 -Help for the list." -ForegroundColor Red
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 
