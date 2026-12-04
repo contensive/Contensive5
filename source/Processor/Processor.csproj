@@ -178,6 +178,8 @@
     <PackageReference Include="ExCSS" Version="4.3.2" />
     <PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
     <PackageReference Include="Microsoft.Bcl.AsyncInterfaces" Version="9.0.9" />
+    <!-- Pins the transitive Microsoft.Bcl.Memory (via Microsoft.IdentityModel.Tokens 8.3.1, from SqlClient and Twilio) above 9.0.13 (GHSA-73j8-2gch-69rq) -->
+    <PackageReference Include="Microsoft.Bcl.Memory" Version="9.0.23" />
     <PackageReference Include="MimeMapping" Version="3.1.0" />
     <PackageReference Include="NETStandard.Library" Version="2.0.3" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
