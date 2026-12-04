@@ -1,0 +1,33 @@
+{
+    "version":  "26.12.3.26531",
+    "commit":  "59e8dedecb8c694617026fd53409cf0e4814fef4",
+    "zipSha256":  "98873fea2965e24223583f3d7678fc0a2570a44fb840a9b9019d1d3f258c4b36",
+    "test":  {
+                 "projects":  [
+                                  {
+                                      "project":  "ModelsTests.csproj",
+                                      "exitCode":  0,
+                                      "failed":  0,
+                                      "passed":  2,
+                                      "skipped":  0,
+                                      "total":  2
+                                  },
+                                  {
+                                      "project":  "ProcessorTests.csproj",
+                                      "exitCode":  0,
+                                      "failed":  0,
+                                      "passed":  2014,
+                                      "skipped":  76,
+                                      "total":  2090
+                                  }
+                              ],
+                 "failed":  0,
+                 "passed":  2016,
+                 "skipped":  76,
+                 "total":  2092,
+                 "at":  "2026-12-03T15:33:52"
+             },
+    "publishedAt":  "2026-12-03T17:00:15",
+    "recordedAt":  "2026-12-03T17:13:54",
+    "recordedBy":  "jay"
+}
