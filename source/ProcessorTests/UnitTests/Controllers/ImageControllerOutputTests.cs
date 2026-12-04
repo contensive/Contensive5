@@ -104,12 +104,13 @@ public class ImageControllerOutputTests {
     [DataRow("alpha.png", 100, 100, false, true, "alpha-100x100.png", "png", 100, 100)]
     [DataRow("alpha.png", 100, 100, false, false, "alpha-pad-100x100.png", "png", 100, 100)]
     [DataRow("alpha.png", 100, 100, true, false, "alpha-pad-100x100.webp", "webp", 100, 100)]
-    // -- other source formats
+    // -- other source formats. GIF and BMP cannot be written, so their resized copies are PNG
     [DataRow("photo.jpg", 100, 100, false, true, "photo-100x100.jpg", "jpeg", 100, 100)]
+    [DataRow("photo.jpg", 100, 100, false, false, "photo-pad-100x100.jpg", "jpeg", 100, 100)]
     [DataRow("photo.jpg", 100, 100, true, true, "photo-100x100.webp", "webp", 100, 100)]
-    [DataRow("tall.gif", 100, 100, false, true, "tall-100x100.gif", "gif", 100, 100)]
+    [DataRow("tall.gif", 100, 100, false, true, "tall-100x100.png", "png", 100, 100)]
     [DataRow("tall.gif", 100, 100, true, true, "tall-100x100.webp", "webp", 100, 100)]
-    [DataRow("sample.bmp", 100, 100, false, true, "sample-100x100.bmp", "bmp", 100, 100)]
+    [DataRow("sample.bmp", 100, 100, false, true, "sample-100x100.png", "png", 100, 100)]
     [DataRow("sample.bmp", 100, 100, true, true, "sample-100x100.webp", "webp", 100, 100)]
     [DataRow("sample.webp", 100, 100, false, true, "sample-100x100.webp", "webp", 100, 100)]
     public void resize_writesExpectedFile(string fixture, int width, int height, bool saveAsWebP, bool cropOrPad, string expectedFilename, string expectedFormat, int expectedWidth, int expectedHeight) {
@@ -127,7 +128,7 @@ public class ImageControllerOutputTests {
             Assert.AreEqual(expectedFormat, info.format, $"format of {result}: {info}");
             Assert.AreEqual(expectedWidth, info.width, $"width of {result}: {info}");
             Assert.AreEqual(expectedHeight, info.height, $"height of {result}: {info}");
-            if (!cropOrPad) {
+            if (!cropOrPad && expectedFormat != "jpeg") {
                 Assert.IsTrue(info.hasAlpha, $"padded output must have an alpha channel: {info}");
             }
         } finally {
@@ -137,10 +138,10 @@ public class ImageControllerOutputTests {
     //
     //====================================================================================================
     /// <summary>
-    /// An animated GIF resized to GIF keeps all of its frames.
+    /// An animated GIF is resized from its first frame and saved as a single-frame PNG.
     /// </summary>
     [TestMethod]
-    public void resize_animatedGif_keepsAllFrames() {
+    public void resize_animatedGif_savedAsPngFromFirstFrame() {
         using CPClass cp = new(testAppName);
         string folder = newTestFolder();
         try {
@@ -150,12 +151,12 @@ public class ImageControllerOutputTests {
             //
             string result = ImageController.resizeAndCropNoTypeChange(cp.core, src, 60, 60, ref imageAltSizes, out bool _);
             //
-            Assert.AreEqual($"{folder}animated-60x60.gif", result);
+            Assert.AreEqual($"{folder}animated-60x60.png", result);
             var info = readOutput(cp, result);
-            Assert.AreEqual("gif", info.format);
+            Assert.AreEqual("png", info.format);
             Assert.AreEqual(60, info.width);
             Assert.AreEqual(60, info.height);
-            Assert.AreEqual(3, info.frameCount);
+            Assert.AreEqual(1, info.frameCount);
         } finally {
             cp.CdnFiles.DeleteFolder(folder);
         }
@@ -416,6 +417,59 @@ public class ImageControllerOutputTests {
             Assert.AreEqual("png", info.format);
             Assert.AreEqual(expectedWidth, info.width);
             Assert.AreEqual(expectedHeight, info.height);
+        } finally {
+            cp.CdnFiles.DeleteFolder(folder);
+        }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Types that cannot be read (TGA and its variants, PBM) are returned unresized, with or without WebP output.
+    /// The file does not need to exist: the type is checked before the file is read.
+    /// </summary>
+    [TestMethod]
+    [DataRow(".tga", false)]
+    [DataRow(".tga", true)]
+    [DataRow(".vda", false)]
+    [DataRow(".icb", false)]
+    [DataRow(".vst", false)]
+    [DataRow(".pbm", false)]
+    [DataRow(".pbm", true)]
+    public void resize_unreadableType_returnsOriginal(string fileExt, bool saveAsWebP) {
+        using CPClass cp = new(testAppName);
+        string src = $"{newTestFolder()}image{fileExt}";
+        string imageAltSizes = "";
+        //
+        string result = resize(cp, src, 100, 100, saveAsWebP, true, ref imageAltSizes, out bool isNewSize);
+        //
+        Assert.AreEqual(src, result);
+        Assert.IsFalse(isNewSize);
+        Assert.AreEqual("", imageAltSizes);
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// A GIF size listed from before the switch to PNG output (entry file "100x100.gif") is not reused:
+    /// the PNG is created and added to the list.
+    /// </summary>
+    [TestMethod]
+    public void resize_gifListedAsGif_createsPng() {
+        using CPClass cp = new(testAppName);
+        string folder = newTestFolder();
+        try {
+            string src = addFixture(cp, folder, "tall.gif");
+            var oldModel = new ImageAltSizeListModel { src = src };
+            oldModel.sizes.Add(new ImageAltSizeEntry { w = 100, h = 100, aw = 100, ah = 100, f = "100x100.gif", crop = true });
+            string imageAltSizes = JsonConvert.SerializeObject(oldModel);
+            //
+            string result = ImageController.resizeAndCropNoTypeChange(cp.core, src, 100, 100, ref imageAltSizes, out bool isNewSize);
+            //
+            Assert.AreEqual($"{folder}tall-100x100.png", result);
+            Assert.IsTrue(isNewSize);
+            var info = readOutput(cp, result);
+            Assert.AreEqual("png", info.format);
+            var model = JsonConvert.DeserializeObject<ImageAltSizeListModel>(imageAltSizes);
+            Assert.IsNotNull(model.sizes.Find(e => e.f == "100x100.png"), imageAltSizes);
         } finally {
             cp.CdnFiles.DeleteFolder(folder);
         }
