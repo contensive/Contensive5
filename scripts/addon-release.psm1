@@ -1105,6 +1105,32 @@ function Test-TestProjectBuilt {
     return ($dlls.Count -gt 0)
 }
 
+function Get-TestSummaries {
+    <#
+    .SYNOPSIS
+        Reads the per-framework summaries from dotnet test output. Handles the default format
+        ("Passed!  - Failed: 0, Passed: 5, Skipped: 1, Total: 6") and the normal-verbosity format
+        ("Total tests: 6" then "Passed: 5" / "Failed: n" / "Skipped: 1" lines; zero counts are left out).
+    #>
+    param([string[]]$Lines)
+    $summaries = New-Object System.Collections.Generic.List[object]
+    $current = $null
+    foreach ($line in $Lines) {
+        if ($line -match '(Passed!|Failed!)\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+),\s+Total:\s+(\d+)') {
+            $summaries.Add([pscustomobject]@{ failed = [int]$Matches[2]; passed = [int]$Matches[3]; skipped = [int]$Matches[4]; total = [int]$Matches[5] })
+            $current = $null
+        } elseif ($line -match '^\s*Total tests:\s+(\d+)\s*$') {
+            $current = [pscustomobject]@{ failed = 0; passed = 0; skipped = 0; total = [int]$Matches[1] }
+            $summaries.Add($current)
+        } elseif ($current -and $line -match '^\s*(Passed|Failed|Skipped):\s+(\d+)\s*$') {
+            $current.($Matches[1].ToLower()) = [int]$Matches[2]
+        } elseif ($current -and $line -match '^\s*Total time:') {
+            $current = $null
+        }
+    }
+    return ,$summaries.ToArray()
+}
+
 function Invoke-StepTest {
     param([hashtable]$State)
     $testProjects = @(Get-TestProjects)
@@ -1119,19 +1145,19 @@ function Invoke-StepTest {
     $skippedCount = 0
     foreach ($tp in $testProjects) {
         Write-Host "  Running tests: $($tp.Name)..."
-        $testArgs = @('test', $tp.FullName, '--configuration', 'Release')
+        # console verbosity=normal prints each test as it finishes (progress during a long run)
+        $testArgs = @('test', $tp.FullName, '--configuration', 'Release', '--logger', 'console;verbosity=normal')
         if (Test-TestProjectBuilt -Project $tp -State $State) {
             $testArgs += '--no-build'
             Write-Host "  (built by the build step: --no-build)" -ForegroundColor DarkGray
         }
         $lines = @(& dotnet @testArgs | ForEach-Object { Write-Host $_; "$_" })
         $testExit = $LASTEXITCODE
-        foreach ($line in $lines) {
-            if ($line -match 'Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+)') {
-                $failedCount += [int]$Matches[1]
-                $passed += [int]$Matches[2]
-                $skippedCount += [int]$Matches[3]
-            }
+        # one summary per framework: add them all up
+        foreach ($summary in (Get-TestSummaries -Lines $lines)) {
+            $failedCount += $summary.failed
+            $passed += $summary.passed
+            $skippedCount += $summary.skipped
         }
         if ($testExit -ne 0) { throw "Tests failed for $($tp.Name) in $($script:Cfg.Name)" }
     }
