@@ -63,7 +63,7 @@ A release runs these steps in order. With no `-Step`, it runs every remaining st
 scripts\release.cmd
 ```
 
-Run it from the addon repo. It prints each step and a status table at the end. The last step offers to merge `main` back into `dev` (the release record is on `main`); if you answer `n`, do it by hand.
+Run it from the addon repo. After a finished release, run `scripts\release.cmd -New` first: it only resets the state, then `scripts\release.cmd` starts the next release. It prints each step and a status table at the end. The last step offers to merge `main` back into `dev` (the release record is on `main`); if you answer `n`, do it by hand.
 
 Package refresh first (when core was released since the last addon release):
 
@@ -77,15 +77,15 @@ scripts\release.cmd -UpdatePackages
 scripts\release.cmd -Status                 steps, notes, e2e result and report path, the last 5 releases
 scripts\release.cmd -Step build             run one step (the steps before it must be done or skipped)
 scripts\release.cmd -Step e2e -Retry        re-run a step that failed
-scripts\release.cmd -New                    start the next release (refused while one is in progress)
-scripts\release.cmd -New -Force             throw away an unfinished release's state
+scripts\release.cmd -New                    reset the state for the next release; runs nothing (refused while one is in progress)
+scripts\release.cmd -New -Force             throw away an unfinished release's state; runs nothing
 ```
 
 A failed step is never re-run silently: the next run stops at it and tells you to use `-Retry`. `-Retry` resets that step and runs it again, then carries on with the remaining steps (unless you gave `-Step`).
 
 Re-running a step makes every later step stale, so `-Retry`, `-Mark pending|failed` and `-UpdatePackages` (reopening `packages`) reset every later step to pending (a step skipped because the repo has no tests or no suite stays skipped). At or before `build` the recorded version, zip and commit are cleared too. If `main` (or the hotfix branch) moved since the build was recorded, build, test, e2e, publish and record are reset the same way. The release commit made by `record` does not count as a move.
 
-Switch combinations that make no sense are refused: `-Reason` without `-Mark`, `-Force` without `-New`, `-Retry` with `-Mark`, and `-Status`, `-SetupE2E` or `-CheckE2E` with any other switch.
+Switch combinations that make no sense are refused: `-Reason` without `-Mark`, `-Force` without `-New`, `-Retry` with `-Mark`, `-New` with `-Step`, `-Retry`, `-UpdatePackages`, `-Hotfix` or `-Branch`, and `-Status`, `-SetupE2E` or `-CheckE2E` with any other switch.
 
 ## The e2e gate
 

@@ -1830,6 +1830,7 @@ function Invoke-AddonRelease {
         if ($Retry -and $Mark) { throw "-Retry cannot be combined with -Mark." }
         if ($Mark -and -not $Step) { throw "-Mark needs -Step <name>." }
         if ($Mark -and ($Hotfix -or $New -or $UpdatePackages -or $Branch)) { throw "-Mark works on the current release state; leave out -Hotfix, -Branch, -New and -UpdatePackages." }
+        if ($New -and ($Step -or $Retry -or $UpdatePackages -or $Hotfix -or $Branch)) { throw "-New only resets the release state; run it alone (or with -Force), then start the release in a second command." }
         if ($Hotfix -and -not $Branch) { throw "-Hotfix needs -Branch <hotfix branch>." }
         if ($Branch -and -not $Hotfix) { throw "-Branch is only used with -Hotfix." }
 
@@ -1863,7 +1864,9 @@ function Invoke-AddonRelease {
             $state = $null
             $stateFile = Get-StatePath
             if (Test-Path $stateFile) { Remove-Item $stateFile -Force }
-            Write-Host "  Release state reset." -ForegroundColor Yellow
+            Write-Host "  Release state reset. Nothing was run." -ForegroundColor Yellow
+            Show-ReleaseStatus -State $null
+            return
         }
 
         # --- Which release is this? ---
@@ -1871,7 +1874,7 @@ function Invoke-AddonRelease {
         if ($Hotfix) { $kind = 'hotfix' }
         if ($state) {
             if ($state.steps['record'].status -eq 'done') {
-                Write-Host "The last release ($($state.version)) is complete. Run with -New to start the next one." -ForegroundColor Cyan
+                Write-Host "The last release ($($state.version)) is complete. Run -New to reset, then run again to start the next one." -ForegroundColor Cyan
                 return
             }
             if ($state.kind -ne $kind) {
