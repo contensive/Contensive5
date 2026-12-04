@@ -48,6 +48,34 @@ function Write-Step($message) {
     Write-Host "== $message" -ForegroundColor Cyan
 }
 
+function Remove-PathWithRetry {
+    <#
+    .SYNOPSIS
+        Deletes a file or folder. A short-lived background process can hold a file open for a moment
+        (Access denied), so a failed delete is retried a few times before the uninstall stops.
+    #>
+    param(
+        [string]$Path,
+        [int]$Attempts = 5,
+        [int]$DelaySeconds = 3
+    )
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            Remove-Item -Path $Path -Recurse -Force -ErrorAction Stop
+            return
+        }
+        catch {
+            if (-not (Test-Path $Path)) { return }
+            if ($attempt -eq $Attempts) {
+                throw "Could not delete $Path after $Attempts attempts: $($_.Exception.Message) Close whatever is using it and run the uninstall again."
+            }
+            Write-Host "  Delete failed (attempt $attempt of $Attempts): $($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host "  Retrying in $DelaySeconds seconds..." -ForegroundColor Yellow
+            Start-Sleep -Seconds $DelaySeconds
+        }
+    }
+}
+
 function Uninstall-WebApiPackage {
     Write-Step "Removing WebApi package"
 
@@ -55,7 +83,7 @@ function Uninstall-WebApiPackage {
         $webApiDest = Join-Path $InstallPath "WebApi"
         if (Test-Path $webApiDest) {
             Write-Host "  Deleting files: $webApiDest"
-            Remove-Item -Path $webApiDest -Recurse -Force
+            Remove-PathWithRetry -Path $webApiDest
         }
     }
 
@@ -85,7 +113,7 @@ function Uninstall-TaskService {
         $taskDest = Join-Path $InstallPath "TaskService"
         if (Test-Path $taskDest) {
             Write-Host "  Deleting files: $taskDest"
-            Remove-Item -Path $taskDest -Recurse -Force
+            Remove-PathWithRetry -Path $taskDest
         }
     }
 
@@ -108,7 +136,7 @@ function Uninstall-Cli {
     if (-not $KeepFiles) {
         if (Test-Path $cliDest) {
             Write-Host "  Deleting files: $cliDest"
-            Remove-Item -Path $cliDest -Recurse -Force
+            Remove-PathWithRetry -Path $cliDest
         }
     }
 
@@ -155,19 +183,19 @@ if (-not $KeepFiles) {
     $FrameworkSitePath = Join-Path $InstallPath "FrameworkSite"
     if (Test-Path $FrameworkSitePath) {
         Write-Host "  Removing FrameworkSite folder"
-        Remove-Item -Path $FrameworkSitePath -Recurse -Force
+        Remove-PathWithRetry -Path $FrameworkSitePath
     }
     # Remove legacy location (prior installs put it directly in InstallPath)
     $aspxZip = Join-Path $InstallPath "defaultaspxsite.zip"
     if (Test-Path $aspxZip) {
         Write-Host "  Removing defaultaspxsite.zip (legacy location)"
-        Remove-Item -Path $aspxZip -Force
+        Remove-PathWithRetry -Path $aspxZip
     }
     # Remove utility scripts folder
     $scriptsPath = Join-Path $InstallPath "scripts"
     if (Test-Path $scriptsPath) {
         Write-Host "  Removing scripts folder"
-        Remove-Item -Path $scriptsPath -Recurse -Force
+        Remove-PathWithRetry -Path $scriptsPath
     }
 }
 
