@@ -1,10 +1,6 @@
 ﻿using Contensive.Processor.Models.Domain;
 using Newtonsoft.Json;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -63,7 +59,12 @@ namespace Contensive.Processor.Controllers {
     /// </summary>
     public sealed class ImageController {
         //
-        public static List<string> supportedFileTypes = new() { ".png", ".jpg", ".jpeg", ".jfif", ".gif", ".bm", ".bmp", ".dip", ".tga", ".vda", ".icb", ".vst", ".webp", ".pbm" };
+        public static List<string> supportedFileTypes = new() { ".png", ".jpg", ".jpeg", ".jfif", ".gif", ".bm", ".bmp", ".dip", ".webp" };
+        //
+        /// <summary>
+        /// Source types SkiaSharp can read but not write. Their resized copies are saved as PNG.
+        /// </summary>
+        private static readonly List<string> savedAsPngFileTypes = new() { ".gif", ".bm", ".bmp", ".dip" };
         //
         //==========================================================================================
         /// <summary>
@@ -253,7 +254,9 @@ namespace Contensive.Processor.Controllers {
                     return imageCdnPathFilename.Replace(@"\", "/");
                 // 
                 // -- get filename without extension, and extension, and altsizelist prefix (remove parsing characters)
-                string filenameExt = saveAsWebP ? ".webp" : Path.GetExtension(imageCdnPathFilename).ToLowerInvariant();
+                // -- GIF and BMP cannot be written, so their resized copies are PNG
+                string sourceExt = Path.GetExtension(imageCdnPathFilename).ToLowerInvariant();
+                string filenameExt = saveAsWebP ? ".webp" : savedAsPngFileTypes.Contains(sourceExt) ? ".png" : sourceExt;
                 string filePath = FileController.getPath(imageCdnPathFilename);
                 string filenameNoext = Path.GetFileNameWithoutExtension(imageCdnPathFilename);
                 string altSizeFilename = (filenameNoext + filenameExt).Replace(",", "_").Replace("-", "_").Replace("x", "_");
@@ -261,7 +264,7 @@ namespace Contensive.Processor.Controllers {
                 string imageAltsize = $"{cropOrPadPrefix}{holeWidth}x{holeHeight}";
                 string newImageFilename = $"{filePath}{filenameNoext}-{imageAltsize}{filenameExt}";
                 //
-                if (!supportedFileTypes.Contains(filenameExt.ToLowerInvariant())) {
+                if (!supportedFileTypes.Contains(sourceExt)) {
                     //
                     // -- unsupported image type, return original
                     return imageCdnPathFilename.Replace(@"\", "/");
@@ -271,7 +274,9 @@ namespace Contensive.Processor.Controllers {
                 var altSizeModel = parseAltSizeList(imageAltSizes, imageCdnPathFilename);
                 //
                 // -- check if the image is in the altSizeList (fast lookup)
-                var existingEntry = altSizeModel.sizes.Find(e => e.w == holeWidth && e.h == holeHeight && e.crop == cropOrPad);
+                // -- the entry's file type must match too: GIF and BMP sizes made before the switch to PNG output are not reused
+                var existingEntry = altSizeModel.sizes.Find(e => e.w == holeWidth && e.h == holeHeight && e.crop == cropOrPad
+                    && (string.IsNullOrEmpty(e.f) || e.f.EndsWith(filenameExt, StringComparison.OrdinalIgnoreCase)));
                 if (existingEntry != null) {
                     //
                     // -- altSizeList shows the image exists
@@ -328,30 +333,24 @@ namespace Contensive.Processor.Controllers {
                     return imageCdnPathFilename.Replace(@"\", "/");
                 }
                 //
-                // -- first resize - determine the if the width or the height is the rezie fit
-                // -- then crop to the final size
+                // -- decode the source. A file that cannot be decoded (unknown format, corrupt or truncated) gets a placeholder
                 core.cdnFiles.copyFileRemoteToLocal(imageCdnPathFilename);
-                Image image;
-                try {
-                    image = Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(core.cdnFiles.localAbsRootPath + imageCdnPathFilename.Replace("/", @"\"));
-                } catch (InvalidImageContentException) {
-                    //
-                    // -- corrupted or truncated image file, return placeholder
-                    logger.Warn($"{core.logCommonMessage},Corrupted or truncated image file [{imageCdnPathFilename}]");
-                    return createPlaceholderImage(core, imageCdnPathFilename, holeWidth, holeHeight);
-                } catch (NotSupportedException) {
-                    //
-                    // -- unsupported image operation, return placeholder
-                    logger.Warn($"{core.logCommonMessage},Unsupported image operation [{imageCdnPathFilename}]");
+                using SKBitmap image = decodeImage(core.cdnFiles.localAbsRootPath + imageCdnPathFilename.Replace("/", @"\"));
+                if (image == null) {
+                    logger.Warn($"{core.logCommonMessage},Image file could not be decoded (unknown format, corrupt or truncated) [{imageCdnPathFilename}]");
                     return createPlaceholderImage(core, imageCdnPathFilename, holeWidth, holeHeight);
                 }
-                using (image) {
-                    //
-                    // -- if image load issue, return un-resized
-                    if (image.Width.Equals(0) || image.Height.Equals(0)) {
-                        return imageCdnPathFilename.Replace(@"\", "/");
-                    }
                 //
+                // -- if image load issue, return un-resized
+                if (image.Width.Equals(0) || image.Height.Equals(0)) {
+                    return imageCdnPathFilename.Replace(@"\", "/");
+                }
+                //
+                // -- work out the output canvas, the part of the source used, and where it is drawn. Default: the source unchanged
+                int canvasWidth = image.Width;
+                int canvasHeight = image.Height;
+                SKRect sourceRect = SKRect.Create(0, 0, image.Width, image.Height);
+                SKRect destRect = SKRect.Create(0, 0, image.Width, image.Height);
                 if (holeWidth.Equals(0) || holeHeight.Equals(0)) {
                     //
                     // -- one dimension is 0: resize proportionally by the provided dimension, no crop
@@ -373,7 +372,9 @@ namespace Contensive.Processor.Controllers {
                     //
                     // -- only resize if the target is smaller than the original
                     if (targetWidth < image.Width || targetHeight < image.Height) {
-                        image.Mutate(x => x.Resize(targetWidth, targetHeight));
+                        canvasWidth = targetWidth;
+                        canvasHeight = targetHeight;
+                        destRect = SKRect.Create(0, 0, targetWidth, targetHeight);
                     }
                 } else {
                     //
@@ -383,152 +384,64 @@ namespace Contensive.Processor.Controllers {
                     double widthRatio = holeWidth / (double)image.Width;
                     double heightRatio = holeHeight / (double)image.Height;
                     //
-                    // -- determine scale-up (grow) or scale-down (shrink), if either ratio > 1, scale up
-                    bool scaleUp = (widthRatio > 1) || (heightRatio > 1);
+                    // -- crop fills the hole (larger ratio), pad fits inside it (smaller ratio)
+                    bool resizeToWidth = cropOrPad ? widthRatio > heightRatio : heightRatio > widthRatio;
                     //
-                    // -- determine scale ratio based on scapeup, width and height ratio
-                    bool resizeToWidth;
-                    if (scaleUp) {
-                        //
-                        // -- scaleup, select larger of width and height ratio
-                        resizeToWidth = cropOrPad ? widthRatio > heightRatio : heightRatio > widthRatio;
-                    } else {
-                        //
-                        // -- scaledown, select smaller of width and height ratio
-                        resizeToWidth = cropOrPad ? widthRatio > heightRatio : heightRatio > widthRatio;
-                    }
-                    //
-                    // -- determine the final size of the resized image (to be cropped next)
-                    Size finalResizedImageSize;
+                    // -- determine the final size of the resized image (to be cropped or padded next)
+                    int finalWidth;
+                    int finalHeight;
                     if (resizeToWidth) {
-                        //
-                        // -- resize to width
-                        finalResizedImageSize = new Size {
-                            Width = holeWidth,
-                            Height = Convert.ToInt32(image.Height * widthRatio)
-                        };
+                        finalWidth = holeWidth;
+                        finalHeight = Convert.ToInt32(image.Height * widthRatio);
                     } else {
-                        //
-                        // -- resize to height
-                        finalResizedImageSize = new Size {
-                            Width = Convert.ToInt32(image.Width * heightRatio),
-                            Height = holeHeight
-                        };
+                        finalWidth = Convert.ToInt32(image.Width * heightRatio);
+                        finalHeight = holeHeight;
                     }
-                    if (finalResizedImageSize.Height >= image.Height) {
+                    if (finalHeight >= image.Height) {
                         //
-                        if (cropOrPad) {
-                            // -- crop, (crop to the proportions of the hole, but do not resize up
-                            int cropWidth;
-                            int cropHeight;
-                            Rectangle cropRectangle = new();
-                            if (resizeToWidth) {
-                                //
-                                // -- use image width, crop off overflow height
-                                cropWidth = image.Width;
-                                cropHeight = Convert.ToInt32(image.Width * holeHeight / (double)holeWidth);
-                                cropRectangle.X = 0;
-                                cropRectangle.Y = System.Convert.ToInt32((image.Height - cropHeight) / (double)2);
-                                cropRectangle.Width = cropWidth;
-                                cropRectangle.Height = cropHeight;
-                            } else {
-                                //
-                                // -- use image height, crop off overflow width
-                                cropHeight = image.Height;
-                                cropWidth = Convert.ToInt32(image.Height * holeWidth / (double)holeHeight);
-                                cropRectangle.X = System.Convert.ToInt32((image.Width - cropWidth) / (double)2);
-                                cropRectangle.Y = 0;
-                                cropRectangle.Width = cropWidth;
-                                cropRectangle.Height = cropHeight;
-                            }
+                        // -- the hole is larger than the image: do not scale up, only crop or pad to the hole's proportions
+                        int cropWidth;
+                        int cropHeight;
+                        if (resizeToWidth) {
                             //
-                            // -- now crop if both axis provided
-                            if ((!cropWidth.Equals(0)) & (!cropHeight.Equals(0))) {
-                                image.Mutate(x => x.Crop(cropRectangle));
-                            }
+                            // -- use image width, crop off (or pad) the height
+                            cropWidth = image.Width;
+                            cropHeight = Convert.ToInt32(image.Width * holeHeight / (double)holeWidth);
                         } else {
                             //
-                            // -- pad (pad to the proportions of the hole, but no not resize)
-                            int cropWidth;
-                            int cropHeight;
-                            if (resizeToWidth) {
+                            // -- use image height, crop off (or pad) the width
+                            cropHeight = image.Height;
+                            cropWidth = Convert.ToInt32(image.Height * holeWidth / (double)holeHeight);
+                        }
+                        if ((!cropWidth.Equals(0)) & (!cropHeight.Equals(0))) {
+                            canvasWidth = cropWidth;
+                            canvasHeight = cropHeight;
+                            if (cropOrPad) {
                                 //
-                                // -- use image width, crop off overflow height
-                                cropWidth = image.Width;
-                                cropHeight = Convert.ToInt32(image.Width * holeHeight / (double)holeWidth);
+                                // -- crop: the centered part of the image with the hole's proportions
+                                int cropX = Convert.ToInt32((image.Width - cropWidth) / (double)2);
+                                int cropY = Convert.ToInt32((image.Height - cropHeight) / (double)2);
+                                sourceRect = SKRect.Create(cropX, cropY, cropWidth, cropHeight);
+                                destRect = SKRect.Create(0, 0, cropWidth, cropHeight);
                             } else {
                                 //
-                                // -- use image height, crop off overflow width
-                                cropHeight = image.Height;
-                                cropWidth = Convert.ToInt32(image.Height * holeWidth / (double)holeHeight);
+                                // -- pad: the whole image, unscaled, centered on a transparent canvas with the hole's proportions
+                                destRect = SKRect.Create((cropWidth - image.Width) / 2, (cropHeight - image.Height) / 2, image.Width, image.Height);
                             }
-                            Configuration.Default.ImageFormatsManager.SetEncoder(PngFormat.Instance, new PngEncoder() {
-                                ColorType = PngColorType.RgbWithAlpha
-                            });
-                            ResizeOptions options = new() {
-                                Mode = ResizeMode.Pad,
-                                TargetRectangle = new Rectangle {
-                                    Height = image.Height,
-                                    Width = image.Width
-                                },
-                                PadColor = Color.Transparent,
-                                Size = new Size {
-                                    Height = cropHeight,
-                                    Width = cropWidth
-                                }
-                            };
-                            image.Mutate(x => x.Resize(options).BackgroundColor(new Rgba32(255, 255, 255, 0)));
                         }
                     } else {
                         //
-                        // -- resize smaller
-                        if (cropOrPad) {
-                            //
-                            // -- resize and crop
-                            ResizeOptions options = new() {
-                                Mode = ResizeMode.Manual,
-                                TargetRectangle = new Rectangle {
-                                    Height = finalResizedImageSize.Height,
-                                    Width = finalResizedImageSize.Width,
-                                    X = (holeWidth - finalResizedImageSize.Width) / 2,
-                                    Y = (holeHeight - finalResizedImageSize.Height) / 2
-                                },
-                                PadColor = Color.Transparent,
-                                Size = new Size {
-                                    Height = holeHeight,
-                                    Width = holeWidth
-                                }
-                            };
-                            image.Mutate(x => x.Resize(options).BackgroundColor(new Rgba32(255, 255, 255, 0)));
-                        } else {
-                            //
-                            // -- resize and pad
-                            Configuration.Default.ImageFormatsManager.SetEncoder(PngFormat.Instance, new PngEncoder() {
-                                ColorType = PngColorType.RgbWithAlpha
-                            });
-                            ResizeOptions options = new() {
-                                Mode = ResizeMode.Pad,
-                                TargetRectangle = new Rectangle {
-                                    Height = finalResizedImageSize.Height,
-                                    Width = finalResizedImageSize.Width
-                                },
-                                PadColor = Color.Transparent,
-                                Size = new Size {
-                                    Height = holeHeight,
-                                    Width = holeWidth
-                                }
-                            };
-                            image.Mutate(x => x.Resize(options).BackgroundColor(new Rgba32(255, 255, 255, 0)));
-                        }
+                        // -- resize smaller to the final size, centered on a hole-sized canvas.
+                        // -- crop: the final size overflows the hole and the overflow is cut off; pad: it fits and the rest is transparent
+                        canvasWidth = holeWidth;
+                        canvasHeight = holeHeight;
+                        destRect = SKRect.Create((holeWidth - finalWidth) / 2, (holeHeight - finalHeight) / 2, finalWidth, finalHeight);
                     }
-                    }
-                    //
-                    // -- save the resized/cropped image to the new filename and upload
-                    if (saveAsWebP) {
-                        image.Save(core.cdnFiles.convertRelativeToLocalAbsPath(newImageFilename.Replace("/", @"\")), new WebpEncoder());
-                    } else {
-                        image.Save(core.cdnFiles.convertRelativeToLocalAbsPath(newImageFilename.Replace("/", @"\")));
-                    }
+                }
+                //
+                // -- draw, save the resized/cropped image to the new filename and upload
+                using (SKBitmap output = renderImage(image, canvasWidth, canvasHeight, sourceRect, destRect, isJpegFileType(filenameExt))) {
+                    saveImage(output, core.cdnFiles.convertRelativeToLocalAbsPath(newImageFilename.Replace("/", @"\")), filenameExt);
                     core.cdnFiles.copyFileLocalToRemote(newImageFilename);
                     //
                     // -- save the new size back to the model and cache
@@ -536,21 +449,16 @@ namespace Contensive.Processor.Controllers {
                     altSizeModel.sizes.Add(new ImageAltSizeEntry {
                         w = holeWidth,
                         h = holeHeight,
-                        ah = image.Height,
-                        aw = image.Width,
+                        ah = output.Height,
+                        aw = output.Width,
                         f = $"{cropOrPadPrefix}{holeWidth}x{holeHeight}{filenameExt}",
                         crop = cropOrPad
                     });
-                    imageAltSizes = serializeAltSizeList(altSizeModel);
-                    isNewSize = true;
-                    core.cache.storeObject(imageExistsKey, true);
-                    return newImageFilename.Replace(@"\", "/");
                 }
-            } catch (UnknownImageFormatException) {
-                //
-                // -- unknown image format, return placeholder
-                logger.Warn($"{core.logCommonMessage},Unknown image type [{imageCdnPathFilename}]");
-                return createPlaceholderImage(core, imageCdnPathFilename, holeWidth, holeHeight);
+                imageAltSizes = serializeAltSizeList(altSizeModel);
+                isNewSize = true;
+                core.cache.storeObject(imageExistsKey, true);
+                return newImageFilename.Replace(@"\", "/");
             } catch (Exception ex) {
                 //
                 // -- unknown exception
@@ -558,6 +466,61 @@ namespace Contensive.Processor.Controllers {
                 return imageCdnPathFilename;
             }
         }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Decode an image file to an RGBA bitmap (first frame for animated GIF).
+        /// Returns null when the file is not a supported image, or is corrupt or truncated.
+        /// </summary>
+        private static SKBitmap decodeImage(string localAbsPathFilename) {
+            using var codec = SKCodec.Create(localAbsPathFilename);
+            if (codec == null) { return null; }
+            var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+            var bitmap = new SKBitmap(info);
+            if (codec.GetPixels(info, bitmap.GetPixels()) != SKCodecResult.Success) {
+                bitmap.Dispose();
+                return null;
+            }
+            return bitmap;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Draw sourceRect of the image into destRect of a new canvas. The canvas starts transparent,
+        /// or white for JPEG output (JPEG has no alpha, so transparent padding would otherwise turn black).
+        /// Scaling down uses mipmaps so large reductions do not alias.
+        /// </summary>
+        private static SKBitmap renderImage(SKBitmap image, int canvasWidth, int canvasHeight, SKRect sourceRect, SKRect destRect, bool opaqueBackground) {
+            var output = new SKBitmap(new SKImageInfo(canvasWidth, canvasHeight, SKColorType.Rgba8888, SKAlphaType.Premul));
+            using var canvas = new SKCanvas(output);
+            canvas.Clear(opaqueBackground ? SKColors.White : SKColors.Transparent);
+            bool scaleDown = destRect.Width < sourceRect.Width || destRect.Height < sourceRect.Height;
+            var sampling = scaleDown ? new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear) : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.None);
+            using var sourceImage = SKImage.FromBitmap(image);
+            canvas.DrawImage(sourceImage, sourceRect, destRect, sampling);
+            canvas.Flush();
+            return output;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Encode the bitmap by file extension (.webp, .jpg/.jpeg/.jfif, otherwise PNG) and write it to the local file.
+        /// Lossy formats use quality 75.
+        /// </summary>
+        private static void saveImage(SKBitmap bitmap, string localAbsPathFilename, string fileExt) {
+            var format = fileExt.Equals(".webp", StringComparison.OrdinalIgnoreCase) ? SKEncodedImageFormat.Webp
+                : isJpegFileType(fileExt) ? SKEncodedImageFormat.Jpeg
+                : SKEncodedImageFormat.Png;
+            using var skImage = SKImage.FromBitmap(bitmap);
+            using var data = skImage.Encode(format, 75);
+            if (data == null) {
+                throw new InvalidOperationException($"Image encode to {format} failed for [{localAbsPathFilename}]");
+            }
+            using var stream = File.Create(localAbsPathFilename);
+            data.SaveTo(stream);
+        }
+        //
+        private static bool isJpegFileType(string fileExt) => fileExt.Equals(".jpg", StringComparison.OrdinalIgnoreCase) || fileExt.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) || fileExt.Equals(".jfif", StringComparison.OrdinalIgnoreCase);
         //
         //====================================================================================================
         /// <summary>
@@ -573,8 +536,9 @@ namespace Contensive.Processor.Controllers {
                 string placeholderFilename = $"{filePath}{filenameNoExt}-placeholder-{width}x{height}.png";
                 string localAbsPath = core.cdnFiles.convertRelativeToLocalAbsPath(placeholderFilename.Replace("/", @"\"));
                 if (!core.cdnFiles.fileExists(placeholderFilename)) {
-                    using var placeholderImage = new Image<Rgba32>(width, height, new Rgba32(224, 224, 224, 255));
-                    placeholderImage.Save(localAbsPath, new PngEncoder());
+                    using var placeholderImage = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+                    placeholderImage.Erase(new SKColor(224, 224, 224, 255));
+                    saveImage(placeholderImage, localAbsPath, ".png");
                     core.cdnFiles.copyFileLocalToRemote(placeholderFilename);
                 }
                 return placeholderFilename.Replace(@"\", "/");
@@ -782,10 +746,10 @@ namespace Contensive.Processor.Controllers {
                 core.cdnFiles.copyFileRemoteToLocal(imageFilePath);
                 string localPath = core.cdnFiles.localAbsRootPath + imageFilePath.Replace("/", @"\");
                 if (!File.Exists(localPath)) { return; }
-                var info = Image.Identify(localPath);
-                if (info != null) {
-                    entry.aw = info.Width;
-                    entry.ah = info.Height;
+                using var codec = SKCodec.Create(localPath);
+                if (codec != null) {
+                    entry.aw = codec.Info.Width;
+                    entry.ah = codec.Info.Height;
                 }
             } catch (Exception ex) {
                 logger.Warn(ex, $"populateActualDimensions failed for [{imageFilePath}]");

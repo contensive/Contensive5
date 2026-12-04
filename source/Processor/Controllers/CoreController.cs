@@ -233,6 +233,8 @@ namespace Contensive.Processor.Controllers {
             "\\nustache.core.dll",
             "\\pipelines.sockts.unofficial.dll",
             "\\sixlabors.imagesharp.dll",
+            "\\skiasharp.dll",
+            "\\libskiasharp.dll",
             "\\stackexchange.redis.dll",
             "\\stubble.core.dll",
             "\\system.buffers.dll",
