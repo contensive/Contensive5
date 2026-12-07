@@ -32,7 +32,7 @@ namespace Contensive.Processor {
         //
         //====================================================================================================
         /// <summary>
-        /// Send one text message immediately and return the result with the provider message id. See TextMessageController.sendImmediate for the pipeline.
+        /// Send one text message immediately and return the result with the provider message id. See TextMessageController.SendImmediate for the pipeline.
         /// </summary>
         /// <param name="request"></param>
         /// <returns></returns>

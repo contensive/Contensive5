@@ -457,6 +457,7 @@ namespace Contensive.Processor.Controllers.EditControls {
         //
         public static string getMemberSelectEditor(CoreController core, string htmlName, int selectedRecordId, GroupModel group, bool readOnly, string htmlId, bool fieldRequired, string WhyReadOnlyMsg) {
             string EditorString = "";
+            int groupId = group?.id ?? 0;
             if (readOnly) {
                 //
                 // -- readOnly
@@ -476,7 +477,7 @@ namespace Contensive.Processor.Controllers.EditControls {
             } else {
                 //
                 // -- editable
-                EditorString += core.html.selectUserFromGroup(htmlName, selectedRecordId, group.id, "", fieldRequired ? "" : "None", htmlId, "select form-control");
+                EditorString += core.html.selectUserFromGroup(htmlName, selectedRecordId, groupId, "", fieldRequired ? "" : "None", htmlId, "select form-control");
                 if (selectedRecordId != 0) {
                     var selectedUser = DbBaseModel.create<PersonModel>(core.cpParent, selectedRecordId);
                     if (selectedUser == null) {
@@ -486,7 +487,11 @@ namespace Contensive.Processor.Controllers.EditControls {
                         EditorString += "&nbsp;[Edit <a TabIndex=-1 href=\"?af=4&cid=" + selectedUser.contentControlId + "&id=" + selectedRecordId + "\">" + HtmlController.encodeHtml(recordName) + "</a>]";
                     }
                 }
-                EditorString += "&nbsp;[Select from members of <a TabIndex=-1 href=\"?cid=" + ContentMetadataModel.getContentId(core, "groups") + "\">" + group.name + "</a>]";
+                if (group != null) {
+                    EditorString += $"&nbsp;[Select from members of <a TabIndex=-1 href=\"?cid={ContentMetadataModel.getContentId(core, "groups")}\">{group.name}</a>]";
+                } else {
+                    EditorString += "&nbsp;[Select from all contacts]";
+                }
             }
             return EditorString;
         }
@@ -498,12 +503,7 @@ namespace Contensive.Processor.Controllers.EditControls {
             if (groupId > 0) {
                 group = DbBaseModel.create<GroupModel>(core.cpParent, groupId);
             }
-            if (group == null && string.IsNullOrWhiteSpace(groupName)) {
-                //
-                // -- groupId invalid and groupname empty
-                return "No selection can be made because this Member Select field does not have a group assigned." + HtmlController.inputHidden(htmlName, groupId);
-            }
-            if (group == null) {
+            if (group == null && !string.IsNullOrWhiteSpace(groupName)) {
                 //
                 // -- groupId invalid but valid name
                 group = DbBaseModel.createByUniqueName<GroupModel>(core.cpParent, groupName);
@@ -515,6 +515,8 @@ namespace Contensive.Processor.Controllers.EditControls {
                     group.save(core.cpParent);
                 }
             }
+            //
+            // -- group may be null, which means list all active contacts
             return getMemberSelectEditor(core, htmlName, selectedRecordId, group, readOnly, htmlId, fieldRequired, WhyReadOnlyMsg);
         }
         //
@@ -523,12 +525,7 @@ namespace Contensive.Processor.Controllers.EditControls {
             if (!string.IsNullOrWhiteSpace(groupGuid)) {
                 group = DbBaseModel.create<GroupModel>(core.cpParent, groupGuid);
             }
-            if (group == null && string.IsNullOrWhiteSpace(groupName)) {
-                //
-                // -- groupGuid invalid and groupname empty
-                return string.Empty;
-            }
-            if (group == null) {
+            if (group == null && !string.IsNullOrWhiteSpace(groupName)) {
                 //
                 // -- groupGuid invalid but valid name
                 group = DbBaseModel.createByUniqueName<GroupModel>(core.cpParent, groupName);
@@ -540,6 +537,8 @@ namespace Contensive.Processor.Controllers.EditControls {
                     group.save(core.cpParent);
                 }
             }
+            //
+            // -- group may be null, which means list all active contacts
             return getMemberSelectEditor(core, htmlName, selectedRecordId, group, readOnly, htmlId, fieldRequired, WhyReadOnlyMsg);
         }
         //
