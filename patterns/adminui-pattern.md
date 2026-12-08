@@ -58,7 +58,7 @@ These properties control the overall appearance and behavior of the layout.
 | `isOuterContainer` | bool | false | Set true if this layout is not nested inside another layout. Adds the outer `#afw` div with styles and JavaScript |
 | `includeBodyPadding` | bool | false | Adds default padding around the body content area |
 | `includeBodyColor` | bool | false | Adds the default background color to the body content area |
-| `paginationPageSizeDefault` | int | 50 | Default number of rows per page. Set to 0 to disable pagination |
+| `paginationPageSizeDefault` | int | 50 | Initial number of rows per page before the user changes it via the gear icon. Set to 0 to disable pagination. Always use `paginationPageSize` (not this value) in your SQL query |
 | `paginationRecordAlias` | string | "records" | Replaces the word "records" in the pagination display (e.g., "47 records found") |
 | `allowDownloadButton` | bool | false | Shows a "Request Download" button that triggers CSV export |
 
@@ -280,7 +280,7 @@ Search is enabled automatically when `callbackAddonGuid` is set.
 
 ### Implementing Pagination
 
-The List LayoutBuilder supports built-in pagination. The layout handles the pagination UI automatically — the client program is responsible for setting the total record count, using the page number and page size in its SQL query, and providing the callback addon GUID so the layout can re-execute the addon on page changes.
+The List LayoutBuilder supports built-in pagination with a user-adjustable rows-per-page setting. The layout handles the pagination UI automatically — including page navigation links and a **gear icon** that lets the user change how many rows are displayed per page. The client program is responsible for setting the total record count, using the page number and page size in its SQL query, and providing the callback addon GUID so the layout can re-execute the addon on page changes.
 
 Pagination is enabled when `callbackAddonGuid` is set AND `recordCount` exceeds `paginationPageSize`.
 
@@ -289,10 +289,27 @@ Pagination is enabled when `callbackAddonGuid` is set AND `recordCount` exceeds 
 | Property | Type | Description |
 |---|---|---|
 | `paginationPageNumber` | int (read-only) | The current page number (1-based). Read this value and use it in your SQL OFFSET calculation |
-| `paginationPageSize` | int (read-only) | The effective number of rows per page. Defaults to `paginationPageSizeDefault` (50). During download requests, this returns 9,999,999 (all records) |
-| `paginationPageSizeDefault` | int | Set this to control rows per page. Default: 50 |
+| `paginationPageSize` | int (read-only) | **The effective rows per page — always use this in your SQL query.** This reflects the user's current choice (via the gear icon), falling back to `paginationPageSizeDefault` if the user hasn't changed it. During download requests, returns 9,999,999 (all records) |
+| `paginationPageSizeDefault` | int | The *initial* rows per page before the user changes it. Default: 50. Set to 0 to disable pagination |
 | `recordCount` | int | **You must set this.** Total number of records matching your query (before pagination). The layout uses this to calculate total pages and render navigation |
 | `paginationRecordAlias` | string | Replaces "records" in display text. Default: `"records"` |
+
+#### Records-Per-Page Gear Icon
+
+The pagination area includes a gear (cog) icon next to the page navigation links. When the user clicks it, a modal dialog opens where they can enter a custom rows-per-page value (1–1000). After clicking Apply, the list refreshes with the new page size and resets to page 1.
+
+**This feature is fully automatic — no addon code is required to enable it.** As long as `callbackAddonGuid` is set and pagination is active, the gear icon appears and works. The user's choice is persisted in a visit property keyed by the addon GUID (`AdminUIListPageSize_{callbackAddonGuid}`), so it survives page navigation and AJAX refreshes within the same visit.
+
+**Critical distinction: `paginationPageSizeDefault` vs. `paginationPageSize`**
+
+- `paginationPageSizeDefault` — Set this to your preferred initial page size. This is the value used *before* the user clicks the gear.
+- `paginationPageSize` — **Always read this for your SQL query.** It returns the *effective* page size: the user's gear selection if they've changed it, otherwise `paginationPageSizeDefault`. Never hardcode `paginationPageSizeDefault` in your SQL — doing so ignores the user's gear choice.
+
+The resolution order for `paginationPageSize` is:
+1. If this is a download request → 9,999,999 (all records)
+2. If the current request includes a `rowsPerPage` value (user just clicked Apply in the gear modal) → that value, persisted to the visit
+3. If a previous gear choice is saved in the visit property → that saved value
+4. Otherwise → `paginationPageSizeDefault` (default 50)
 
 #### `paginationReset()`
 
@@ -301,14 +318,16 @@ Forces pagination back to page 1. Call this when a filter changes so the user do
 #### Pagination Pattern
 
 1. **Set the callback GUID** so the layout can re-invoke your addon on page changes.
-2. **Run a COUNT query** to get the total record count and assign it to `layoutBuilder.recordCount`.
-3. **Run a SELECT query** using `layoutBuilder.paginationPageNumber` and `layoutBuilder.paginationPageSize` in a SQL `OFFSET...FETCH NEXT` clause.
-4. **Use `sortField`/`sortDirection`** in your `ORDER BY` clause, with a fallback default.
+2. **Optionally set `paginationPageSizeDefault`** to your preferred initial page size (defaults to 50).
+3. **Run a COUNT query** to get the total record count and assign it to `layoutBuilder.recordCount`.
+4. **Run a SELECT query** using `layoutBuilder.paginationPageNumber` and `layoutBuilder.paginationPageSize` in a SQL `OFFSET...FETCH NEXT` clause. Always use `paginationPageSize` (not `paginationPageSizeDefault`) so the user's gear selection is respected.
+5. **Use `sortField`/`sortDirection`** in your `ORDER BY` clause, with a fallback default.
 
 ```csharp
 var layoutBuilder = cp.AdminUI.CreateLayoutBuilderList();
 layoutBuilder.title = "Users";
 layoutBuilder.callbackAddonGuid = "{your-addon-guid}";
+layoutBuilder.paginationPageSizeDefault = 50; // optional, 50 is the default
 
 // -- get total record count (before pagination)
 string sqlCount = $"select count(*) from ccmembers where {sqlWhere}";
@@ -319,6 +338,7 @@ using (DataTable dt = cp.Db.ExecuteQuery(sqlCount)) {
 }
 
 // -- query with pagination
+// -- IMPORTANT: use paginationPageSize (not paginationPageSizeDefault) to respect the user's gear choice
 string sql = $@"
     select id, name, dateAdded
     from ccmembers
@@ -328,7 +348,7 @@ string sql = $@"
     FETCH NEXT {layoutBuilder.paginationPageSize} ROWS ONLY";
 ```
 
-The `OFFSET` is calculated as `(paginationPageNumber - 1) * paginationPageSize` because `paginationPageNumber` is 1-based. The layout automatically renders page navigation controls based on `recordCount` and `paginationPageSize`.
+The `OFFSET` is calculated as `(paginationPageNumber - 1) * paginationPageSize` because `paginationPageNumber` is 1-based. The layout automatically renders page navigation controls (including the gear icon) based on `recordCount` and `paginationPageSize`.
 
 ### Adding Filters to Reports
 
