@@ -78,10 +78,14 @@ namespace Contensive.Processor.Addons.Base {
                 cp.Db.ExecuteNonQuery("delete from ccaggregatefunctions where ccguid='{C8304551-7A85-400E-8DAC-DB3832A603DE}'");
                 //
                 // -- dashboard selection is now per-user via "Admin Nav Icon Dashboard" user property (default false = widget dashboard)
-
-            //
-            // -- 
-            return "ok";
+                //
+                // -- delete duplicate "Design Block Themes" CDef left from the old base collection GUID.
+                // The correct GUID is {8DB9D46E-2242-4A14-99FD-41B3FB3FFB5F} (from the Design Blocks collection).
+                // The old GUID {96F6273C-F61D-4D55-898F-5F3BF6148A7F} created a duplicate metadata entry.
+                cp.Db.ExecuteNonQuery("delete from ccContent where ccguid='{96F6273C-F61D-4D55-898F-5F3BF6148A7F}'");
+                //
+                // --
+                return "ok";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
                 return "ERROR, unexpected exception during OnInstallDiagnostics";

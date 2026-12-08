@@ -12,5 +12,11 @@ namespace Contensive.Models.Db {
         /// table definition
         /// </summary>
         public static DbBaseTableMetadataModel tableMetadata { get; } = new DbBaseTableMetadataModel("Design Block Themes", "ccDesignBlockThemes", "default", false);
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Optional CSS style declarations for this theme.
+        /// </summary>
+        public string styleDeclarations { get; set; }
     }
 }
