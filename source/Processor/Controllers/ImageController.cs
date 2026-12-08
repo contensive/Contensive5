@@ -319,7 +319,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- future actions will open this file. Verify it exists to prevent hard errors
                 if (!core.cdnFiles.fileExists(imageCdnPathFilename)) {
-                    logger.Error(new ArgumentException("Image.getBestFit called but source file not found, imagePathFilename [" + imageCdnPathFilename + "]"), $"{core.logCommonMessage}");
+                    logger.Warn($"{core.logCommonMessage},Image resize skipped because source file not found [{imageCdnPathFilename}]");
                     return imageCdnPathFilename.Replace(@"\", "/");
                 }
                 //
