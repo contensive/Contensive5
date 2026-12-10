@@ -255,7 +255,8 @@ namespace Contensive.Processor.Controllers {
                 idField = "id",
                 nameField = "name",
                 sortFieldList = "name,id",
-                sqlCriteria = contentSqlCriteria
+                sqlCriteria = contentSqlCriteria,
+                expires = core.dateTimeNowMockable.AddHours(24).ToString("yyyy-MM-dd'T'HH:mm:ss")
             };
             string tokenString = core.cpParent.JSON.Serialize(token);
             string tokenEncrypted = core.cpParent.Security.EncryptTwoWay(tokenString);

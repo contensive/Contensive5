@@ -824,6 +824,12 @@ namespace Contensive.Processor.Controllers.Build {
                         }
                         core.siteProperties.dataBuildVersion = "26.11.26.2";
                     }
+                    if (GenericController.versionIsOlder(DataBuildVersion, "26.12.9.1")) {
+                        //
+                        // -- delete deprecated Manual Query Tool addon (security risk: allows arbitrary SQL execution)
+                        core.db.executeNonQuery("delete from ccaggregatefunctions where ccguid='{06599137-B3F5-41E7-8D44-FC281D20DEEC}'");
+                        core.siteProperties.dataBuildVersion = "26.12.9.1";
+                    }
                     //
                     // -- Reload
                     core.cache.invalidateAll();

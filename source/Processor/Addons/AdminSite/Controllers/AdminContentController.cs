@@ -323,10 +323,6 @@ namespace Contensive.Processor.Addons.AdminSite {
                         //        content = ContentSchemaToolClass.get(cp.core);
                         //        break;
                         //    }
-                        //case AdminFormToolManualQuery: {
-                        //        content = ManualQueryXClass.get(cp);
-                        //        break;
-                        //    }
                         //case AdminFormToolDefineContentFieldsFromTable: {
                         //        content = DefineContentFieldsFromTableClass.get(cp.core);
                         //        break;
