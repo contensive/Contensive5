@@ -1,5 +1,6 @@
 ﻿using Contensive.Exceptions;
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -520,13 +521,21 @@ namespace Contensive.Processor.Controllers {
         //========================================================================
         /// <summary>
         /// V2 symmetric encryption with strengthened key derivation.
-        /// Uses per-app salt derived from SHA-256 of the private key, 600,000 PBKDF2 iterations, SHA-256.
+        /// Uses per-app salt derived from SHA-256 of the private key, 10,000 PBKDF2 iterations, SHA-256.
         /// Ciphertext is prefixed with version byte 0x02 to distinguish from V1.
         /// </summary>
         protected class CryptoV2 {
             protected CryptoV2() { }
             //
-            private const int Iterations = 600_000;
+            private const int Iterations = 10_000;
+            private const int KeySizeBits = 256;
+            private const int KeySizeBytes = KeySizeBits / 8;
+            //
+            /// <summary>
+            /// Cache derived AES keys by sharedSecret to avoid repeated PBKDF2 calls.
+            /// Key derivation is deterministic (same secret + same salt = same key), so caching is safe.
+            /// </summary>
+            private static readonly ConcurrentDictionary<string, byte[]> _keyCache = new();
             //
             /// <summary>
             /// Derive a per-app salt from the private key using SHA-256.
@@ -539,6 +548,17 @@ namespace Contensive.Processor.Controllers {
             }
             //
             /// <summary>
+            /// Get or derive the AES key for the given shared secret. Cached after first derivation.
+            /// </summary>
+            private static byte[] getKey(string sharedSecret) {
+                return _keyCache.GetOrAdd(sharedSecret, secret => {
+                    byte[] salt = deriveAppSalt(secret);
+                    using var kdf = new Rfc2898DeriveBytes(secret, salt, Iterations, HashAlgorithmName.SHA256);
+                    return kdf.GetBytes(KeySizeBytes);
+                });
+            }
+            //
+            /// <summary>
             /// V2 AES encryption with strengthened key derivation.
             /// Output format: version byte (0x02) + IV length (4 bytes) + IV + ciphertext, base64-encoded.
             /// </summary>
@@ -548,10 +568,8 @@ namespace Contensive.Processor.Controllers {
                 }
                 Aes aesAlg = null;
                 try {
-                    byte[] salt = deriveAppSalt(sharedSecret);
-                    using var key = new Rfc2898DeriveBytes(sharedSecret, salt, Iterations, HashAlgorithmName.SHA256);
                     aesAlg = Aes.Create();
-                    aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
+                    aesAlg.Key = getKey(sharedSecret);
                     ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
                     using (MemoryStream msEncrypt = new MemoryStream()) {
                         //
@@ -588,10 +606,8 @@ namespace Contensive.Processor.Controllers {
                         int versionByte = msDecrypt.ReadByte();
                         if (versionByte != 0x02) { return ""; }
                         //
-                        byte[] salt = deriveAppSalt(sharedSecret);
-                        using var key = new Rfc2898DeriveBytes(sharedSecret, salt, Iterations, HashAlgorithmName.SHA256);
                         aesAlg = Aes.Create();
-                        aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
+                        aesAlg.Key = getKey(sharedSecret);
                         aesAlg.IV = readByteArray(msDecrypt);
                         ICryptoTransform decryptor = aesAlg.CreateDecryptor(aesAlg.Key, aesAlg.IV);
                         using (CryptoStream csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read)) {
