@@ -3574,13 +3574,6 @@
     <BlockEditTools>Yes</BlockEditTools>
   </Addon>
 
-  <Addon Name="Manual Query Tool" Guid="{06599137-B3F5-41E7-8D44-FC281D20DEEC}" Type="Tool">
-    <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.ManualQueryXClass]]></DotNetClass>
-    <Admin>Yes</Admin>
-		<Category><![CDATA[Advanced]]></Category>
-    <BlockEditTools>Yes</BlockEditTools>
-  </Addon>
-
   <Addon Name="Define Content Fields From Table Tool" Guid="{AA3E64FB-41A0-45E1-81D6-9B821E56D844}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.DefineContentFieldsFromTableClass]]></DotNetClass>
     <Admin>Yes</Admin>
