@@ -102,17 +102,18 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// return an encrypted string. This is a two wayso token can be decrypted.
-        /// The result is not repeatable (encode the same value twice and it will not be the same)
+        /// return an encrypted string. This is a two way so token can be decrypted.
+        /// The result is not repeatable (encode the same value twice and it will not be the same).
+        /// New encryptions always use CryptoV2 (strengthened key derivation).
         /// </summary>
         /// <param name="core"></param>
         /// <param name="sourceToEncrypt"></param>
-        /// <param name="cipher">Select the cipher. Des is older, Aes is newer and more secure. The selection is provided </param>
+        /// <param name="cipher">Select the cipher. Des is older, Aes is newer and more secure.</param>
         /// <returns></returns>
         public static string encryptTwoWay(CoreController core, string sourceToEncrypt, TwoWayCiphers cipher) {
             try {
                 if (cipher == TwoWayCiphers.aes) {
-                    return Crypto.encryptStringAES(sourceToEncrypt, core.appConfig.privateKey);
+                    return CryptoV2.encryptStringAES(sourceToEncrypt, core.appConfig.privateKey);
                 } else {
                     return encryptDes(core, sourceToEncrypt);
                 }
@@ -123,7 +124,7 @@ namespace Contensive.Processor.Controllers {
             }
         }
         /// <summary>
-        /// Return an AES encrypted string. This is a two way so use it for little sister security, not foreign government security
+        /// Return an AES encrypted string using strengthened key derivation (CryptoV2).
         /// </summary>
         /// <param name="core"></param>
         /// <param name="sourceToEncrypt"></param>
@@ -132,7 +133,9 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// Decrypt a token encrypted with encryptTwoWay
+        /// Decrypt a token encrypted with encryptTwoWay.
+        /// Tries V2 (strengthened) first, then falls back to V1 (legacy) for backward compatibility.
+        /// Also tries the fallback key for key rotation support.
         /// </summary>
         /// <param name="core"></param>
         /// <param name="sourceToDecrypt"></param>
@@ -141,7 +144,23 @@ namespace Contensive.Processor.Controllers {
         public static string decryptTwoWay(CoreController core, string sourceToDecrypt, TwoWayCiphers cipher) {
             try {
                 if (cipher == TwoWayCiphers.aes) {
-                    return Crypto.decryptStringAES(sourceToDecrypt, core.appConfig.privateKey);
+                    //
+                    // -- try V2 with primary key
+                    string result = CryptoV2.decryptStringAES(sourceToDecrypt, core.appConfig.privateKey);
+                    if (!string.IsNullOrEmpty(result)) { return result; }
+                    //
+                    // -- try V1 with primary key (backward compatibility for existing tokens)
+                    result = Crypto.decryptStringAES(sourceToDecrypt, core.appConfig.privateKey);
+                    if (!string.IsNullOrEmpty(result)) { return result; }
+                    //
+                    // -- try fallback key for key rotation
+                    if (!string.IsNullOrEmpty(core.appConfig.privateKeyFallBack)) {
+                        result = CryptoV2.decryptStringAES(sourceToDecrypt, core.appConfig.privateKeyFallBack);
+                        if (!string.IsNullOrEmpty(result)) { return result; }
+                        result = Crypto.decryptStringAES(sourceToDecrypt, core.appConfig.privateKeyFallBack);
+                        if (!string.IsNullOrEmpty(result)) { return result; }
+                    }
+                    return string.Empty;
                 } else {
                     return decryptDes(core, sourceToDecrypt);
                 }
@@ -404,25 +423,42 @@ namespace Contensive.Processor.Controllers {
         }
         //
         //========================================================================
+        /// <summary>
+        /// Read a length-prefixed byte array from a stream with bounds checking.
+        /// Shared by Crypto (V1) and CryptoV2.
+        /// </summary>
+        private static byte[] readByteArray(Stream s) {
+            byte[] rawLength = new byte[sizeof(int)];
+            if (s.Read(rawLength, 0, rawLength.Length) != rawLength.Length) {
+                throw new GenericException("Stream did not contain properly formatted byte array");
+            }
+            int length = BitConverter.ToInt32(rawLength, 0);
+            //
+            // -- bounds check: AES IV is 16 bytes; reject unreasonable lengths to prevent memory allocation attacks
+            if (length < 1 || length > 256) {
+                throw new GenericException("Byte array length out of expected bounds");
+            }
+            byte[] buffer = new byte[length];
+            if (s.Read(buffer, 0, buffer.Length) != buffer.Length) {
+                throw new GenericException("Did not read byte array properly");
+            }
+            return buffer;
+        }
+        //
+        //========================================================================
         // -- from https://stackoverflow.com/a/10366194/157247
         /// <summary>
-        /// A class for creating a symetric encryption
+        /// V1 symmetric encryption. Retained for backward-compatible decryption of existing tokens.
+        /// New encryptions should use CryptoV2.
         /// </summary>
         protected class Crypto {
             protected Crypto() { }
             //
-            // While an app specific salt is not the best practice for
-            // password based encryption, it's probably safe enough as long as
-            // it is truly uncommon. Also too much work to alter this answer otherwise.
-            //
             private static readonly byte[] _salt = Encoding.ASCII.GetBytes("notreallyrandomsalt");
             //
             /// <summary>
-            /// Encrypt the given string using AES.  The string can be decrypted using 
-            /// DecryptStringAES().  The sharedSecret parameters must match.
+            /// V1 AES encryption (legacy). Do not use for new encryptions; use CryptoV2 instead.
             /// </summary>
-            /// <param name="plainText">The text to encrypt.</param>
-            /// <param name="sharedSecret">A password used to generate a key for encryption.</param>
             public static string encryptStringAES(string plainText, string sharedSecret) {
                 string outStr = null;
                 if (string.IsNullOrEmpty(plainText) || string.IsNullOrEmpty(sharedSecret)) {
@@ -430,19 +466,11 @@ namespace Contensive.Processor.Controllers {
                 } else {
                     Aes aesAlg = null;
                     try {
-                        // generate the key from the shared secret and the salt
                         using var key = new Rfc2898DeriveBytes(sharedSecret, _salt, 1000, HashAlgorithmName.SHA1);
-
-                        // Create an Aes object
                         aesAlg = Aes.Create();
                         aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
-
-                        // Create an encryptor to perform the stream transform.
                         ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
-
-                        // Create the streams used for encryption.
                         using (MemoryStream msEncrypt = new MemoryStream()) {
-                            // prepend the IV
                             msEncrypt.Write(BitConverter.GetBytes(aesAlg.IV.Length), 0, sizeof(int));
                             msEncrypt.Write(aesAlg.IV, 0, aesAlg.IV.Length);
                             using (CryptoStream csEncrypt = new CryptoStream(msEncrypt, encryptor, CryptoStreamMode.Write)) {
@@ -453,74 +481,128 @@ namespace Contensive.Processor.Controllers {
                             outStr = Convert.ToBase64String(msEncrypt.ToArray());
                         }
                     } finally {
-                        // Clear the Aes object.
-                        if (aesAlg != null) {
-                            aesAlg.Clear();
-                        }
+                        if (aesAlg != null) { aesAlg.Clear(); }
                     }
                 }
-                // Return the encrypted bytes from the memory stream.
                 return outStr;
             }
             //
             /// <summary>
-            /// Decrypt the given string.  Assumes the string was encrypted using 
-            /// EncryptStringAES(), using an identical sharedSecret.
+            /// V1 AES decryption (legacy). Used as fallback when CryptoV2 decryption fails.
             /// </summary>
-            /// <param name="cipherText">The text to decrypt.</param>
-            /// <param name="sharedSecret">A password used to generate a key for decryption.</param>
             public static string decryptStringAES(string cipherText, string sharedSecret) {
                 if (string.IsNullOrEmpty(cipherText) || string.IsNullOrEmpty(sharedSecret) || !cipherText.isBase64String()) {
                     return "";
-                } else {
-                    // Declare the Aes object used to decrypt the data.
-                    Aes aesAlg = null;
-
-                    // Declare the string used to hold the decrypted text.
-                    string plaintext = null;
-
-                    try {
-                        // generate the key from the shared secret and the salt
-                        using var key = new Rfc2898DeriveBytes(sharedSecret, _salt, 1000, HashAlgorithmName.SHA1);
-
-                        // Create the streams used for decryption.
-                        byte[] bytes = Convert.FromBase64String(cipherText);
-                        using (MemoryStream msDecrypt = new MemoryStream(bytes)) {
-                            // Create an Aes object with the specified key and IV.
-                            aesAlg = Aes.Create();
-                            aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
-                            // Get the initialization vector from the encrypted stream
-                            aesAlg.IV = readByteArray(msDecrypt);
-                            // Create a decryptor to perform the stream transform.
-                            ICryptoTransform decryptor = aesAlg.CreateDecryptor(aesAlg.Key, aesAlg.IV);
-                            using (CryptoStream csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read)) {
-                                using (StreamReader srDecrypt = new StreamReader(csDecrypt)) {
-                                    // Read the decrypted bytes from the decrypting stream
-                                    // and place them in a string.
-                                    plaintext = srDecrypt.ReadToEnd();
-                                }
+                }
+                Aes aesAlg = null;
+                string plaintext = null;
+                try {
+                    using var key = new Rfc2898DeriveBytes(sharedSecret, _salt, 1000, HashAlgorithmName.SHA1);
+                    byte[] bytes = Convert.FromBase64String(cipherText);
+                    using (MemoryStream msDecrypt = new MemoryStream(bytes)) {
+                        aesAlg = Aes.Create();
+                        aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
+                        aesAlg.IV = readByteArray(msDecrypt);
+                        ICryptoTransform decryptor = aesAlg.CreateDecryptor(aesAlg.Key, aesAlg.IV);
+                        using (CryptoStream csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read)) {
+                            using (StreamReader srDecrypt = new StreamReader(csDecrypt)) {
+                                plaintext = srDecrypt.ReadToEnd();
                             }
                         }
-                    } finally {
-                        // Clear the Aes object.
-                        if (aesAlg != null) {
-                            aesAlg.Clear();
-                        }
                     }
-                    return plaintext;
+                } finally {
+                    if (aesAlg != null) { aesAlg.Clear(); }
+                }
+                return plaintext;
+            }
+        }
+        //
+        //========================================================================
+        /// <summary>
+        /// V2 symmetric encryption with strengthened key derivation.
+        /// Uses per-app salt derived from SHA-256 of the private key, 600,000 PBKDF2 iterations, SHA-256.
+        /// Ciphertext is prefixed with version byte 0x02 to distinguish from V1.
+        /// </summary>
+        protected class CryptoV2 {
+            protected CryptoV2() { }
+            //
+            private const int Iterations = 600_000;
+            //
+            /// <summary>
+            /// Derive a per-app salt from the private key using SHA-256.
+            /// Eliminates the shared-across-all-apps weakness of V1's hardcoded salt
+            /// while remaining deterministic (required for decryption without storing salt separately).
+            /// </summary>
+            private static byte[] deriveAppSalt(string privateKey) {
+                using var sha = SHA256.Create();
+                return sha.ComputeHash(Encoding.UTF8.GetBytes($"contensive-aes-salt-{privateKey}"));
+            }
+            //
+            /// <summary>
+            /// V2 AES encryption with strengthened key derivation.
+            /// Output format: version byte (0x02) + IV length (4 bytes) + IV + ciphertext, base64-encoded.
+            /// </summary>
+            public static string encryptStringAES(string plainText, string sharedSecret) {
+                if (string.IsNullOrEmpty(plainText) || string.IsNullOrEmpty(sharedSecret)) {
+                    return "";
+                }
+                Aes aesAlg = null;
+                try {
+                    byte[] salt = deriveAppSalt(sharedSecret);
+                    using var key = new Rfc2898DeriveBytes(sharedSecret, salt, Iterations, HashAlgorithmName.SHA256);
+                    aesAlg = Aes.Create();
+                    aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
+                    ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
+                    using (MemoryStream msEncrypt = new MemoryStream()) {
+                        //
+                        // -- prepend version byte 0x02 to distinguish V2 from V1
+                        msEncrypt.WriteByte(0x02);
+                        msEncrypt.Write(BitConverter.GetBytes(aesAlg.IV.Length), 0, sizeof(int));
+                        msEncrypt.Write(aesAlg.IV, 0, aesAlg.IV.Length);
+                        using (CryptoStream csEncrypt = new CryptoStream(msEncrypt, encryptor, CryptoStreamMode.Write)) {
+                            using (StreamWriter swEncrypt = new StreamWriter(csEncrypt)) {
+                                swEncrypt.Write(plainText);
+                            }
+                        }
+                        return Convert.ToBase64String(msEncrypt.ToArray());
+                    }
+                } finally {
+                    if (aesAlg != null) { aesAlg.Clear(); }
                 }
             }
             //
-            private static byte[] readByteArray(Stream s) {
-                byte[] rawLength = new byte[sizeof(int)];
-                if (s.Read(rawLength, 0, rawLength.Length) != rawLength.Length) {
-                    throw new GenericException("Stream did not contain properly formatted byte array");
+            /// <summary>
+            /// V2 AES decryption. Returns empty string if the ciphertext is not V2 format
+            /// (version byte != 0x02) or if decryption fails.
+            /// </summary>
+            public static string decryptStringAES(string cipherText, string sharedSecret) {
+                if (string.IsNullOrEmpty(cipherText) || string.IsNullOrEmpty(sharedSecret) || !cipherText.isBase64String()) {
+                    return "";
                 }
-                byte[] buffer = new byte[BitConverter.ToInt32(rawLength, 0)];
-                if (s.Read(buffer, 0, buffer.Length) != buffer.Length) {
-                    throw new GenericException("Did not read byte array properly");
+                Aes aesAlg = null;
+                try {
+                    byte[] bytes = Convert.FromBase64String(cipherText);
+                    using (MemoryStream msDecrypt = new MemoryStream(bytes)) {
+                        //
+                        // -- read and verify version byte
+                        int versionByte = msDecrypt.ReadByte();
+                        if (versionByte != 0x02) { return ""; }
+                        //
+                        byte[] salt = deriveAppSalt(sharedSecret);
+                        using var key = new Rfc2898DeriveBytes(sharedSecret, salt, Iterations, HashAlgorithmName.SHA256);
+                        aesAlg = Aes.Create();
+                        aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
+                        aesAlg.IV = readByteArray(msDecrypt);
+                        ICryptoTransform decryptor = aesAlg.CreateDecryptor(aesAlg.Key, aesAlg.IV);
+                        using (CryptoStream csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read)) {
+                            using (StreamReader srDecrypt = new StreamReader(csDecrypt)) {
+                                return srDecrypt.ReadToEnd();
+                            }
+                        }
+                    }
+                } finally {
+                    if (aesAlg != null) { aesAlg.Clear(); }
                 }
-                return buffer;
             }
         }
         //

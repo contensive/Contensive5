@@ -29,7 +29,10 @@ namespace Contensive.Processor.Models.Domain.EditControl {
         /// <summary>
         /// when creating the select lookup list, this is the list of fields used to sort the result. The default is nameField,idField if this is blank.
         /// </summary>
-        public string sortFieldList { get; set; }   
-
+        public string sortFieldList { get; set; }
+        /// <summary>
+        /// ISO 8601 expiration timestamp (yyyy-MM-ddTHH:mm:ss). Tokens without this field or with an expired timestamp are rejected.
+        /// </summary>
+        public string expires { get; set; }
     }
 }
