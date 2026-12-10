@@ -54,6 +54,14 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                     };
                 }
                 //
+                // -- check if the token has expired (24-hour TTL, backward-compatible with pre-existing records)
+                if (verificationRecord.expires != DateTime.MinValue && verificationRecord.expires < DateTime.Now) {
+                    return new SubmitCustomBlockingRegistrationReturnObj {
+                        success = false,
+                        errorMessage = "This verification link has expired. Please request a new one."
+                    };
+                }
+                //
                 // -- get the verified email from the server-side record (never trust POST data)
                 string verifiedEmail = verificationRecord.emailSentTo;
                 if (string.IsNullOrEmpty(verifiedEmail)) {

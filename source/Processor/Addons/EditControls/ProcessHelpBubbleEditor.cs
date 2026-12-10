@@ -15,8 +15,9 @@ namespace Contensive.Processor.Addons.EditControls {
             string result = "";
             try {
                 CoreController core = ((CPClass)cp).core;
-                //
-                core.html.processHelpBubbleEditor();
+                if (core.session.isAuthenticatedAdmin()) {
+                    core.html.processHelpBubbleEditor();
+                }
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
             }

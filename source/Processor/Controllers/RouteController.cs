@@ -650,11 +650,6 @@ namespace Contensive.Processor.Controllers {
                             (new Contensive.Processor.Addons.Primitives.processFormToolsPanelClass()).Execute(core.cpParent);
                             return;
                         }
-                    case FormTypeActiveEditor: {
-                            //
-                            (new Contensive.Processor.Addons.EditControls.ProcessActiveEditorClass()).Execute(core.cpParent);
-                            return;
-                        }
                     case FormTypeSiteStyleEditor: {
                             //
                             (new Contensive.Processor.Addons.EditControls.ProcessSiteStyleEditorClass()).Execute(core.cpParent);

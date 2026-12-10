@@ -26,7 +26,9 @@ namespace Contensive.Processor.Addons.Tools {
         /// <param name="cp"></param>
         /// <returns></returns>
         public override object Execute(Contensive.BaseClasses.CPBaseClass cpBase) {
-            return get((CPClass)cpBase);
+            var cp = (CPClass)cpBase;
+            if (!cp.core.session.isAuthenticatedAdmin()) { return AdminUIController.getFormBodyAdminOnly(); }
+            return get(cp);
         }
         //
         //====================================================================================================

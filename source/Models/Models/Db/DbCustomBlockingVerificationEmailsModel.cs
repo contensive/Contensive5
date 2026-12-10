@@ -12,5 +12,7 @@ namespace Contensive.Models.Db
         public static DbBaseTableMetadataModel tableMetadata { get; } = new DbBaseTableMetadataModel("Custom Blocking Verification Emails", "ccCustomBlockingVerificationEmails", "default", false);
         public string emailSentTo { get; set; }
         public bool used { get; set; }
+        public DateTime expires { get; set; }
+        public string requestIp { get; set; }
     }
 }

@@ -514,9 +514,6 @@ namespace Contensive.Processor {
         // --------------------------------------------------------------------------------------------------------------------------
         //
         internal const string FormTypeToolsPanel = "do30a8vl29";
-        internal const string FormTypeActiveEditor = "l1gk70al9n";
-        internal const string FormTypeImageSelector = "ila9c5s01m";
-        internal const string FormTypeMyProfile = "89aLi180j5";
         internal const string FormTypeLogin = "login";
         internal const string FormTypePasswordRecovery = "lk0q56am09";
         internal const string FormTypeLoginByEmailOtpRequest = "otpEmailReq01";
@@ -525,33 +522,13 @@ namespace Contensive.Processor {
         internal const string FormTypeLoginByEmailOtpCancel = "otpEmailCnl01";
         internal const string FormTypeRegister = "6df38abv00";
         internal const string FormTypeHelpBubbleEditor = "9df019d77sA";
-        internal const string FormTypeAddonSettingsEditor = "4ed923aFGw9d";
-        internal const string FormTypeAddonStyleEditor = "ar5028jklkfd0s";
         internal const string FormTypeSiteStyleEditor = "fjkq4w8794kdvse";
         //
         // --------------------------------------------------------------------------------------------------------------------------
-        //   Hardcoded profile form const
-        // --------------------------------------------------------------------------------------------------------------------------
-        //
-        internal const string rnMyProfileTopics = "profileTopics";
-        //
-        // --------------------------------------------------------------------------------------------------------------------------
-        // Legacy - replaced with HardCodedPages
-        //   Intercept Page Strategy
-        //
-        //       RequestnameInterceptpage = InterceptPage number from the input stream
-        //       InterceptPage = Global variant with RequestnameInterceptpage value read during early Init
-        //
-        //       Intercept pages are complete pages that appear instead of what
-        //       the physical page calls.
+        // Legacy - ResourceLibrary intercept still referenced in admin JavaScript
         // --------------------------------------------------------------------------------------------------------------------------
         //
         internal const string LegacyInterceptPageSNResourceLibrary = "s033l8dm15";
-        internal const string LegacyInterceptPageSNSiteExplorer = "kdif3318sd";
-        internal const string LegacyInterceptPageSNImageUpload = "ka983lm039";
-        internal const string LegacyInterceptPageSNMyProfile = "k09ddk9105";
-        internal const string LegacyInterceptPageSNLogin = "6ge42an09a";
-        internal const string LegacyInterceptPageSNUploadEditor = "k0hxp2aiOZ";
         //
         // --------------------------------------------------------------------------------------------------------------------------
         // Ajax functions intercepted during init, answered and response closed
@@ -581,7 +558,6 @@ namespace Contensive.Processor {
         internal const string HardCodedPageLogoutLogin = "logoutlogin";
         internal const string HardCodedPageLogout = "logout";
         internal const string HardCodedPageSiteExplorer = "siteexplorer";
-        internal const string HardCodedPageNewOrder = "neworderpage";
         internal const string HardCodedPageRedirect = "redirect";
         internal const string HardCodedPageExportAscii = "exportascii";
         internal const string HardCodedPageLoginByEmailOtp = "loginbyemailotp";
@@ -752,7 +728,6 @@ namespace Contensive.Processor {
         internal const string ButtonCreateDuplicate = "Create Duplicate";
         internal const string ButtonActivate = "Activate";
         internal const string ButtonDeactivate = "Deactivate";
-        internal const string ButtonOpenActiveEditor = "Active Edit";
         internal const string ButtonSetHTMLEdit = "Edit WYSIWYG";
         internal const string ButtonSetTextEdit = "Edit HTML";
         internal const string ButtonRefresh = "Refresh";

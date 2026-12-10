@@ -27,11 +27,13 @@ public class CustomBlockingSecurityTests {
     // SubmitCustomBlockingEmailVerification + PageManagerController token rendering)
     //====================================================================================================
     //
-    private static string createVerificationToken(CPClass cp, string email) {
+    private static string createVerificationToken(CPClass cp, string email, DateTime? expires = null) {
         var record = DbBaseModel.addDefault<DbCustomBlockingVerificationEmailsModel>(cp);
         record.emailSentTo = email;
         record.name = $"Test verification for {email}";
         record.used = false;
+        record.expires = expires ?? DateTime.Now.AddHours(24);
+        record.requestIp = "127.0.0.1";
         record.save(cp);
         string encrypted = cp.Security.EncryptTwoWay(record.ccguid);
         var encodedBytes = System.Text.Encoding.UTF8.GetBytes(encrypted);
@@ -712,6 +714,270 @@ public class CustomBlockingSecurityTests {
             // assert
             Assert.IsFalse(result.success, "Registration without name should fail");
             Assert.IsTrue(result.errorMessage.Contains("name"), "Error should mention name requirement");
+        }
+    }
+
+    //
+    //====================================================================================================
+    //  EMAIL VERIFICATION ENDPOINT TESTS
+    //====================================================================================================
+    //
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Email verification rejects invalid email format (not a valid address).
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_EmailVerification_RejectsInvalidEmailFormat() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange -- invalid email format
+            cp.Doc.SetProperty("email", "not-an-email");
+            //
+            // act
+            var addon = new SubmitCustomBlockingEmailVerification();
+            var result = addon.Execute(cp) as SubmitCustomBlockingEmailVerification.SubmitCustomBlockingEmailVerificationReturnObj;
+            //
+            // assert
+            Assert.IsNotNull(result);
+            Assert.IsFalse(result.success, "Invalid email format should be rejected");
+            Assert.IsTrue(result.errorMessage.Contains("valid email"), "Error should mention valid email");
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Email verification rejects empty email.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_EmailVerification_RejectsBlankEmail() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange -- empty email
+            cp.Doc.SetProperty("email", "");
+            //
+            // act
+            var addon = new SubmitCustomBlockingEmailVerification();
+            var result = addon.Execute(cp) as SubmitCustomBlockingEmailVerification.SubmitCustomBlockingEmailVerificationReturnObj;
+            //
+            // assert
+            Assert.IsNotNull(result);
+            Assert.IsFalse(result.success, "Blank email should be rejected");
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Email verification rate limits by email address. After exceeding the per-email
+    /// threshold, further requests for the same email are rejected.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_EmailVerification_RateLimitsByEmail() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange -- set a low rate limit for testing and seed records
+            string testEmail = $"ratelimit-{cp.Utils.GetRandomInteger()}@test.com";
+            int rateLimit = cp.Site.GetInteger("VerificationMaxSendsPerHour", 5);
+            //
+            // seed the database with enough recent verification records to hit the limit
+            for (int i = 0; i < rateLimit; i++) {
+                var record = DbBaseModel.addDefault<DbCustomBlockingVerificationEmailsModel>(cp);
+                record.emailSentTo = testEmail;
+                record.name = $"Rate limit seed {i}";
+                record.used = false;
+                record.expires = DateTime.Now.AddHours(24);
+                record.requestIp = "127.0.0.1";
+                record.save(cp);
+            }
+            //
+            // act -- the next request should be rate limited
+            cp.Doc.SetProperty("email", testEmail);
+            var addon = new SubmitCustomBlockingEmailVerification();
+            var result = addon.Execute(cp) as SubmitCustomBlockingEmailVerification.SubmitCustomBlockingEmailVerificationReturnObj;
+            //
+            // assert
+            Assert.IsNotNull(result);
+            Assert.IsFalse(result.success, "Request exceeding email rate limit should be rejected");
+            Assert.IsTrue(result.errorMessage.Contains("Too many"), "Error should mention rate limiting");
+        }
+    }
+
+    //
+    //====================================================================================================
+    //  TOKEN EXPIRATION TESTS
+    //====================================================================================================
+    //
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Registration form rejects an expired verification token.
+    /// An old captured token must not work after the 24-hour window.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_Registration_RejectsExpiredToken() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange -- create a token that expired 1 hour ago
+            string testEmail = $"expired-{cp.Utils.GetRandomInteger()}@test.com";
+            string token = createVerificationToken(cp, testEmail, DateTime.Now.AddHours(-1));
+            cp.User.Logout();
+            //
+            // act
+            cp.Doc.SetProperty("token", token);
+            cp.Doc.SetProperty("email", testEmail);
+            cp.Doc.SetProperty("firstname", "Test");
+            cp.Doc.SetProperty("lastname", "User");
+            cp.Doc.SetProperty("password", TestController.getRandomPassword(cp));
+            cp.Doc.SetProperty("userName", $"testuser{cp.Utils.GetRandomInteger()}");
+            var addon = new SubmitCustomBlockingRegistrationForm();
+            var result = addon.Execute(cp) as SubmitCustomBlockingRegistrationForm.SubmitCustomBlockingRegistrationReturnObj;
+            //
+            // assert
+            Assert.IsNotNull(result);
+            Assert.IsFalse(result.success, "Expired token should be rejected");
+            Assert.IsTrue(result.errorMessage.Contains("expired"), "Error should mention expiration");
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Registration form accepts a valid non-expired token (normal happy path with expiration).
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_Registration_AcceptsValidNonExpiredToken() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            int createdUserId = 0;
+            try {
+                // arrange -- token that expires in 24 hours (future)
+                string testEmail = $"valid-{cp.Utils.GetRandomInteger()}@test.com";
+                string token = createVerificationToken(cp, testEmail, DateTime.Now.AddHours(24));
+                cp.User.Logout();
+                //
+                cp.Doc.SetProperty("token", token);
+                cp.Doc.SetProperty("email", testEmail);
+                cp.Doc.SetProperty("firstname", "Valid");
+                cp.Doc.SetProperty("lastname", "User");
+                cp.Doc.SetProperty("password", TestController.getRandomPassword(cp));
+                cp.Doc.SetProperty("userName", $"validuser{cp.Utils.GetRandomInteger()}");
+                //
+                // act
+                var addon = new SubmitCustomBlockingRegistrationForm();
+                var result = addon.Execute(cp) as SubmitCustomBlockingRegistrationForm.SubmitCustomBlockingRegistrationReturnObj;
+                //
+                // assert
+                Assert.IsTrue(result.success, "Valid non-expired token should succeed");
+                createdUserId = cp.User.Id;
+            } finally {
+                if (createdUserId > 0) {
+                    DbBaseModel.delete<PersonModel>(cp, createdUserId);
+                }
+            }
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Legacy verification records created before the expires field was added (DateTime.MinValue)
+    /// should still be accepted for backward compatibility.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_Registration_AcceptsLegacyTokenWithoutExpiration() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            int createdUserId = 0;
+            try {
+                // arrange -- create a record with default DateTime (simulating pre-migration record)
+                string testEmail = $"legacy-{cp.Utils.GetRandomInteger()}@test.com";
+                var record = DbBaseModel.addDefault<DbCustomBlockingVerificationEmailsModel>(cp);
+                record.emailSentTo = testEmail;
+                record.name = $"Legacy verification for {testEmail}";
+                record.used = false;
+                // expires left at default DateTime.MinValue (legacy behavior)
+                record.save(cp);
+                string encrypted = cp.Security.EncryptTwoWay(record.ccguid);
+                var encodedBytes = System.Text.Encoding.UTF8.GetBytes(encrypted);
+                string token = System.Convert.ToBase64String(encodedBytes);
+                cp.User.Logout();
+                //
+                cp.Doc.SetProperty("token", token);
+                cp.Doc.SetProperty("email", testEmail);
+                cp.Doc.SetProperty("firstname", "Legacy");
+                cp.Doc.SetProperty("lastname", "User");
+                cp.Doc.SetProperty("password", TestController.getRandomPassword(cp));
+                cp.Doc.SetProperty("userName", $"legacyuser{cp.Utils.GetRandomInteger()}");
+                //
+                // act
+                var addon = new SubmitCustomBlockingRegistrationForm();
+                var result = addon.Execute(cp) as SubmitCustomBlockingRegistrationForm.SubmitCustomBlockingRegistrationReturnObj;
+                //
+                // assert -- legacy tokens without expiration should still work
+                Assert.IsTrue(result.success, "Legacy token without expiration should succeed");
+                createdUserId = cp.User.Id;
+            } finally {
+                if (createdUserId > 0) {
+                    DbBaseModel.delete<PersonModel>(cp, createdUserId);
+                }
+            }
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// The email verification step should NOT create a user record before the email is verified.
+    /// Ghost account prevention: calling SubmitCustomBlockingEmailVerification with a new email
+    /// must not insert a row into ccmembers.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_EmailVerification_DoesNotCreateUserBeforeVerification() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange -- use a unique email that does not exist in ccmembers
+            string testEmail = $"ghost-{cp.Utils.GetRandomInteger()}@test.com";
+            //
+            // verify no user exists with this email before the test
+            int userCountBefore = 0;
+            using (var cs = cp.CSNew()) {
+                if (cs.OpenSQL($"select count(*) as cnt from ccmembers where email={cp.Db.EncodeSQLText(testEmail)}")) {
+                    userCountBefore = cs.GetInteger("cnt");
+                }
+            }
+            Assert.AreEqual(0, userCountBefore, "No user should exist before test");
+            //
+            // act -- call the email verification addon
+            cp.Doc.SetProperty("email", testEmail);
+            var addon = new SubmitCustomBlockingEmailVerification();
+            addon.Execute(cp);
+            //
+            // assert -- no user should have been created
+            int userCountAfter = 0;
+            using (var cs = cp.CSNew()) {
+                if (cs.OpenSQL($"select count(*) as cnt from ccmembers where email={cp.Db.EncodeSQLText(testEmail)}")) {
+                    userCountAfter = cs.GetInteger("cnt");
+                }
+            }
+            Assert.AreEqual(0, userCountAfter, "No user should be created before email is verified");
         }
     }
 }
