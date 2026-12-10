@@ -9,5 +9,6 @@ namespace Contensive.Processor.Views
     public class CustomBlockingRegistrationFormViewModel
     {
         public string userEmail { get; set; }
+        public string token { get; set; }
     }
 }

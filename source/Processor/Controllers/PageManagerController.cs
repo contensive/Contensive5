@@ -800,6 +800,7 @@ namespace Contensive.Processor.Controllers {
                                             // -- not authenticated and valid token
                                             var registrationFormViewModel = new CustomBlockingRegistrationFormViewModel();
                                             registrationFormViewModel.userEmail = verificationEmailRecord.emailSentTo;
+                                            registrationFormViewModel.token = encryptedToken;
                                             var layout = core.cpParent.Layout.GetLayout(Constants.layoutCustomBlockingRegistrationGuid, Constants.layoutCustomBlockingRegistrationName, Constants.layoutCustomBlockingRegistrationCdnPathFilename);
                                             result = core.cpParent.Mustache.Render(layout, registrationFormViewModel);
                                             break;

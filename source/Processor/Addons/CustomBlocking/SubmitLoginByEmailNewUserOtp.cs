@@ -54,6 +54,18 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                     };
                 }
                 //
+                // -- block admin/developer accounts from OTP login by checking the email
+                int existingUserId = LoginByEmailOtpController.findUserIdByEmail(cp, emailInput);
+                if (existingUserId > 0) {
+                    var existingUser = DbBaseModel.create<PersonModel>(cp, existingUserId);
+                    if (existingUser != null && (existingUser.admin || existingUser.developer)) {
+                        return new SubmitLoginByEmailNewUserOtpResult {
+                            success = false,
+                            errorMessage = "Admin and developer accounts require password login."
+                        };
+                    }
+                }
+                //
                 // -- check if the current session user already has an email
                 int currentUserId = cp.User.Id;
                 string currentUserEmail = "";

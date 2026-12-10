@@ -41,7 +41,10 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                     }
                 }
                 //
-                //create new email verification record 
+                // -- invalidate any existing unused verification records for this email
+                cp.Db.ExecuteNonQuery($"update ccCustomBlockingVerificationEmails set used=1 where emailSentTo={cp.Db.EncodeSQLText(emailInput)} and (used=0 or used is null)");
+                //
+                //create new email verification record
                 var newVerificationEmailRecord = DbBaseModel.addDefault<DbCustomBlockingVerificationEmailsModel>(cp);
                 newVerificationEmailRecord.emailSentTo = emailInput;
                 newVerificationEmailRecord.name = $"Email Verification sent to {emailInput}";
