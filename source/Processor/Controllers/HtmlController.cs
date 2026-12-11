@@ -2058,6 +2058,45 @@ namespace Contensive.Processor.Controllers {
         }
         //
         //====================================================================================================
+        /// <summary>
+        /// process requests from the tool panel (edit, widgets, debug toggles).
+        /// The aoToolPanel collection generates links/forms using the legacy ccFormSN protocol.
+        /// </summary>
+        public void processFormToolsPanel() {
+            try {
+                if (core.session.isAuthenticated) {
+                    if (core.doc.userErrorList.Count.Equals(0)) {
+                        string legacyFormSn = core.docProperties.getText("ccformsn").Trim();
+                        string Button = core.docProperties.getText(legacyFormSn + "mb").Trim();
+                        switch (Button) {
+                            case ButtonApply: {
+                                    //
+                                    // ----- AllowEditing
+                                    //
+                                    core.visitProperty.setProperty("AllowEditing", getText(core.docProperties.getBoolean(legacyFormSn + "AllowEditing")));
+                                    //
+                                    // ----- Quick Editor
+                                    //
+                                    core.visitProperty.setProperty("AllowQuickEditor", getText(core.docProperties.getBoolean(legacyFormSn + "AllowQuickEditor")));
+                                    //
+                                    // ----- Advanced Editor
+                                    //
+                                    core.visitProperty.setProperty("AllowAdvancedEditor", getText(core.docProperties.getBoolean(legacyFormSn + "AllowAdvancedEditor")));
+                                    //
+                                    // ----- developer Only parts
+                                    //
+                                    core.visitProperty.setProperty("AllowDebugging", getText(core.docProperties.getBoolean(legacyFormSn + "AllowDebugging")));
+                                }
+                                break;
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage}");
+            }
+        }
+        //
+        //====================================================================================================
         //
         public void processAddonSettingsEditor() {
             //

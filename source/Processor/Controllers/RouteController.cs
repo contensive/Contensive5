@@ -184,6 +184,9 @@ namespace Contensive.Processor.Controllers {
                     return (new Contensive.Processor.Addons.Primitives.BlockEmailClass()).Execute(core.cpParent).ToString();
                 }
                 //
+                // -- process tool panel form submissions (edit, widgets, debug toggles)
+                processBuiltInForms(core);
+                //
                 // -- try legacy methods (?method=login)
                 string methodRouteResult = "";
                 if (tryExecuteMethodRoute(core, requestedRoute, ref methodRouteResult)) {
@@ -593,6 +596,24 @@ namespace Contensive.Processor.Controllers {
                     default: {
                             return false;
                         }
+                }
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage}");
+                throw;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Process tool panel form submissions. The aoToolPanel collection posts using the
+        /// legacy ccFormSN/type protocol. Only the ToolsPanel case is needed.
+        /// </summary>
+        public static void processBuiltInForms(CoreController core) {
+            try {
+                string formType = core.docProperties.getText(core.docProperties.getText("ccformsn") + "type");
+                if (string.IsNullOrEmpty(formType)) { return; }
+                if (formType == FormTypeToolsPanel) {
+                    (new Contensive.Processor.Addons.Primitives.processFormToolsPanelClass()).Execute(core.cpParent);
                 }
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");

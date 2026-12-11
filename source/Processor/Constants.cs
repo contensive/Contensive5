@@ -513,6 +513,7 @@ namespace Contensive.Processor {
         //
         // --------------------------------------------------------------------------------------------------------------------------
         //
+        internal const string FormTypeToolsPanel = "do30a8vl29";
         internal const string FormTypeLogin = "login";
         internal const string FormTypePasswordRecovery = "lk0q56am09";
         internal const string FormTypeLoginByEmailOtpRequest = "otpEmailReq01";
