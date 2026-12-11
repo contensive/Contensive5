@@ -110,7 +110,7 @@ namespace Contensive.Addons.Status {
             // Add addon-contributed robots.txt rules (all addons, not just active - matches cache behavior)
             foreach (var addon in DbBaseModel.createList<AddonModel>(cp, "")) {
                 if (!string.IsNullOrWhiteSpace(addon.robotsTxt)) {
-                    robotsTxt += Environment.NewLine + addon.robotsTxt;
+                    robotsTxt += $"{Environment.NewLine}{addon.robotsTxt}";
                 }
             }
             if (string.IsNullOrEmpty(robotsTxt)) { return false; }

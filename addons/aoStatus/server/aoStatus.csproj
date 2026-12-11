@@ -9,8 +9,8 @@
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Contensive.CPBaseClass" Version="26.11.11.19940" />
-    <PackageReference Include="Contensive.DbModels" Version="26.11.11.19940" />
+    <PackageReference Include="Contensive.CPBaseClass" Version="26.12.10.30155-hardening" />
+    <PackageReference Include="Contensive.DbModels" Version="26.12.10.30155-hardening" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="AWSSDK.RDS" Version="4.0.106.2" />
   </ItemGroup>

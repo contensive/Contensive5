@@ -9,22 +9,42 @@
 >
 	<Addon Name="Status" Guid="{6444B5C9-36DD-43FF-978C-26650EB2333F}" Type="Add-on">
 		<Help>System diagnostics endpoint. Returns OK or ERROR with diagnostic details at the /status route.</Help>
+		<DotNetClass><![CDATA[Contensive.Addons.Status.StatusRemoteMethod]]></DotNetClass>
 		<Admin>No</Admin>
 		<Content>No</Content>
 		<Template>No</Template>
 		<Email>No</Email>
 		<RemoteMethod>Yes</RemoteMethod>
+		<OnPageEndEvent>No</OnPageEndEvent>
+		<OnPageStartEvent>No</OnPageStartEvent>
+		<OnBodyStart>No</OnBodyStart>
+		<OnBodyEnd>No</OnBodyEnd>
+		<ProcessRunOnce>No</ProcessRunOnce>
+		<ProcessInterval></ProcessInterval>
 		<BlockEditTools>Yes</BlockEditTools>
-		<DotNetClass><![CDATA[Contensive.Addons.Status.StatusRemoteMethod]]></DotNetClass>
+		<HtmlDocument>No</HtmlDocument>
+		<IsInline>No</IsInline>
+		<Diagnostic>No</Diagnostic>
+		<DashboardWidget>No</DashboardWidget>
 	</Addon>
 	<Addon Name="SecurityAcknowledgeAdmins" Guid="{4AFC9349-A4F9-4A4D-84F6-C6567359F92B}" Type="Add-on">
 		<Help>Re-snapshots the current admin-user list, clearing any admins currently flagged as new in the /status security response.</Help>
+		<DotNetClass><![CDATA[Contensive.Addons.Status.SecurityAcknowledgeAdminsRemoteMethod]]></DotNetClass>
 		<Admin>No</Admin>
 		<Content>No</Content>
 		<Template>No</Template>
 		<Email>No</Email>
 		<RemoteMethod>Yes</RemoteMethod>
+		<OnPageEndEvent>No</OnPageEndEvent>
+		<OnPageStartEvent>No</OnPageStartEvent>
+		<OnBodyStart>No</OnBodyStart>
+		<OnBodyEnd>No</OnBodyEnd>
+		<ProcessRunOnce>No</ProcessRunOnce>
+		<ProcessInterval></ProcessInterval>
 		<BlockEditTools>Yes</BlockEditTools>
-		<DotNetClass><![CDATA[Contensive.Addons.Status.SecurityAcknowledgeAdminsRemoteMethod]]></DotNetClass>
+		<HtmlDocument>No</HtmlDocument>
+		<IsInline>No</IsInline>
+		<Diagnostic>No</Diagnostic>
+		<DashboardWidget>No</DashboardWidget>
 	</Addon>
 </Collection>
