@@ -184,12 +184,6 @@ namespace Contensive.Processor.Controllers {
                     return (new Contensive.Processor.Addons.Primitives.BlockEmailClass()).Execute(core.cpParent).ToString();
                 }
                 //
-                // -- legacy form process methods
-                // -- returned userError is a problem. 
-                string userErrorMessage = "";
-                processBuiltInForms(core, userErrorMessage);
-                if (!string.IsNullOrEmpty(userErrorMessage)) { core.cpParent.UserError.Add(userErrorMessage); }
-                //
                 // -- try legacy methods (?method=login)
                 string methodRouteResult = "";
                 if (tryExecuteMethodRoute(core, requestedRoute, ref methodRouteResult)) {
@@ -526,11 +520,6 @@ namespace Contensive.Processor.Controllers {
                             returnResult = string.Empty;
                             return true;
                         }
-                    case HardCodedPageResourceLibrary: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessResourceLibraryMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
                     case HardCodedPageLoginDefault: {
                             //
                             if (core.session.isAuthenticated) {
@@ -601,79 +590,8 @@ namespace Contensive.Processor.Controllers {
                             returnResult = (new Contensive.Processor.Addons.Primitives.ProcessLogoutLoginMethodClass()).Execute(core.cpParent).ToString();
                             return true;
                         }
-                    case HardCodedPageSiteExplorer: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessSiteExplorerMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
-                    case HardCodedPageRedirect: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessRedirectMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
-                    case HardCodedPageExportAscii: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessExportAsciiMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
                     default: {
                             return false;
-                        }
-                }
-            } catch (Exception ex) {
-                logger.Error(ex, $"{core.logCommonMessage}");
-                throw;
-            }
-        }
-        //
-        /// <summary>
-        /// try built in form process. 
-        /// Here, the output will be added to the result for true or false return
-        /// true return means page is complete 
-        /// </summary>
-        /// <param name="core"></param>
-        /// <param name="normalizedRoute"></param>
-        /// <param name="returnResult"></param>
-        /// <returns></returns>
-        public static void processBuiltInForms(CoreController core, string userErrorMessage) {
-            try {
-                string formType = core.docProperties.getText(core.docProperties.getText("ccformsn") + "type");
-                if (string.IsNullOrEmpty(formType)) { return; }
-                //
-                // set the meta content flag to show it is not needed for the head tag
-                switch (formType) {
-                    // -- moved to default-auth-event during core construction
-                    //case FormTypeLogin:
-                    //case "l09H58a195": {
-                    //        //
-                    //        string requestUsername = core.cpParent.Doc.GetText("username");
-                    //        string requestPassword = core.cpParent.Doc.GetText("password");
-                    //        bool requestIncludesPassword = core.cpParent.Doc.IsProperty("password");
-                    //        LoginWorkflowController.processLogin(core, requestUsername, requestPassword, requestIncludesPassword, ref userErrorMessage);
-                    //        return;
-                    //    }
-                    case FormTypeToolsPanel: {
-                            //
-                            (new Contensive.Processor.Addons.Primitives.processFormToolsPanelClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeSiteStyleEditor: {
-                            //
-                            (new Contensive.Processor.Addons.EditControls.ProcessSiteStyleEditorClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeHelpBubbleEditor: {
-                            //
-                            (new Contensive.Processor.Addons.EditControls.processHelpBubbleEditorClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeRegister: {
-                            //
-                            RegisterController.processRegisterForm(core);
-                            return;
-                        }
-                    default: {
-                            return;
                         }
                 }
             } catch (Exception ex) {

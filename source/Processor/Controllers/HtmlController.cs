@@ -2058,66 +2058,6 @@ namespace Contensive.Processor.Controllers {
         }
         //
         //====================================================================================================
-        /// <summary>
-        /// process requests from the legacy tool panel at the bottom of the page, and the replacement tool-bar at the top.
-        /// Removed login processing and legacy tool panel
-        /// </summary>
-        public void processFormToolsPanel() {
-            try {
-                //
-                // ----- Read in and save the Member profile values from the tools panel
-                //
-                if (core.session.isAuthenticated) {
-                    if (core.doc.userErrorList.Count.Equals(0)) {
-                        string legacyFormSn = core.docProperties.getText("ccformsn").Trim();
-                        string Button = core.docProperties.getText(legacyFormSn + "mb").Trim();
-                        switch (Button) {
-                            case ButtonLogout: {
-                                    //
-                                    // Logout - This can only come from the Horizonal Tool Bar
-                                    //
-                                    AuthController.logout(core, core.session);
-                                }
-                                break;
-                            case ButtonLogin: {
-                                    //
-                                    // Login - This can only come from the Horizonal Tool Bar
-                                    //
-                                    string requestUsername = core.cpParent.Doc.GetText(legacyFormSn + "username");
-                                    string requestPassword = core.cpParent.Doc.GetText(legacyFormSn + "password");
-                                    bool passwordRequestValid = core.cpParent.Doc.IsProperty(legacyFormSn + "password");
-                                    string userErrorMessage = "";
-                                    LoginWorkflowController.processLogin(core, requestUsername, requestPassword, passwordRequestValid, ref userErrorMessage);
-                                }
-                                break;
-                            case ButtonApply: {
-                                    //
-                                    // ----- AllowAdminLinks
-                                    //
-                                    core.visitProperty.setProperty("AllowEditing", getText(core.docProperties.getBoolean(legacyFormSn + "AllowEditing")));
-                                    //
-                                    // ----- Quick Editor
-                                    //
-                                    core.visitProperty.setProperty("AllowQuickEditor", getText(core.docProperties.getBoolean(legacyFormSn + "AllowQuickEditor")));
-                                    //
-                                    // ----- Advanced Editor
-                                    //
-                                    core.visitProperty.setProperty("AllowAdvancedEditor", getText(core.docProperties.getBoolean(legacyFormSn + "AllowAdvancedEditor")));
-                                    //
-                                    // ----- developer Only parts
-                                    //
-                                    core.visitProperty.setProperty("AllowDebugging", getText(core.docProperties.getBoolean(legacyFormSn + "AllowDebugging")));
-                                }
-                                break;
-                        }
-                    }
-                }
-            } catch (Exception ex) {
-                logger.Error(ex, $"{core.logCommonMessage}");
-            }
-        }
-        //
-        //====================================================================================================
         //
         public void processAddonSettingsEditor() {
             //
@@ -2449,39 +2389,6 @@ namespace Contensive.Processor.Controllers {
                     string contentTablename = MetadataController.getContentTablename(core, ContentName);
                     core.cache.invalidateTableDependencyKey(contentTablename);
                 }
-            }
-        }
-        //
-        //====================================================================================================
-        //
-        public void processHelpBubbleEditor() {
-            //
-            string SQL = null;
-            string HelpBubbleId = null;
-            string[] IDSplit = null;
-            int RecordID = 0;
-            string HelpCaption = null;
-            string HelpMessage = null;
-            //
-            HelpBubbleId = core.docProperties.getText("HelpBubbleID");
-            IDSplit = HelpBubbleId.Split('-');
-            switch (GenericController.toLCase(IDSplit[0])) {
-                case "userfield":
-                    //
-                    // main_Get the id of the field, and save the input as the caption and help
-                    //
-                    if (IDSplit.GetUpperBound(0) > 0) {
-                        RecordID = GenericController.getInteger(IDSplit[1]);
-                        if (RecordID > 0) {
-                            HelpCaption = core.docProperties.getText("helpcaption");
-                            HelpMessage = core.docProperties.getText("helptext");
-                            SQL = "update ccfields set caption=" + DbController.encodeSQLText(HelpCaption) + ",HelpMessage=" + DbController.encodeSQLText(HelpMessage) + " where id=" + RecordID;
-                            core.db.executeNonQuery(SQL);
-                            core.cache.invalidateAll();
-                            core.cacheRuntime.clear();
-                        }
-                    }
-                    break;
             }
         }
         //

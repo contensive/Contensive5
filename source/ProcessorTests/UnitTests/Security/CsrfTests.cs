@@ -190,21 +190,6 @@ public class CsrfTests {
     }
     //
     [TestMethod]
-    public void RegisterController_RejectsInvalidCsrf() {
-        HttpContextModel httpContext = new HttpContextModel();
-        using (CPClass cp = new(testAppName, httpContext)) {
-            // arrange - simulate registration form submission with wrong CSRF token
-            cp.Doc.SetProperty("csrfToken", "wrong-value");
-            cp.Doc.SetProperty("username", "testuser");
-            cp.Doc.SetProperty("password", "testpass");
-            // act
-            RegisterController.processRegisterForm(cp.core);
-            // assert
-            Assert.IsFalse(cp.UserError.OK(), "Register should add a user error when CSRF token is invalid");
-        }
-    }
-    //
-    [TestMethod]
     public void ImpersonateRemote_RejectsInvalidCsrf() {
         HttpContextModel httpContext = new HttpContextModel();
         using (CPClass cp = new(testAppName, httpContext)) {

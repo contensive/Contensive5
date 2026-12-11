@@ -80,11 +80,27 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                 newVerificationEmailRecord.requestIp = requestIp;
                 newVerificationEmailRecord.save(cp);
                 //
-                // -- generate the token link using server-side URL (never trust client-supplied link)
+                // -- generate the token link pointing back to the blocked page (not this remote method endpoint)
+                // -- use the Referer header (reliable for same-origin AJAX POST) to get the blocked page URL
+                // -- validate the Referer host matches the request host before using it
                 string token = cp.Security.EncryptTwoWay(newVerificationEmailRecord.ccguid);
                 var encodedLinkStringBytes = System.Text.Encoding.UTF8.GetBytes(token);
                 string encodedLinkString = System.Convert.ToBase64String(encodedLinkStringBytes);
-                string serverUrl = $"{cp.Request.Protocol}{cp.Request.Host}{cp.Request.PathPage}";
+                string serverUrl = "";
+                string referer = cp.Request.Referer;
+                if (!string.IsNullOrEmpty(referer)) {
+                    try {
+                        var refererUri = new Uri(referer);
+                        if (refererUri.Host.Equals(cp.Request.Host, StringComparison.OrdinalIgnoreCase)) {
+                            serverUrl = $"{refererUri.Scheme}://{refererUri.Host}{refererUri.AbsolutePath}";
+                        }
+                    } catch {
+                        // -- invalid referer, fall through to default
+                    }
+                }
+                if (string.IsNullOrEmpty(serverUrl)) {
+                    serverUrl = $"{cp.Request.Protocol}{cp.Request.Host}/";
+                }
                 string url = $"{serverUrl}?token={encodedLinkString}";
                 //
                 // -- send the email

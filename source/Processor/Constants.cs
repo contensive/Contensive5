@@ -513,22 +513,12 @@ namespace Contensive.Processor {
         //
         // --------------------------------------------------------------------------------------------------------------------------
         //
-        internal const string FormTypeToolsPanel = "do30a8vl29";
         internal const string FormTypeLogin = "login";
         internal const string FormTypePasswordRecovery = "lk0q56am09";
         internal const string FormTypeLoginByEmailOtpRequest = "otpEmailReq01";
         internal const string FormTypeLoginByEmailOtpVerify = "otpEmailVfy01";
         internal const string FormTypeLoginByEmailOtpResend = "otpEmailRsn01";
         internal const string FormTypeLoginByEmailOtpCancel = "otpEmailCnl01";
-        internal const string FormTypeRegister = "6df38abv00";
-        internal const string FormTypeHelpBubbleEditor = "9df019d77sA";
-        internal const string FormTypeSiteStyleEditor = "fjkq4w8794kdvse";
-        //
-        // --------------------------------------------------------------------------------------------------------------------------
-        // Legacy - ResourceLibrary intercept still referenced in admin JavaScript
-        // --------------------------------------------------------------------------------------------------------------------------
-        //
-        internal const string LegacyInterceptPageSNResourceLibrary = "s033l8dm15";
         //
         // --------------------------------------------------------------------------------------------------------------------------
         // Ajax functions intercepted during init, answered and response closed
@@ -553,13 +543,8 @@ namespace Contensive.Processor {
         //
         internal const string HardCodedPageLogin = "login";
         internal const string HardCodedPageLoginDefault = "logindefault";
-        internal const string HardCodedPageMyProfile = "myprofile";
-        internal const string HardCodedPageResourceLibrary = "resourcelibrary";
         internal const string HardCodedPageLogoutLogin = "logoutlogin";
         internal const string HardCodedPageLogout = "logout";
-        internal const string HardCodedPageSiteExplorer = "siteexplorer";
-        internal const string HardCodedPageRedirect = "redirect";
-        internal const string HardCodedPageExportAscii = "exportascii";
         internal const string HardCodedPageLoginByEmailOtp = "loginbyemailotp";
         //
         // --------------------------------------------------------------------------------------------------------------------------
