@@ -54,9 +54,12 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                     };
                 }
                 //
-                // -- block admin/developer accounts from OTP login by checking the email
+                // -- check if the email already has an account
                 int existingUserId = LoginByEmailOtpController.findUserIdByEmail(cp, emailInput);
+                int loginUserId;
                 if (existingUserId > 0) {
+                    //
+                    // -- existing user: block admin/developer, otherwise just log them in (do not touch their record)
                     var existingUser = DbBaseModel.create<PersonModel>(cp, existingUserId);
                     if (existingUser != null && (existingUser.admin || existingUser.developer)) {
                         return new SubmitLoginByEmailNewUserOtpResult {
@@ -64,53 +67,53 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                             errorMessage = "Admin and developer accounts require password login."
                         };
                     }
-                }
-                //
-                // -- check if the current session user already has an email
-                int currentUserId = cp.User.Id;
-                string currentUserEmail = "";
-                if (currentUserId > 0) {
-                    var currentUser = DbBaseModel.create<PersonModel>(cp, currentUserId);
-                    if (currentUser != null) {
-                        currentUserEmail = currentUser.email ?? "";
-                    }
-                }
-                //
-                int loginUserId;
-                if (string.IsNullOrEmpty(currentUserEmail) && currentUserId > 0) {
+                    loginUserId = existingUserId;
+                } else {
                     //
-                    // -- current people record has no email, update it
-                    var currentUser = DbBaseModel.create<PersonModel>(cp, currentUserId);
-                    if (currentUser != null) {
-                        currentUser.email = emailInput;
-                        currentUser.firstName = firstName;
-                        currentUser.lastName = lastName;
-                        currentUser.name = $"{firstName} {lastName}";
-                        currentUser.createdByVisit = false;
-                        currentUser.save(cp);
-                        loginUserId = currentUserId;
+                    // -- new user: check if the current session user already has an email
+                    int currentUserId = cp.User.Id;
+                    string currentUserEmail = "";
+                    if (currentUserId > 0) {
+                        var currentUser = DbBaseModel.create<PersonModel>(cp, currentUserId);
+                        if (currentUser != null) {
+                            currentUserEmail = currentUser.email ?? "";
+                        }
+                    }
+                    if (string.IsNullOrEmpty(currentUserEmail) && currentUserId > 0) {
+                        //
+                        // -- current people record has no email, update it
+                        var currentUser = DbBaseModel.create<PersonModel>(cp, currentUserId);
+                        if (currentUser != null) {
+                            currentUser.email = emailInput;
+                            currentUser.firstName = firstName;
+                            currentUser.lastName = lastName;
+                            currentUser.name = $"{firstName} {lastName}";
+                            currentUser.createdByVisit = false;
+                            currentUser.save(cp);
+                            loginUserId = currentUserId;
+                        } else {
+                            //
+                            // -- fallback: create new user
+                            var newUser = DbBaseModel.addDefault<PersonModel>(cp);
+                            newUser.email = emailInput;
+                            newUser.firstName = firstName;
+                            newUser.lastName = lastName;
+                            newUser.name = $"{firstName} {lastName}";
+                            newUser.createdByVisit = false;
+                            newUser.save(cp);
+                            loginUserId = newUser.id;
+                        }
                     } else {
                         //
-                        // -- fallback: create new user
+                        // -- current people record already has an email, create a new record
                         var newUser = DbBaseModel.addDefault<PersonModel>(cp);
                         newUser.email = emailInput;
                         newUser.firstName = firstName;
                         newUser.lastName = lastName;
                         newUser.name = $"{firstName} {lastName}";
-                        newUser.createdByVisit = false;
                         newUser.save(cp);
                         loginUserId = newUser.id;
                     }
-                } else {
-                    //
-                    // -- current people record already has an email, create a new record
-                    var newUser = DbBaseModel.addDefault<PersonModel>(cp);
-                    newUser.email = emailInput;
-                    newUser.firstName = firstName;
-                    newUser.lastName = lastName;
-                    newUser.name = $"{firstName} {lastName}";
-                    newUser.save(cp);
-                    loginUserId = newUser.id;
                 }
                 //
                 // -- block admin/developer OTP login

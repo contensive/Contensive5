@@ -795,9 +795,11 @@ namespace Contensive.Processor.Controllers {
                                         string decodedToken = System.Text.Encoding.UTF8.GetString(base64EncodedBytes);
                                         string decryptedToken = core.cpParent.Security.DecryptTwoWay(decodedToken);
                                         var verificationEmailRecord = DbBaseModel.create<DbCustomBlockingVerificationEmailsModel>(core.cpParent, decryptedToken);
-                                        if (verificationEmailRecord != null) {
+                                        if (verificationEmailRecord != null
+                                            && !verificationEmailRecord.used
+                                            && (verificationEmailRecord.expires == DateTime.MinValue || verificationEmailRecord.expires >= DateTime.Now)) {
                                             //
-                                            // -- not authenticated and valid token
+                                            // -- not authenticated and valid token (not used, not expired)
                                             var registrationFormViewModel = new CustomBlockingRegistrationFormViewModel();
                                             registrationFormViewModel.userEmail = verificationEmailRecord.emailSentTo;
                                             registrationFormViewModel.token = encryptedToken;

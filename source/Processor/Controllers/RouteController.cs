@@ -468,6 +468,13 @@ namespace Contensive.Processor.Controllers {
             return null;
         }
         //
+        /// <summary>
+        /// Execute a remote method addon. CSRF protection for remote methods relies on
+        /// SameSite=Lax session cookies (set in WebServerController.addResponseCookie).
+        /// SameSite=Lax prevents browsers from sending session cookies on cross-origin
+        /// POST requests, so a malicious page cannot forge authenticated POST submissions.
+        /// All state-changing remote methods consume POST data, not GET parameters.
+        /// </summary>
         private static string tryExecuteRouteDictionary_remoteMethod(CoreController core, string returnResult, RouteMapModel.RouteClass route) {
             AddonModel addon = core.cacheRuntime.addonCache.create(route.remoteMethodAddonId);
             if (addon == null) {
