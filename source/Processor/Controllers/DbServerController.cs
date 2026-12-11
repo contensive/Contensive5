@@ -144,6 +144,29 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Execute a non-query SQL statement against the server (master database connection).
+        /// Used for server-level configuration commands (sp_configure, DDL triggers, etc.).
+        /// </summary>
+        /// <param name="sql"></param>
+        public void executeNonQuery(string sql) {
+            try {
+                using SqlConnection connSQL = new SqlConnection(getConnectionStringADONET());
+                connSQL.Open();
+                using SqlCommand cmdSQL = new SqlCommand {
+                    CommandType = CommandType.Text,
+                    CommandText = sql,
+                    Connection = connSQL
+                };
+                cmdSQL.ExecuteNonQuery();
+            } catch (Exception ex) {
+                var newEx = new GenericException($"Exception [{ex.Message}] executing master sql [{sql}]", ex);
+                logger.Error($"{core.logCommonMessage}", newEx);
+                throw;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Execute a command or sql statemwent and return a dataTable
         /// </summary>
         /// <param name="sql"></param>
