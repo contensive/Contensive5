@@ -87,7 +87,7 @@ namespace Contensive.Processor.Controllers {
                 if (processFormType == FormTypeLogin) {
                     //
                     // -- process a previous login for instance, and return blank if it is successful (legacy workflow)
-                    string requestUsername = core.cpParent.Doc.GetText("username");
+                    string requestUsername = HtmlController.sanitizeUserHtml(core.cpParent.Doc.GetText("username"));
                     //
                     if (core.session.user.username == requestUsername && core.session.isAuthenticated) {
                         //

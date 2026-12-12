@@ -15,6 +15,7 @@ using static Contensive.Processor.Constants;
 using static Contensive.Processor.Controllers.GenericController;
 using static Contensive.BaseClasses.CPContentBaseClass;
 using System.Text.Encodings.Web;
+using System.Text.RegularExpressions;
 using System.Web;
 using Contensive.Processor.Models.Domain.EditControl;
 
@@ -4231,6 +4232,46 @@ namespace Contensive.Processor.Controllers {
             return result.ToString();
         }
 
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Sanitize user-submitted text to remove dangerous HTML and content command injection.
+        /// Allows safe HTML tags (formatting, links, images, tables, lists, etc.) while stripping:
+        /// - Content command delimiters ({%  %}) to prevent content command injection
+        /// - Dangerous tags: script, iframe, object, embed, applet, form, input, button, select, textarea
+        /// - Event handler attributes (onclick, onload, onerror, etc.)
+        /// - javascript: and vbscript: protocol URLs in href/src/action attributes
+        /// Use this for any user input that allows HTML but must not contain executable content.
+        /// </summary>
+        public static string sanitizeUserHtml(string source) {
+            if (string.IsNullOrEmpty(source)) { return source; }
+            string result = source;
+            //
+            // -- strip content command delimiters
+            result = result.Replace(contentReplaceEscapeStart, "").Replace(contentReplaceEscapeEnd, "");
+            //
+            // -- strip dangerous tags and their contents (script, iframe, object, embed, applet)
+            result = Regex.Replace(result, @"<\s*script\b[^>]*>[\s\S]*?<\s*/\s*script\s*>", "", RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"<\s*iframe\b[^>]*>[\s\S]*?<\s*/\s*iframe\s*>", "", RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"<\s*object\b[^>]*>[\s\S]*?<\s*/\s*object\s*>", "", RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"<\s*embed\b[^>]*>[\s\S]*?<\s*/\s*embed\s*>", "", RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"<\s*applet\b[^>]*>[\s\S]*?<\s*/\s*applet\s*>", "", RegexOptions.IgnoreCase);
+            //
+            // -- strip self-closing or unclosed dangerous tags
+            result = Regex.Replace(result, @"<\s*(?:script|iframe|object|embed|applet|form|input|button|select|textarea)\b[^>]*\/?\s*>", "", RegexOptions.IgnoreCase);
+            //
+            // -- strip closing tags for form elements
+            result = Regex.Replace(result, @"<\s*/\s*(?:form|input|button|select|textarea)\s*>", "", RegexOptions.IgnoreCase);
+            //
+            // -- strip event handler attributes (on*="...")
+            result = Regex.Replace(result, @"\s+on\w+\s*=\s*(?:""[^""]*""|'[^']*'|[^\s>]+)", "", RegexOptions.IgnoreCase);
+            //
+            // -- strip javascript: and vbscript: protocols in href, src, action attributes
+            result = Regex.Replace(result, @"(?<=\b(?:href|src|action)\s*=\s*(?:""|'))(?:\s*)javascript\s*:", "blocked:", RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"(?<=\b(?:href|src|action)\s*=\s*(?:""|'))(?:\s*)vbscript\s*:", "blocked:", RegexOptions.IgnoreCase);
+            //
+            return result;
+        }
         //
         //====================================================================================================
         /// <summary>

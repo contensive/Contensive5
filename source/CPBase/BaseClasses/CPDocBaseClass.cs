@@ -295,6 +295,31 @@ namespace Contensive.BaseClasses {
         //
         //====================================================================================================
         /// <summary>
+        /// Get a document property as string, sanitized for safe display on a page.
+        /// Strips dangerous HTML tags (script, iframe, object, embed, applet, form elements),
+        /// event handler attributes (onclick, onerror, etc.), javascript:/vbscript: protocols,
+        /// and content command delimiters. Allows safe HTML formatting tags.
+        /// Use this for any user input that allows HTML but must not contain executable content.
+        /// Use GetText() instead when the value is trusted or when raw HTML is required.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        public abstract string GetTextSafe(string key);
+        /// <summary>
+        /// Get a document property as string with a default value, sanitized for safe display on a page.
+        /// Strips dangerous HTML tags (script, iframe, object, embed, applet, form elements),
+        /// event handler attributes (onclick, onerror, etc.), javascript:/vbscript: protocols,
+        /// and content command delimiters. Allows safe HTML formatting tags.
+        /// Use this for any user input that allows HTML but must not contain executable content.
+        /// Use GetText() instead when the value is trusted or when raw HTML is required.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="defaultValue"></param>
+        /// <returns></returns>
+        public abstract string GetTextSafe(string key, string defaultValue);
+        //
+        //====================================================================================================
+        /// <summary>
         /// Get document property previously set during this document rendering.
         /// </summary>
         /// <param name="key"></param>
