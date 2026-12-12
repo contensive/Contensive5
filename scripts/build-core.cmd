@@ -443,13 +443,43 @@ if errorlevel 1 (
    goto buildFailed
 )
 
-"%msbuildLocation%msbuild.exe" ContensiveAspx.sln /p:DeployOnBuild=true /p:PublishProfile=defaultSite
+rem --- Step 1: build-only (no packaging) to generate DefaultSite.dll.config
+rem     with the correct auto-generated binding redirects
+"%msbuildLocation%msbuild.exe" ContensiveAspx.sln
 if errorlevel 1 (
-   set "failStep=building iisDefaultSite"
+   set "failStep=building iisDefaultSite (redirect generation pass)"
    goto buildFailed
 )
 
-rem the package updates above rewrite a tracked file; put it back so the tree stays clean for the release runner
+rem --- Step 2: patch Web.config <runtime> with the auto-generated redirects
+@echo.
+@echo Syncing binding redirects from DefaultSite.dll.config into Web.config...
+@echo.
+powershell -NoProfile -Command ^
+  "$dllCfg = [xml](Get-Content 'iisDefaultSite\bin\DefaultSite.dll.config');" ^
+  "$webCfg = [xml](Get-Content 'iisDefaultSite\Web.config');" ^
+  "$newRuntime = $webCfg.ImportNode($dllCfg.configuration.runtime, $true);" ^
+  "$oldRuntime = $webCfg.configuration.runtime;" ^
+  "[void]$webCfg.configuration.ReplaceChild($newRuntime, $oldRuntime);" ^
+  "$utf8 = New-Object System.Text.UTF8Encoding($true);" ^
+  "$writer = New-Object System.Xml.XmlTextWriter('iisDefaultSite\Web.config', $utf8);" ^
+  "$writer.Formatting = 'Indented';" ^
+  "$webCfg.Save($writer);" ^
+  "$writer.Close();"
+if errorlevel 1 (
+   set "failStep=syncing binding redirects into Web.config"
+   goto buildFailed
+)
+
+rem --- Step 3: rebuild with packaging — now Web.config has the correct redirects
+del /q "..\WebDeploymentPackage\*.*" 2>nul
+"%msbuildLocation%msbuild.exe" ContensiveAspx.sln /p:DeployOnBuild=true /p:PublishProfile=defaultSite
+if errorlevel 1 (
+   set "failStep=building iisDefaultSite (packaging pass)"
+   goto buildFailed
+)
+
+rem the package updates above rewrite tracked files; put them back so the tree stays clean for the release runner
 call :restoreTrackedBuildFiles
 
 md "%deploymentFolderRoot%%versionNumber%\FrameworkSite" 2>nul
@@ -778,7 +808,8 @@ exit /b 1
 
 rem undo build-time edits to tracked files:
 rem  - dotnet add package rewrites iisDefaultSite.csproj with the build's version
+rem  - binding-redirect sync rewrites iisDefaultSite Web.config with auto-generated redirects
 rem  - Processor.csproj (UpdateBotDetectionData) downloads fresh regexes.yaml and crawler-user-agents.json
 :restoreTrackedBuildFiles
-git -C "%repoRoot%" checkout -- source/iisDefaultSite/iisDefaultSite.csproj source/Processor/regexes.yaml source/Processor/crawler-user-agents.json
+git -C "%repoRoot%" checkout -- source/iisDefaultSite/iisDefaultSite.csproj source/iisDefaultSite/Web.config source/Processor/regexes.yaml source/Processor/crawler-user-agents.json
 exit /b 0
