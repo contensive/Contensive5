@@ -50,9 +50,9 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 env.log("Housekeep, done");
                 return "";
             } catch (Exception ex) {
-                logger.Error(ex, $"{core.logCommonMessage}");
+                cp.Site.ErrorReport(ex);
                 LogController.logAlarm(core, "Housekeep, exception, ex [" + ex + "]");
-                throw;
+                return "";
             }
         }
     }

@@ -54,35 +54,35 @@ namespace Contensive.Processor.Addons {
                             // -- delete widget. Remove widget from page's addonList
                             int pageId = cp.Request.GetInteger("pageid");
                             if (pageId <= 0) {
-                                cp.Response.Redirect(cp.Request.Referer);
+                                cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                                 return result;
                             }
                             PageContentModel page = DbBaseModel.create<PageContentModel>(cp, pageId);
                             if (page is null) {
-                                cp.Response.Redirect(cp.Request.Referer);
+                                cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                                 return result;
                             }
                             List<AddonListItemModel> addonList = cp.JSON.Deserialize<List<AddonListItemModel>>(page.addonList);
                             if (addonList.Count == 0) {
-                                cp.Response.Redirect(cp.Request.Referer);
+                                cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                                 return result;
                             }
                             //
                             // -- remove the widget from the page's addonlist
                             if (!AddonListItemModel.deleteInstance(cp, addonList, recordGuid)) {
-                                cp.Response.Redirect(cp.Request.Referer);
+                                cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                                 return result;
                             }
                             page.addonList = cp.JSON.Serialize(addonList);
                             page.save(cp);
-                            cp.Response.Redirect(cp.Request.Referer);
+                            cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                             return result;
                         }
                     case "deleteData": {
                             //
                             // -- delete the record
                             cp.Content.Delete(contentMetaData.name, $"ccguid={cp.Db.EncodeSQLText(recordGuid)}");
-                            cp.Response.Redirect(cp.Request.Referer);
+                            cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                             return result;
                         }
                     case "saveChanges": {
@@ -146,19 +146,19 @@ namespace Contensive.Processor.Addons {
                             }
                             //
                             // -- return to last page with updated content
-                            cp.Response.Redirect(cp.Request.Referer);
+                            cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                             return result;
                         }
                     default: {
                             //
                             // -- cancel
-                            cp.Response.Redirect(cp.Request.Referer);
+                            cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
                             return result;
                         }
                 }
             } catch (Exception ex) {
-                logger.Error(ex, $"SaveEditModalRemote, {cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
+                return getErrorResponse("There was an error on this page.");
             }
         }
         /// <summary>

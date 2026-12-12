@@ -177,8 +177,8 @@ namespace Contensive.Processor.Addons.Tools {
                 }
                 return layout.getHtml();
             } catch (Exception ex) {
-                logger.Error(ex, $"{cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
+                return "There was an error on this page.";
             }
         }
         //
@@ -215,8 +215,7 @@ namespace Contensive.Processor.Addons.Tools {
                     csData.close();
                 }
             } catch (Exception ex) {
-                logger.Error(ex, $"{cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
             }
             return returnOptions;
         }

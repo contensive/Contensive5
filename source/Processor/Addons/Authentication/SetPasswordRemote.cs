@@ -34,9 +34,9 @@ namespace Contensive.Processor.Addons {
                     //
                     // -- handle cancel button
                     if (cp.Request.PathPage == cp.GetAppConfig().adminRoute) {
-                        cp.Response.Redirect(cp.GetAppConfig().adminRoute + "?refresh");
+                        cp.Response.Redirect(cp.GetAppConfig().adminRoute + "?refresh", "set-password cancel to admin");
                     } else {
-                        cp.Response.Redirect("/");
+                        cp.Response.Redirect("/", "set-password cancel to home");
                     }
                 }
                 if (cp.Doc.GetText("button").ToLowerInvariant() != "setpassword") {
@@ -117,7 +117,7 @@ namespace Contensive.Processor.Addons {
                     if (AuthController.trySetPassword(core.cpParent, password, user)) {
                         //
                         // -- password changed, forward to home
-                        cp.Response.Redirect("/");
+                        cp.Response.Redirect("/", "password changed successfully");
                         return "";
                     }
                 }

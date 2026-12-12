@@ -184,11 +184,8 @@ namespace Contensive.Processor.Controllers {
                     return (new Contensive.Processor.Addons.Primitives.BlockEmailClass()).Execute(core.cpParent).ToString();
                 }
                 //
-                // -- legacy form process methods
-                // -- returned userError is a problem. 
-                string userErrorMessage = "";
-                processBuiltInForms(core, userErrorMessage);
-                if (!string.IsNullOrEmpty(userErrorMessage)) { core.cpParent.UserError.Add(userErrorMessage); }
+                // -- process tool panel form submissions (edit, widgets, debug toggles)
+                processBuiltInForms(core);
                 //
                 // -- try legacy methods (?method=login)
                 string methodRouteResult = "";
@@ -468,6 +465,13 @@ namespace Contensive.Processor.Controllers {
             return null;
         }
         //
+        /// <summary>
+        /// Execute a remote method addon. CSRF protection for remote methods relies on
+        /// SameSite=Lax session cookies (set in WebServerController.addResponseCookie).
+        /// SameSite=Lax prevents browsers from sending session cookies on cross-origin
+        /// POST requests, so a malicious page cannot forge authenticated POST submissions.
+        /// All state-changing remote methods consume POST data, not GET parameters.
+        /// </summary>
         private static string tryExecuteRouteDictionary_remoteMethod(CoreController core, string returnResult, RouteMapModel.RouteClass route) {
             AddonModel addon = core.cacheRuntime.addonCache.create(route.remoteMethodAddonId);
             if (addon == null) {
@@ -517,11 +521,6 @@ namespace Contensive.Processor.Controllers {
                             string routeWithoutQuery = modifyLinkQuery(core.webServer.requestUrlSource, "method", "", false);
                             core.webServer.redirect(routeWithoutQuery, "Redirect to route without 'method' because login was successful.");
                             returnResult = string.Empty;
-                            return true;
-                        }
-                    case HardCodedPageResourceLibrary: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessResourceLibraryMethodClass()).Execute(core.cpParent).ToString();
                             return true;
                         }
                     case HardCodedPageLoginDefault: {
@@ -594,21 +593,6 @@ namespace Contensive.Processor.Controllers {
                             returnResult = (new Contensive.Processor.Addons.Primitives.ProcessLogoutLoginMethodClass()).Execute(core.cpParent).ToString();
                             return true;
                         }
-                    case HardCodedPageSiteExplorer: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessSiteExplorerMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
-                    case HardCodedPageRedirect: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessRedirectMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
-                    case HardCodedPageExportAscii: {
-                            //
-                            returnResult = (new Contensive.Processor.Addons.Primitives.ProcessExportAsciiMethodClass()).Execute(core.cpParent).ToString();
-                            return true;
-                        }
                     default: {
                             return false;
                         }
@@ -619,60 +603,17 @@ namespace Contensive.Processor.Controllers {
             }
         }
         //
+        //====================================================================================================
         /// <summary>
-        /// try built in form process. 
-        /// Here, the output will be added to the result for true or false return
-        /// true return means page is complete 
+        /// Process tool panel form submissions. The aoToolPanel collection posts using the
+        /// legacy ccFormSN/type protocol. Only the ToolsPanel case is needed.
         /// </summary>
-        /// <param name="core"></param>
-        /// <param name="normalizedRoute"></param>
-        /// <param name="returnResult"></param>
-        /// <returns></returns>
-        public static void processBuiltInForms(CoreController core, string userErrorMessage) {
+        public static void processBuiltInForms(CoreController core) {
             try {
                 string formType = core.docProperties.getText(core.docProperties.getText("ccformsn") + "type");
                 if (string.IsNullOrEmpty(formType)) { return; }
-                //
-                // set the meta content flag to show it is not needed for the head tag
-                switch (formType) {
-                    // -- moved to default-auth-event during core construction
-                    //case FormTypeLogin:
-                    //case "l09H58a195": {
-                    //        //
-                    //        string requestUsername = core.cpParent.Doc.GetText("username");
-                    //        string requestPassword = core.cpParent.Doc.GetText("password");
-                    //        bool requestIncludesPassword = core.cpParent.Doc.IsProperty("password");
-                    //        LoginWorkflowController.processLogin(core, requestUsername, requestPassword, requestIncludesPassword, ref userErrorMessage);
-                    //        return;
-                    //    }
-                    case FormTypeToolsPanel: {
-                            //
-                            (new Contensive.Processor.Addons.Primitives.processFormToolsPanelClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeActiveEditor: {
-                            //
-                            (new Contensive.Processor.Addons.EditControls.ProcessActiveEditorClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeSiteStyleEditor: {
-                            //
-                            (new Contensive.Processor.Addons.EditControls.ProcessSiteStyleEditorClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeHelpBubbleEditor: {
-                            //
-                            (new Contensive.Processor.Addons.EditControls.processHelpBubbleEditorClass()).Execute(core.cpParent);
-                            return;
-                        }
-                    case FormTypeRegister: {
-                            //
-                            RegisterController.processRegisterForm(core);
-                            return;
-                        }
-                    default: {
-                            return;
-                        }
+                if (formType == FormTypeToolsPanel) {
+                    (new Contensive.Processor.Addons.Primitives.processFormToolsPanelClass()).Execute(core.cpParent);
                 }
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");

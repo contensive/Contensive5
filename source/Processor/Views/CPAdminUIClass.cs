@@ -490,7 +490,7 @@ namespace Contensive.Processor {
             //
             // -- setup redirect and return blank, the flag for return to parent Addon
             linkAppend = string.IsNullOrEmpty(linkAppend) ? "" : linkAppend.StartsWith("&") ? linkAppend : "&" + linkAppend;
-            cp.Response.Redirect(GetPortalFeatureLink(portalGuid, portalFeatureGuid) + linkAppend + getOriginalQueryString());
+            cp.Response.Redirect(GetPortalFeatureLink(portalGuid, portalFeatureGuid) + linkAppend + getOriginalQueryString(), "portal feature redirect");
             return "";
         }
         //
@@ -503,7 +503,7 @@ namespace Contensive.Processor {
         /// <param name="accountId"></param>
         /// <returns></returns>
         public override string RedirectToPortalFeature(string portalGuid, string portalFeatureGuid) {
-            cp.Response.Redirect(GetPortalFeatureLink(portalGuid, portalFeatureGuid) + getOriginalQueryString());
+            cp.Response.Redirect(GetPortalFeatureLink(portalGuid, portalFeatureGuid) + getOriginalQueryString(), "portal feature redirect");
             return "";
         }
         //

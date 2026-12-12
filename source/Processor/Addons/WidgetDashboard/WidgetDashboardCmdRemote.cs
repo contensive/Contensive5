@@ -110,7 +110,7 @@ namespace Contensive.Processor.Addons.WidgetDashboard {
                 return result;
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return new List<WDS_Response>();
             }
         }
         //

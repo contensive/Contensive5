@@ -29,9 +29,9 @@ namespace Contensive.Processor.Addons {
                 // -- handle cancel button
                 if (cp.Doc.GetText("button").ToLowerInvariant() == "cancel") {
                     if (cp.User.IsAdmin) {
-                        cp.Response.Redirect(cp.GetAppConfig().adminRoute);
+                        cp.Response.Redirect(cp.GetAppConfig().adminRoute, "impersonate cancel to admin");
                     } else {
-                        cp.Response.Redirect("/");
+                        cp.Response.Redirect("/", "impersonate cancel to home");
                     }
                 }
                 //
@@ -42,7 +42,7 @@ namespace Contensive.Processor.Addons {
                     string userError = "";
                     if (ImpersonationController.tryImpersonate(core, cp.Doc.GetText("username"), ref userError)) {
                         string dstUrl = "/";
-                        cp.Response.Redirect(dstUrl);
+                        cp.Response.Redirect(dstUrl, "impersonation successful");
                     } else {
                         //
                         // -- delay to discourage brute-force

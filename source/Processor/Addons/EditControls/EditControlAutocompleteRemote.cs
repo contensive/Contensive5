@@ -96,8 +96,8 @@ namespace Contensive.Processor.Addons.EditControls {
                 cp.Security.RecordAction("autocomplete");
                 return result;
             } catch (Exception ex) {
-                logger.Error(ex, $"{cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
+                return result;
             }
         }
         //

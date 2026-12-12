@@ -792,16 +792,20 @@ namespace Contensive.Processor.Controllers {
         /// <returns></returns>
         public static string encodeURLForHrefSrc(string url) {
             if (string.IsNullOrWhiteSpace(url)) { return url; }
-            // Check for protocol
-            string[] protocols = { "https://", "http://" };
-            foreach (var protocol in protocols) {
-                if (url.StartsWith(protocol, StringComparison.OrdinalIgnoreCase)) {
-                    string withoutProtocol = url.Substring(protocol.Length);
-                    return protocol + Uri.EscapeUriString(withoutProtocol);
-                }
+            //
+            // -- try to parse and re-emit using Uri which correctly encodes components
+            if (Uri.TryCreate(url, UriKind.Absolute, out Uri absoluteUri)) {
+                return absoluteUri.AbsoluteUri;
             }
-            // No protocol - relative URL
-            return Uri.EscapeUriString(url);
+            //
+            // -- relative URL: split path from query and encode the path segments
+            int queryIndex = url.IndexOf('?');
+            if (queryIndex >= 0) {
+                string path = url.Substring(0, queryIndex);
+                string query = url.Substring(queryIndex);
+                return Uri.EscapeDataString(path).Replace("%2F", "/") + query;
+            }
+            return Uri.EscapeDataString(url).Replace("%2F", "/");
         }
         //
         //========================================================================

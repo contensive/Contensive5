@@ -26,7 +26,9 @@ namespace Contensive.Processor.Addons.Tools {
         /// <param name="cp"></param>
         /// <returns></returns>
         public override object Execute(Contensive.BaseClasses.CPBaseClass cpBase) {
-            return get((CPClass)cpBase);
+            var cp = (CPClass)cpBase;
+            if (!cp.core.session.isAuthenticatedAdmin()) { return AdminUIController.getFormBodyAdminOnly(); }
+            return get(cp);
         }
         //
         //====================================================================================================
@@ -57,21 +59,21 @@ namespace Contensive.Processor.Addons.Tools {
                             //
                             // Edit Content button, go to edit content
                             //
-                            cp.Response.Redirect("?aa=0&cid=3&id=" + ContentId + "&tx=&ad=0&asf=1&af=4");
+                            cp.Response.Redirect("?aa=0&cid=3&id=" + ContentId + "&tx=&ad=0&asf=1&af=4", "edit content button");
                             return "";
                         }
                         if (ToolButton == "Edit Records") {
                             //
                             // Edit Content button, go to edit content
                             //
-                            cp.Response.Redirect("?cid=" + ContentId);
+                            cp.Response.Redirect("?cid=" + ContentId, "edit records button");
                             return "";
                         }
                         if (ToolButton == "Select Different Fields") {
                             //
                             // Edit Content button, go to edit content
                             //
-                            cp.Response.Redirect("?af=105");
+                            cp.Response.Redirect("?af=105", "select different fields button");
                             return "";
                         }
                         if (ToolButton != ButtonCancel) {

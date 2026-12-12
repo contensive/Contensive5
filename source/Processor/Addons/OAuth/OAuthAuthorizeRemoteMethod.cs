@@ -144,7 +144,7 @@ namespace Contensive.Processor.Addons.OAuth {
 </html>";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                return buildErrorPage($"An unexpected error occurred: {ex.Message}");
+                return buildErrorPage("An unexpected error occurred.");
             }
         }
         //
@@ -166,7 +166,7 @@ namespace Contensive.Processor.Addons.OAuth {
             if (!string.IsNullOrWhiteSpace(state)) {
                 location += $"&state={Uri.EscapeDataString(state)}";
             }
-            cp.Response.Redirect(location);
+            cp.Response.Redirect(location, "OAuth auth code issued");
             return "";
         }
         //
@@ -176,7 +176,7 @@ namespace Contensive.Processor.Addons.OAuth {
             if (!string.IsNullOrWhiteSpace(state)) {
                 location += $"&state={Uri.EscapeDataString(state)}";
             }
-            cp.Response.Redirect(location);
+            cp.Response.Redirect(location, $"OAuth error: {error}");
             return "";
         }
         //

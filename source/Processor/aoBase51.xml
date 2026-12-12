@@ -2679,6 +2679,15 @@
     <Field Name="emailSentTo" Active="true" AdminOnly="0" Authorable="1" Caption="Email address sent to" DeveloperOnly="0" EditSortPriority="1010" FieldType="Html" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="0" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
       <HelpDefault><![CDATA[]]></HelpDefault>
     </Field>
+    <Field Name="used" Active="true" AdminOnly="0" Authorable="1" Caption="Used" DeveloperOnly="0" EditSortPriority="1020" FieldType="Boolean" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="0" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="0" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
+      <HelpDefault><![CDATA[]]></HelpDefault>
+    </Field>
+    <Field Name="expires" Active="true" AdminOnly="0" Authorable="1" Caption="Expires" DeveloperOnly="0" EditSortPriority="1030" FieldType="Date" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="0" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
+      <HelpDefault><![CDATA[Expiration date/time for this verification token.]]></HelpDefault>
+    </Field>
+    <Field Name="requestIp" Active="true" AdminOnly="0" Authorable="1" Caption="Request IP" DeveloperOnly="0" EditSortPriority="1040" FieldType="Text" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="0" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
+      <HelpDefault><![CDATA[IP address of the client that requested this email verification.]]></HelpDefault>
+    </Field>
   </CDef>
   <CDef Name="Login By Email Otp" NavTypeId="Content" AddonCategoryId="" ActiveOnly="1" AdminOnly="0" AliasID="id" AliasName="name" AllowAdd="1" AllowContentTracking="0" AllowDelete="1" AllowTopicRules="0" AllowWorkflowAuthoring="0" AuthoringDataSourceName="DEFAULT" AuthoringTableName="ccLoginByEmailOtp" ContentDataSourceName="DEFAULT" ContentTableName="ccLoginByEmailOtp" DefaultSortMethod="By Name" DeveloperOnly="0" DropDownFieldList="NAME" EditorGroupName="" Parent="" AllowContentChildTool="0" NavIconType="Content" IconLink="" IconWidth="" IconHeight="" IconSprites="" Guid="{377CF6D4-34D7-480D-B925-5D6EF1EA8AF1}">
     <Field Name="Name" Active="true" AdminOnly="0" Authorable="1" Caption="Name" DeveloperOnly="0" EditSortPriority="1000" FieldType="Text" HtmlContent="0" IndexColumn="1" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="100" LookupContent="" NotEditable="1" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
@@ -3468,6 +3477,7 @@
 		<OnBodyEnd>Yes</OnBodyEnd>
 		<Scripting Language="" EntryPoint="" Timeout="5000"/>
 		<PageCacheSafe>Yes</PageCacheSafe>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
 	<Addon Name="LayoutBuilderCallback" Guid="{99F9CD56-4C99-4E47-9A28-C3350B54285F}" Type="Add-on">
@@ -3479,72 +3489,84 @@
 		<Admin>true</Admin>
 		<DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilderTabbedBody]]></DotNetClass>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
 	<Addon Name="Sample Layout Builder List" Guid="{7E5A82B3-AE24-44E4-B9F3-3459FAFC8679}" Type="Tool">
 		<Admin>true</Admin>
 		<DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilderList]]></DotNetClass>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
 	<Addon Name="Sample Layout Builder NameValue" Guid="{AB85005F-D715-4566-B85F-757D8A363896}" Type="Tool">
     <Admin>true</Admin>
     <DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilderNameValue]]></DotNetClass>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>  
 
   <Addon Name="Sample Layout Builder" Guid="{D5035D17-F114-4FBA-A8BF-943D660DE84E}" Type="Tool">
     <Admin>true</Admin>
     <DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilder]]></DotNetClass>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon> 
 
   <Addon Name="Download Manager" Guid="{55e5ba33-f9b7-49c5-89a8-e12a5ea3f903}" Type="Tool">
     <Admin>true</Admin>
     <DotNetClass><![CDATA[Contensive.Processor.Addons.AdminSite.DownloadManagerAddon]]></DotNetClass>
 		<Category><![CDATA[]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Create Guid" Guid="{CFA18140-FBB4-4404-BF02-7B5C82BE2964}" Type="Tool">
     <Admin>Yes</Admin>
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.CreateGUIDToolClass]]></DotNetClass>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon> 
 
   <Addon Name="Create Table Metadata" Guid="{6FBF917B-471E-4FA5-96AF-13928E6D3849}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.CreateContentDefinitionClass]]></DotNetClass>
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>  
 
   <Addon Name="Create Table Child Metadata" Guid="{A1A2EC13-2DCD-4EC5-84DE-379A09B31517}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.ContentChildToolClass]]></DotNetClass>
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon> 
 
   <Addon Name="Edit Table Metadata" Guid="{f0b07249-86f1-4c1d-8cad-eaa8ebed11a3}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.ConfigureEditClass]]></DotNetClass>
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon> 
 
   <Addon Name="Housekeep Control Tool" Guid="{04c03ab5-720d-4b9f-b4d9-907cb1912d9e}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.HouseKeepingControlClass]]></DotNetClass>
     <Admin>Yes</Admin>
 		<Category><![CDATA[]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Clear Page Cache" Guid="{F7E0BCC1-F343-499B-A6BA-EE54BFA567D1}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.ClearPageCacheToolClass]]></DotNetClass>
     <Admin>Yes</Admin>
     <Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Find and Replace" Guid="{6BAF313C-434A-4530-AB16-708D1D7DF2A1}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.FindAndReplaceToolClass]]></DotNetClass>
     <Admin>Yes</Admin>
 		<Category><![CDATA[]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Update Db from Metadata" Guid="{AD53578B-ED10-4410-BE9C-860DB1A7337C}" Type="Tool">
@@ -3552,12 +3574,14 @@
     <Admin>yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Db Schema" Guid="{FB64666D-8FE4-480A-A4FF-F9CD482E4340}" Type="Tool">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.DbSchemaToolClass]]></DotNetClass>
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Modify Database Indexes" Guid="{D7332503-1714-4D64-AF66-D3E75DCB24C0}" Type="Tool">
@@ -3565,6 +3589,8 @@
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Content Schema Tool" Guid="{ADFFC728-3C07-4873-9EFF-65F1DE557376}" Type="Tool">
@@ -3572,6 +3598,7 @@
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Define Content Fields From Table Tool" Guid="{AA3E64FB-41A0-45E1-81D6-9B821E56D844}" Type="Tool">
@@ -3579,6 +3606,7 @@
     <Admin>Yes</Admin>
 		<Category><![CDATA[Advanced]]></Category>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Custom Report Tool" Guid="{D06D7D5D-B100-4E04-82BF-AAF72E5388E6}" Type="Tool">
@@ -3586,6 +3614,7 @@
     <Admin>Yes</Admin>
 		<Category><![CDATA[]]></Category>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Log File Tool" Guid="{3CAAFC0C-8AC3-427E-AF73-BA1B7A12514B}" Type="Tool">
@@ -3593,11 +3622,13 @@
     <Admin>Yes</Admin>
 		<Category><![CDATA[]]></Category>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <Addon Name="Log File Tool Entries" Guid="{FF92ED64-2996-4DD8-993C-0778D656AEAA}" Type="Add-on">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.LogFileToolEntriesClass]]></DotNetClass>
     <BlockEditTools>Yes</BlockEditTools>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 
   <NavigatorEntry Name="Import Wizard" NameSpace="Tools" NavIconTitle="" NavIconType="Tools" LinkPage="?af=35" ContentName="" AdminOnly="0" DeveloperOnly="0" NewWindow="" Active="true" AddonGuid="" Guid="{5B7E39AC-7C4D-4D08-9EF2-2656B59C3A20}" />
@@ -3677,6 +3708,7 @@
 		<jsheadscriptsrc></jsheadscriptsrc>
 		<styleslinkhref></styleslinkhref>
 		<Admin>0</Admin>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
   <Addon Name="getEditModal" Guid="{912B6877-FF92-4E2F-81F0-16A3988424E2}" Type="Add-on">
@@ -3824,18 +3856,22 @@
 		</Form>
 		]]></FormXML>
 		<Admin>Yes</Admin>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
   <!-- returns an object with default personlization -->
   <Addon Name="Personalization Default" Guid="{FF864BEF-8021-4742-AFF0-4AB7D3CB4E9A}" Type="Widget">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.PersonalizeDefaultAddon]]></DotNetClass>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
 	<Addon Name="People Email Block Editor" Guid="{a0c2cde5-074e-4124-a0e6-58d540c08ce6}" Type="Widget">
 		<DotNetClass><![CDATA[Contensive.Processor.Addons.EditControls.PeopleEmailBlockEditor]]></DotNetClass>
 		<ProcessInterval></ProcessInterval>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 	<Addon Name="AWS SES Email Bounce Process" Guid="{279DEE1C-1FC9-46E9-99C3-A6CA05954352}" Type="Task">
 		<DotNetClass><![CDATA[Contensive.Processor.Addons.AwsSesProcessClass]]></DotNetClass>
 		<ProcessInterval>60</ProcessInterval>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 	<Addon Name="Email Bounce Settings" Guid="{5C860386-0D7D-4578-A580-7E1FB1F7B336}" Type="Setting">
 		<FormXML><![CDATA[<Form>
@@ -3848,22 +3884,27 @@
 			</Form>
 			]]></FormXML>
     <Admin>true</Admin>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
   <Addon Name="Text Message Process Task" Guid="{62F33A3B-A958-4EB6-942E-ACBA5FC2C914}" Type="Task">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.TextMessage.TextMessageProcessTask]]></DotNetClass>
     <ProcessInterval>1</ProcessInterval>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="Text Message Send Task" Guid="{23599EF9-7908-4F0C-85E2-BB1C4D920EB3}" Type="Task">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.TextMessage.TextMessageSendTask]]></DotNetClass>
     <ProcessInterval></ProcessInterval>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="Email process Task" Guid="{E6E82D55-003F-4ED0-B183-5F9D756582FE}" Type="Task">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Email.EmailProcessTask]]></DotNetClass>
     <ProcessInterval>1</ProcessInterval>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="Email Send Task" Guid="{E6C14E81-EFC9-4BC0-ADB2-BDFF043A0800}" Type="Task">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Email.EmailSendTask]]></DotNetClass>
     <ProcessInterval></ProcessInterval>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="Contensive Base Assets" Guid="{F83EE7F9-79DA-4B3F-A1CD-45AEAD93D70F}" Type="Add-on">
     <BlockEditTools>Yes</BlockEditTools>
@@ -3871,6 +3912,7 @@
     <styleslinkhref>/baseassets/baseAssets.css</styleslinkhref>
     <Styles><![CDATA[]]></Styles>
     <PageCacheSafe>Yes</PageCacheSafe>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="Admin Site" Guid="{c2de2acf-ca39-4668-b417-aa491e7d8460}" Type="Add-on">
     <BlockEditTools>Yes</BlockEditTools>
@@ -3884,6 +3926,7 @@
     <HtmlDocument>Yes</HtmlDocument>
 	  <JavascriptInHead><![CDATA[]]></JavascriptInHead>
     <JavascriptForceHead>Yes</JavascriptForceHead>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="EditControlAutocomplete" Guid="{ae04ca9f-f5da-4189-bc68-921db1efca75}" Type="Add-on">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.EditControls.EditControlAutocompleteRemote]]></DotNetClass>
@@ -3970,6 +4013,7 @@
     <IncludeAddon Name="Font Awesome" Guid="{1e2f82ae-6722-4564-a461-5b2e7c5e32b3}"/>
     <HtmlDocument>Yes</HtmlDocument>	  
     <PageCacheSafe>Yes</PageCacheSafe>
+    <RemoteMethod>No</RemoteMethod>
   </Addon>
   <Addon Name="savePageManagerChildListSort" Guid="{8429641A-03C9-4CD1-9369-5B9F2FA509E9}" Type="Add-on">
     <Category></Category>
@@ -4229,6 +4273,7 @@
 		<BlockEditTools>Yes</BlockEditTools>
 		<IncludeAddon Name="JQuery" Guid="{9C882078-0DAC-48E3-AD4B-CF2AA230DF80} "/>
 		<IncludeAddon Name="Bootstrap" Guid="{EF1FD66C-D62F-4BD2-BF07-38F47996EBB3}"/>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon> 
 
 	<Addon Name="widgetDashboardCmd" Guid="{E4EFE94E-DFCE-42B5-A54E-9ABF97250249}" Type="Add-on">
@@ -4240,11 +4285,13 @@
     <OnBodyEnd>Yes</OnBodyEnd>
     <jsheadscriptsrc>/baseassets/block_bootstrap_javascript_focusin_trap.js</jsheadscriptsrc>
     <PageCacheSafe>Yes</PageCacheSafe>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
 	<Addon Name="Collection Install Task" Guid="{C49D7C41-2B84-4F34-A9F6-A0791E4C1CD3}" Type="Add-on">
 		<DotNetClass><![CDATA[Contensive.Processor.Addons.CollectionInstall.CollectionInstallTask]]></DotNetClass>
 		<Admin>Yes</Admin>
+    <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
   <SQLIndex IndexName="ccContentContentTableID" DataSourceName="Default" TableName="ccContent" FieldNameList="ContentTableID" />

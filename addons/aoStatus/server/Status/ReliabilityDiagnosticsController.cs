@@ -72,7 +72,7 @@ namespace Contensive.Addons.Status {
                     return row["backup_finish_date"] != DBNull.Value ? Convert.ToDateTime(row["backup_finish_date"]) : (DateTime?)null;
                 }
             } catch (Exception ex) {
-                error = "Could not query msdb.dbo.backupset -- " + ex.Message;
+                error = $"Could not query msdb.dbo.backupset -- {ex.Message}";
                 return null;
             }
         }

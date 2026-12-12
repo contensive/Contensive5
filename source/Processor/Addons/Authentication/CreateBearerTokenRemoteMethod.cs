@@ -57,7 +57,7 @@ namespace Contensive.Processor.Addons.Primitives {
                 return createJsonResponse(true, "Bearer token created.", encryptedToken, expiry.ToString("yyyy-MM-dd"));
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                return createJsonResponse(false, $"Error: {ex.Message}", null, null);
+                return createJsonResponse(false, "An unexpected error occurred.", null, null);
             }
         }
         //

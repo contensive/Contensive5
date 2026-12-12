@@ -136,9 +136,9 @@ namespace Contensive.Processor.Controllers {
                 log.memberId = activityUserId;
                 log.message = string.IsNullOrEmpty(activityDetails) ? "" : activityDetails;
                 log.activityType = string.IsNullOrEmpty(activityType) ? ActivityLogModel.ActivityTypeNames.OnlineVisit : activityType;
-#pragma warning disable CS0612 // Type or member is obsolete
+#pragma warning disable CS0618 // Type or member is obsolete
                 log.typeId = 0;
-#pragma warning restore CS0612
+#pragma warning restore CS0618
                 log.scheduledStaffId = scheduledStaffId;
                 log.visitId = (core?.session?.visit == null) ? 0 : core.session.visit.id;
                 log.visitorId = (core?.session?.visitor == null) ? 0 : core.session.visitor.id;
@@ -210,9 +210,9 @@ namespace Contensive.Processor.Controllers {
                 log.memberId = activityUserId;
                 log.message = string.IsNullOrEmpty(activityDetails) ? "" : activityDetails;
                 log.activityType = string.IsNullOrEmpty(activityType) ? ActivityLogModel.ActivityTypeNames.OnlineVisit : activityType;
-#pragma warning disable CS0612 // Type or member is obsolete
+#pragma warning disable CS0618 // Type or member is obsolete
                 log.typeId = 0;
-#pragma warning restore CS0612
+#pragma warning restore CS0618
                 log.scheduledStaffId = 0;
                 log.visitId = (core?.session?.visit == null) ? 0 : core.session.visit.id;
                 log.visitorId = (core?.session?.visitor == null) ? 0 : core.session.visitor.id;

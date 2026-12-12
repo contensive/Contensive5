@@ -18,7 +18,6 @@ namespace Contensive.Processor.Addons.AdminSite {
         //=============================================================================
         //
         public static string get(CoreController core, AdminDataModel adminData) {
-            string result = "";
             try {
                 Controllers.EditRefererStackController.initializeRefererStack(core);
                 //

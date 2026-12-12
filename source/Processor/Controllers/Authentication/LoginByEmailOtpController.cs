@@ -51,9 +51,8 @@ namespace Contensive.Processor.Controllers {
                 };
             }
             //
-            // -- generate 6-digit OTP
-            var random = new Random();
-            string otpCode = random.Next(100000, 999999).ToString();
+            // -- generate 6-digit OTP using cryptographic random
+            string otpCode = (GenericController.getRandomInteger(900000) + 100000).ToString();
             //
             // -- create OTP record
             var otpRecord = DbBaseModel.addDefault<LoginByEmailOtpModel>(cp);

@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using Contensive.Processor.Controllers;
 //
@@ -7,7 +7,8 @@ namespace Contensive.Processor.Addons.Primitives {
         //
         //====================================================================================================
         /// <summary>
-        /// getFieldEditorPreference remote method
+        /// Process tool panel form submissions (edit, widgets, debug toggles).
+        /// Called from RouteController.processBuiltInForms when form type matches FormTypeToolsPanel.
         /// </summary>
         /// <param name="cp"></param>
         /// <returns></returns>

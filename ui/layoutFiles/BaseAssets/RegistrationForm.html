@@ -16,6 +16,7 @@
           
             <div class="text-center mb-5 border-bottom pb-3"><h1 class="fs-3">Please Complete Your Registration</h1></div>
               <div class="row g-3">
+                  <input type="hidden" id="forToken" value="{{token}}">
                   <div class="col-12">
                       <label for="forEmail" class="form-label">Email</label>
                       <input type="text" class="form-control" id="forEmail" value="{{userEmail}}" aria-label="Email" readonly disabled>
@@ -51,8 +52,9 @@
           var lastName = document.getElementById('forLastName').value;
           var password = document.getElementById('forPassword').value;
           var userName = document.getElementById('forUsername').value;
-          var Link = window.location.href;
+          var token = document.getElementById('forToken').value;
           var formData = new FormData();
+          formData.append('token', token);
           formData.append('email', email);
           formData.append('firstname', firstName);
           formData.append('lastName', lastName);

@@ -45,6 +45,16 @@ namespace Contensive.Processor.Controllers.Build {
                 //
                 {
                     //
+                    // -- SQL Server hardening: disable xp_cmdshell, revoke public execute, block re-enable.
+                    //    Best-effort — failures are logged and do not block the upgrade.
+                    logger.Info($"{core.logCommonMessage},{logPrefix}, SQL Server hardening");
+                    BuildSqlServerHardeningController.harden(core, logPrefix);
+                    //
+                    // -- CDN hardening: write restrictive web.config to cdnFiles to block script execution.
+                    //    Best-effort — failures are logged and do not block the upgrade.
+                    logger.Info($"{core.logCommonMessage},{logPrefix}, CDN hardening");
+                    BuildCdnHardeningController.harden(core, logPrefix);
+                    //
                     // -- Verify core table fields first, before any reads that depend on system tables.
                     //    This ensures columns exist before dataBuildVersion or domain reads attempt to use them.
                     verifyBasicTables(core, logPrefix);

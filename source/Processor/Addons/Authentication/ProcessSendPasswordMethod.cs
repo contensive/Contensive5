@@ -40,7 +40,7 @@ namespace Contensive.Processor.Addons.Primitives {
                     + "</div>";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return "There was an error on this page.";
             }
         }
     }

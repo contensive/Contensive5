@@ -92,7 +92,7 @@ namespace Contensive.Processor.Addons.OAuth {
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
                 cp.Response.SetStatus(Controllers.WebServerController.httpResponseStatus.InternalServerError);
-                return errorResponse("server_error", ex.Message);
+                return errorResponse("server_error", "An unexpected error occurred.");
             }
         }
         //

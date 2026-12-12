@@ -98,7 +98,7 @@ namespace Contensive.Processor.Addons.LayoutBuilder {
                 return layoutBuilder.getHtml();
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return "There was an error on this page.";
             }
         }
     }

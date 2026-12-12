@@ -112,7 +112,7 @@ namespace Contensive.Processor.Addons.Tools {
                 }
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                return createJsonResponse(false, "Error: " + ex.Message, null);
+                return createJsonResponse(false, "An unexpected error occurred.", null);
             }
         }
         public const string curlExample = @" example: curl -X POST http://domain/uploadLayout  -F ""htmlFile=@layoutSample\UploadSampleFormLayout.html""  -F ""userGuid={1234-1234-1234-1234}""";

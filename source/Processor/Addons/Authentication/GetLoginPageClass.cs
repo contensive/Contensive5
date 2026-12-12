@@ -22,7 +22,7 @@ namespace Contensive.Processor.Addons.Login {
                 return AuthWorkflowController.processGetAuthWorkflow(((CPClass)cp).core, false, requirePassword);
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return "There was an error on this page.";
             }
         }
     }
