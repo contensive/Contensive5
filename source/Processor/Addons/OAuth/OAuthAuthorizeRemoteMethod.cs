@@ -116,7 +116,7 @@ namespace Contensive.Processor.Addons.OAuth {
 </html>";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                return buildErrorPage($"An unexpected error occurred: {ex.Message}");
+                return buildErrorPage("An unexpected error occurred.");
             }
         }
         //

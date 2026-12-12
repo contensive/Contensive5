@@ -278,7 +278,7 @@ namespace Contensive.Processor.Addons.PortalFramework.Addons {
                 return returnHtml;
             } catch (Exception ex) {
                 CP.Site.ErrorReport(ex, "portalClass");
-                throw;
+                return "There was an error on this page.";
             }
         }
     }

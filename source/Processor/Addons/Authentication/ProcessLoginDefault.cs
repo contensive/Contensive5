@@ -31,7 +31,7 @@ namespace Contensive.Processor.Addons.Primitives {
                 return "";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return "";
             }
         }
     }

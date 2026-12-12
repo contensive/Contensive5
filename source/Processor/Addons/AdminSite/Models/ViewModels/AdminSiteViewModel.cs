@@ -723,7 +723,7 @@ namespace Contensive.Processor.Addons.AdminSite {
         /// </summary>
         public string adminExceptions {
             get {
-                return cp.core.session.user.developer ? ErrorController.getDocExceptionHtmlList(cp.core) : "";
+                return cp.core.session.isAuthenticatedDeveloper() ? ErrorController.getDocExceptionHtmlList(cp.core) : "";
             }
         }
         /// <summary>

@@ -63,8 +63,8 @@ namespace Contensive.Processor.Addons.AdminSite {
                 if (string.IsNullOrEmpty(layout)) { layout = Processor.Properties.Resources.AdminSiteLayoutBackup; }
                 return cp.Mustache.Render(layout, new AdminSiteViewModel(cp));
             } catch (Exception ex) {
-                logger.Error(ex, $"{cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
+                return "There was an error on this page.";
             }
         }
     }

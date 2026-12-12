@@ -21,7 +21,7 @@ namespace Contensive.Processor.Addons {
                 return testIn;
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return "";
             }
         }
     }

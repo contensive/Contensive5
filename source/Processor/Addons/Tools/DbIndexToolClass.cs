@@ -192,8 +192,8 @@ namespace Contensive.Processor.Addons.Tools {
                     return layout.getHtml();
                 }
             } catch (Exception ex) {
-                logger.Error(ex, $"{core.logCommonMessage}");
-                throw;
+                core.cpParent.Site.ErrorReport(ex);
+                return "There was an error on this page.";
             }
         }
         //

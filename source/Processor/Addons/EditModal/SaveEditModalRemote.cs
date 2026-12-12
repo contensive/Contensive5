@@ -157,8 +157,8 @@ namespace Contensive.Processor.Addons {
                         }
                 }
             } catch (Exception ex) {
-                logger.Error(ex, $"SaveEditModalRemote, {cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
+                return getErrorResponse("There was an error on this page.");
             }
         }
         /// <summary>

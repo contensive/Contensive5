@@ -17,7 +17,7 @@ namespace Contensive.Processor.Addons {
                 return new PersonalizeDefaultClass(cp);
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                throw;
+                return "";
             }
         }
 

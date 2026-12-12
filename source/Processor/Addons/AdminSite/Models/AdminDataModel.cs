@@ -185,8 +185,8 @@ namespace Contensive.Processor.Addons.AdminSite {
                 // -- must be authenticated to view admin fields
                 if (!core.session.isAuthenticated) { return false; }
                 //
-                if (developerOnly && !core.session.user.developer) { return false; }
-                if (adminOnly && !core.session.user.developer && !core.session.user.admin) { return false; }
+                if (developerOnly && !core.session.isAuthenticatedDeveloper()) { return false; }
+                if (adminOnly && !core.session.isAuthenticatedAdmin()) { return false; }
                 //
                 // -- control-info fields are not editable user fields
                 if (controlInfoFields.Contains(name.ToLowerInvariant())) { return false; }
@@ -220,8 +220,8 @@ namespace Contensive.Processor.Addons.AdminSite {
                 // -- must be authenticated to view edit modal fields
                 if (!core.session.isAuthenticated) { return false; }
                 //
-                if (developerOnly && !core.session.user.developer) { return false; }
-                if (adminOnly && !core.session.user.developer && !core.session.user.admin) { return false; }
+                if (developerOnly && !core.session.isAuthenticatedDeveloper()) { return false; }
+                if (adminOnly && !core.session.isAuthenticatedAdmin()) { return false; }
                 //
                 // -- control-info fields (except sortorder) are not editable user fields
                 if (controlInfoFields.Contains(name.ToLowerInvariant()) && name.ToLowerInvariant() != "sortorder") { return false; }

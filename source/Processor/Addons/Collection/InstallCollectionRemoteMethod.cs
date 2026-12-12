@@ -77,7 +77,7 @@ namespace Contensive.Processor.Addons.Collection {
                 }
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                return createJsonResponse(false, $"Error: {ex.Message}", null);
+                return createJsonResponse(false, "An unexpected error occurred.", null);
             }
         }
         //

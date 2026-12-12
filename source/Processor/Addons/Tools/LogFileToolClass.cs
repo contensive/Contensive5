@@ -28,8 +28,8 @@ namespace Contensive.Processor.Addons.Tools {
                 if (cp.Doc.IsProperty("logFile")) { return LogEntryListView.getHtml(cp); }
                 return LogFileListView.getHtml(cp);
             } catch (Exception ex) {
-                logger.Error(ex, $"{cp.core.logCommonMessage}");
-                throw;
+                cp.Site.ErrorReport(ex);
+                return "There was an error on this page.";
             }
         }
     }
