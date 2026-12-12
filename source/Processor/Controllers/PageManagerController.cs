@@ -529,7 +529,7 @@ namespace Contensive.Processor.Controllers {
                             try {
                                 object dataSet = Newtonsoft.Json.JsonConvert.DeserializeObject(dataSetJson);
                                 if (dataSet != null) {
-                                    templateHtml = core.cpParent.Mustache.Render(templateHtml, dataSet);
+                                    templateHtml = ContentRenderController.renderMustacheProtectContentCommands(core, templateHtml, dataSet);
                                 }
                             } catch (Newtonsoft.Json.JsonException) {
                                 //

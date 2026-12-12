@@ -987,15 +987,48 @@ namespace Contensive.Processor.Controllers {
             // -- create new session context for this user and queue the email.
             using (CPClass cp = new(core.appConfig.name)) {
                 //
-                // -- if user is valid, attempt to authenticate, else leave as guest
-                if (recipientNullable!= null && recipientNullable.id > 0) {
-                    AuthController.authenticateById(cp.core, cp.core.session, recipientNullable.id, "email");
+                // -- if user is valid, set session user for rendering without authentication side effects
+                if (recipientNullable != null && recipientNullable.id > 0) {
+                    AuthController.setSessionUserForContentRendering(cp.core, cp.core.session, recipientNullable.id);
                 }
                 //
                 string result = ContentCmdController.executeContentCommands(cp.core, source, CPUtilsBaseClass.addonContext.ContextEmail);
                 result = renderContent(cp.core, result, recipientNullable, "", 0, 0, false, addLinkAuthToAllLinks, true, true, false, true, queryStringForLinkAppend, "", true, CPUtilsBaseClass.addonContext.ContextEmail, true, false);
                 return result;
             };
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Render a Mustache template while protecting content command delimiters ({%  %}) from injection.
+        /// Before Mustache renders, content command delimiters in the template are replaced with unique
+        /// placeholders. After rendering, the placeholders are restored. Any {%  %} sequences introduced
+        /// by interpolated data values are left as literal text and will not be executed as content commands.
+        /// </summary>
+        internal static string renderMustacheProtectContentCommands(CoreController core, string template, object renderData) {
+            if (renderData == null) { return template; }
+            //
+            // -- protect: replace content command delimiters in the template with placeholders
+            const string startPlaceholder = "\x01\x02__CCSTART__\x02\x01";
+            const string endPlaceholder = "\x01\x02__CCEND__\x02\x01";
+            string protectedTemplate = template
+                .Replace(contentReplaceEscapeStart, startPlaceholder)
+                .Replace(contentReplaceEscapeEnd, endPlaceholder);
+            //
+            // -- render: Mustache interpolates data values into the protected template.
+            // Any {%  %} in data values remain as literal text.
+            string rendered = core.cpParent.Mustache.Render(protectedTemplate, renderData);
+            //
+            // -- strip any content command delimiters that were injected by data values
+            rendered = rendered
+                .Replace(contentReplaceEscapeStart, "")
+                .Replace(contentReplaceEscapeEnd, "");
+            //
+            // -- restore: put the original content command delimiters back
+            rendered = rendered
+                .Replace(startPlaceholder, contentReplaceEscapeStart)
+                .Replace(endPlaceholder, contentReplaceEscapeEnd);
+            return rendered;
         }
         //
         //====================================================================================================

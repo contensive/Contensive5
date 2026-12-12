@@ -269,6 +269,28 @@ namespace Contensive.Processor.Controllers {
         }
         //
         //========================================================================
+        /// <summary>
+        /// Set the session user for content rendering without authentication side effects.
+        /// Used by email rendering to run personalization addons in the recipient's context
+        /// without updating lastVisit, incrementing visits, or logging an authentication event.
+        /// Only sets the in-memory session.user so cp.User.* properties resolve to the recipient.
+        /// Logs to ccAuthenticationLog with loginMethod "non-authenticated email rendering session" for auditing.
+        /// </summary>
+        public static bool setSessionUserForContentRendering(CoreController core, SessionController session, int userId) {
+            try {
+                if (userId == 0) { return false; }
+                PersonModel contextUser = DbBaseModel.create<PersonModel>(core.cpParent, userId);
+                if (contextUser == null) { return false; }
+                session.user = contextUser;
+                AuthenticationLogModel.log(core.cpParent, userId, true, "non-authenticated email rendering session", "non-authenticated email rendering session", "");
+                return true;
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage}");
+                throw;
+            }
+        }
+        //
+        //========================================================================
         //
         public static void processLoginFail(CoreController core, int userId) {
             try {
