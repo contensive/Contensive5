@@ -138,7 +138,7 @@ namespace Contensive.Processor.Addons.OAuth {
             if (!string.IsNullOrWhiteSpace(state)) {
                 location += $"&state={Uri.EscapeDataString(state)}";
             }
-            cp.Response.Redirect(location);
+            cp.Response.Redirect(location, "OAuth auth code issued");
             return "";
         }
         //
@@ -148,7 +148,7 @@ namespace Contensive.Processor.Addons.OAuth {
             if (!string.IsNullOrWhiteSpace(state)) {
                 location += $"&state={Uri.EscapeDataString(state)}";
             }
-            cp.Response.Redirect(location);
+            cp.Response.Redirect(location, $"OAuth error: {error}");
             return "";
         }
         //

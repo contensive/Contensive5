@@ -9,8 +9,6 @@ using System.Text.RegularExpressions;
 
 namespace Contensive.Processor.Models.Domain {
     public class DashboardUserConfigModel {
-        //
-        private CPBaseClass cp;
         /// <summary>
         /// the current list of widgets this user sees on the dashboard
         /// </summary>

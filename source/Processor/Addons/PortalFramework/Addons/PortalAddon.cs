@@ -158,7 +158,7 @@ namespace Contensive.Processor.Addons.PortalFramework.Addons {
                         //
                         // this is a data content feature -- should not be here, link should have taken them to the content
                         //
-                        CP.Response.Redirect("?cid=" + dstDataFeature.dataContentId.ToString());
+                        CP.Response.Redirect("?cid=" + dstDataFeature.dataContentId.ToString(), "portal data content feature redirect");
                         var content = CP.AdminUI.CreateLayoutBuilder();
                         content.title = string.IsNullOrEmpty(dstDataFeature.heading) ? dstDataFeature.name : dstDataFeature.heading;
                         content.body = "Redirecting to content";

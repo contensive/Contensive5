@@ -20,11 +20,11 @@ namespace Contensive.Processor.Addons.TextMessage {
                 string token = SmsLinkController.getTokenFromPath(cp.Request.PathPage);
                 if (string.IsNullOrEmpty(token)) { token = (cp.Doc.GetText("t") ?? "").Trim().ToLowerInvariant(); }
                 SmsLinkController.ClickResult result = SmsLinkController.processClick(core, token);
-                cp.Response.Redirect(result.redirectUrl);
+                cp.Response.Redirect(result.redirectUrl, "text message link tracking redirect");
                 return "";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);
-                cp.Response.Redirect("/");
+                cp.Response.Redirect("/", "text message link error fallback");
                 return "";
             }
         }

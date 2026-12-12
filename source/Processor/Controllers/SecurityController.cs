@@ -467,7 +467,9 @@ namespace Contensive.Processor.Controllers {
                 } else {
                     Aes aesAlg = null;
                     try {
+#pragma warning disable SYSLIB0060 // Rfc2898DeriveBytes constructor is obsolete in net10+ but Pbkdf2 is unavailable on net48
                         using var key = new Rfc2898DeriveBytes(sharedSecret, _salt, 1000, HashAlgorithmName.SHA1);
+#pragma warning restore SYSLIB0060
                         aesAlg = Aes.Create();
                         aesAlg.Key = key.GetBytes(aesAlg.KeySize / 8);
                         ICryptoTransform encryptor = aesAlg.CreateEncryptor(aesAlg.Key, aesAlg.IV);
@@ -498,7 +500,9 @@ namespace Contensive.Processor.Controllers {
                 Aes aesAlg = null;
                 string plaintext = null;
                 try {
+#pragma warning disable SYSLIB0060 // Rfc2898DeriveBytes constructor is obsolete in net10+ but Pbkdf2 is unavailable on net48
                     using var key = new Rfc2898DeriveBytes(sharedSecret, _salt, 1000, HashAlgorithmName.SHA1);
+#pragma warning restore SYSLIB0060
                     byte[] bytes = Convert.FromBase64String(cipherText);
                     using (MemoryStream msDecrypt = new MemoryStream(bytes)) {
                         aesAlg = Aes.Create();
@@ -553,7 +557,9 @@ namespace Contensive.Processor.Controllers {
             private static byte[] getKey(string sharedSecret) {
                 return _keyCache.GetOrAdd(sharedSecret, secret => {
                     byte[] salt = deriveAppSalt(secret);
+#pragma warning disable SYSLIB0060 // Rfc2898DeriveBytes constructor is obsolete in net10+ but Pbkdf2 is unavailable on net48
                     using var kdf = new Rfc2898DeriveBytes(secret, salt, Iterations, HashAlgorithmName.SHA256);
+#pragma warning restore SYSLIB0060
                     return kdf.GetBytes(KeySizeBytes);
                 });
             }
