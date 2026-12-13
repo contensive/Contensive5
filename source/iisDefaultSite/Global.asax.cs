@@ -26,9 +26,12 @@ public class Global_asax : HttpApplication {
             // 
             // -- validate new fields. Upgrade handles this process, but if the upgrade is not run, this will catch it
             cp.core.db.createSQLTableField("ccAggregateFunctions", "dashboardWidget", CPContentBaseClass.FieldTypeIdEnum.Boolean);
-            // 
+            //
             // -- load the route map
             ConfigurationClass.loadRouteMap(cp);
+            //
+            // -- initialize pre-route security filter (in-memory patterns and blocked IPs)
+            PreRouteSecurityFilter.Initialize(ConfigurationClass.getAppName());
         } catch (Exception ex) {
             LogController.logShortLine("Global.asax, Application_Start exception [" + ConfigurationClass.getAppName() + "]" + getAppDescription("Application_Start ERROR exit") + ", ex [" + ex.ToString() + "]", CPLogBaseClass.LogLevel.Fatal);
         }
