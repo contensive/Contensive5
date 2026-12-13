@@ -86,7 +86,7 @@ public class ConfigurationClass {
             try {
                 RouteTable.Routes.Remove(RouteTable.Routes["SecurityCatchAll"]);
             } catch (Exception) { }
-            RouteTable.Routes.MapPageRoute("SecurityCatchAll", "{*url}", "~/SecurityCatchAll.aspx");
+            RouteTable.Routes.MapPageRoute("SecurityCatchAll", "{*url}", "~/SecurityCatchAll.aspx", false, null, new RouteValueDictionary { { "url", ".+" } });
         }
         // 
         LogController.logShortLine("configurationClass, loadRouteMap exit, [" + cp.Site.Name + "]", Contensive.BaseClasses.CPLogBaseClass.LogLevel.Info);

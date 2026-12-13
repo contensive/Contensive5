@@ -8,6 +8,16 @@
     void Page_Load() {
         try {
             //
+            // -- skip root path (let default.aspx handle it).
+            // -- The route constraint in ConfigurationClass.loadRouteMap also excludes empty paths,
+            // -- but this guard protects against the catch-all matching "/" in case the constraint
+            // -- is not yet deployed (aspx files are runtime-compiled, ConfigurationClass is not).
+            string rawUrl = (Request.RawUrl ?? "").Split('?')[0].TrimEnd('/');
+            if (string.IsNullOrEmpty(rawUrl)) {
+                Server.Transfer("~/default.aspx");
+                return;
+            }
+            //
             // -- get client IP (prefer X-Forwarded-For for reverse proxy)
             string ip = Request.ServerVariables["REMOTE_ADDR"] ?? "";
             string forwardedFor = Request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? "";
@@ -16,7 +26,7 @@
             }
             //
             string requestPath = (Request.Path ?? "").ToLowerInvariant();
-            string queryString = (Request.QueryString?.ToString() ?? "").ToLowerInvariant();
+            string queryString = (Request.QueryString != null ? Request.QueryString.ToString() : "").ToLowerInvariant();
             string userAgent = (Request.UserAgent ?? "").ToLowerInvariant();
             //
             var result = PreRouteSecurityFilter.Check(ip, requestPath, queryString, userAgent);
