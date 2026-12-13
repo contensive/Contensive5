@@ -1,0 +1,107 @@
+# Security URL Patterns — master list for Contensive preroute security
+# Format: matchTarget<TAB>pattern (lowercase)
+# matchTarget: path, url, user-agent
+# Lines starting with # are comments
+#
+# --- Tier 1: Known malicious path patterns ---
+path	/.env
+path	/.git
+path	/.svn
+path	/.htaccess
+path	/.htpasswd
+path	/.aws
+path	/.docker
+path	/.vscode
+path	/.ssh
+path	/web.config
+path	/wp-admin
+path	/wp-login.php
+path	/wp-content
+path	/wp-includes
+path	/xmlrpc.php
+path	/wp-cron.php
+path	/wp-config
+path	/wp-json
+path	.php
+path	/phpmyadmin
+path	/myadmin
+path	/pma
+path	/cgi-bin
+path	/shell
+path	/cmd
+path	/eval
+path	/exec
+path	/system
+path	/admin/config
+path	/administrator
+path	/jenkins
+path	/actuator
+path	/swagger
+path	/graphql
+path	/mysql
+path	/postgres
+path	/mongodb
+path	/redis
+path	/elasticsearch
+path	/server-status
+path	/server-info
+path	/vendor
+path	/node_modules
+path	/backup
+path	/dump
+path	/debug
+path	/tmp
+path	/telescope
+path	/elfinder
+path	/filemanager
+path	/console
+path	/solr
+path	/autodiscover
+path	/ecp
+path	/owa
+path	/remote
+path	/config.json
+path	/package.json
+path	/composer.json
+path	/Dockerfile
+path	/.dockerenv
+path	/robots.txt.bak
+path	/sitemap.xml.bak
+#
+# --- Tier 1: Known malicious URL (query string) patterns ---
+url	union+select
+url	union%20select
+url	select+from
+url	1=1
+url	' or '
+url	; drop
+url	information_schema
+url	<script
+url	javascript:
+url	onerror=
+url	onload=
+url	alert(
+url	; ls
+url	; cat
+url	| cat
+url	$(
+url	../
+url	..%2f
+url	..%5c
+#
+# --- Tier 1: Known malicious user-agent patterns ---
+user-agent	nikto
+user-agent	sqlmap
+user-agent	nmap
+user-agent	masscan
+user-agent	zgrab
+user-agent	nuclei
+user-agent	dirbuster
+user-agent	gobuster
+user-agent	wfuzz
+user-agent	ffuf
+user-agent	havij
+user-agent	w3af
+user-agent	acunetix
+user-agent	nessus
+user-agent	openvas

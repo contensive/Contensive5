@@ -246,11 +246,42 @@ public static class PreRouteSecurityFilter {
     private static void loadPatternsFromDb(CPClass cp) {
         var newPatterns = new PatternSet();
         try {
+            //
+            // -- load link aliases to exclude from path patterns
+            var linkAliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try {
+                using DataTable laDt = cp.Db.ExecuteQuery("SELECT name FROM cclinkaliases WHERE active=1");
+                foreach (DataRow row in laDt.Rows) {
+                    string alias = (row["name"]?.ToString() ?? "").ToLowerInvariant().Trim();
+                    if (!string.IsNullOrEmpty(alias)) { linkAliases.Add(alias); }
+                }
+            } catch (Exception) {
+                // table may not exist
+            }
+            //
+            // -- load remote method addon links to exclude from path patterns
+            var remoteMethods = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try {
+                using DataTable rmDt = cp.Db.ExecuteQuery("SELECT remoteAssetLink FROM ccaggregatefunctions WHERE active=1 AND remoteMethod=1 AND remoteAssetLink IS NOT NULL AND remoteAssetLink <> ''");
+                foreach (DataRow row in rmDt.Rows) {
+                    string link = (row["remoteAssetLink"]?.ToString() ?? "").ToLowerInvariant().Trim();
+                    if (!string.IsNullOrEmpty(link)) { remoteMethods.Add(link); }
+                }
+            } catch (Exception) {
+                // table may not exist
+            }
+            //
+            // -- load security URL patterns, excluding link-alias and remote-method matches
             using DataTable dt = cp.Db.ExecuteQuery("SELECT pattern, matchTarget FROM aoSecurityUrlPatterns WHERE active=1");
             foreach (DataRow row in dt.Rows) {
                 string pattern = (row["pattern"]?.ToString() ?? "").ToLowerInvariant();
                 string matchTarget = (row["matchTarget"]?.ToString() ?? "").ToLowerInvariant();
                 if (string.IsNullOrEmpty(pattern)) { continue; }
+                //
+                // -- skip path patterns that match a link alias or remote method
+                if (matchTarget == "path" && linkAliases.Contains(pattern)) { continue; }
+                if (matchTarget == "path" && remoteMethods.Contains(pattern)) { continue; }
+                //
                 switch (matchTarget) {
                     case "path":
                         newPatterns.pathPatterns.Add(pattern);
