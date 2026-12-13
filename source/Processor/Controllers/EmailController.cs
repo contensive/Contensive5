@@ -1572,7 +1572,7 @@ namespace Contensive.Processor.Controllers {
         /// <returns></returns>
         public static string encodeEmailSubjectText(CoreController core, string subject, PersonModel recipientNullable, object bodyRenderData) {
             if (string.IsNullOrWhiteSpace(subject)) { return ""; }
-            subject = core.cpParent.Mustache.Render(subject, bodyRenderData);
+            subject = ContentRenderController.renderMustacheProtectContentCommands(core, subject, bodyRenderData);
             subject = ContentRenderController.renderHtmlForEmail(core, subject, recipientNullable, "", false);
             return subject;
         }
@@ -1596,7 +1596,7 @@ namespace Contensive.Processor.Controllers {
             //
             // -- body
             if (!string.IsNullOrWhiteSpace(body)) {
-                body = core.cpParent.Mustache.Render(body, bodyRenderData);
+                body = ContentRenderController.renderMustacheProtectContentCommands(core, body, bodyRenderData);
                 body = ContentRenderController.renderHtmlForEmail(core, body, recipientNullable, queryStringForLinkAppend, addLinkAuthToAllLinks);
             }
             //

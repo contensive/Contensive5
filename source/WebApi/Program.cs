@@ -119,6 +119,33 @@ namespace Contensive.WebApi {
                 });
             }
             //
+            // -- initialize pre-route security filter (in-memory patterns and blocked IPs)
+            if (!string.IsNullOrEmpty(startupAppName)) {
+                PreRouteSecurityFilter.Initialize(startupAppName);
+            }
+            //
+            // -- pre-route security middleware: catches malicious URLs before Contensive route handling.
+            // -- Runs after UseStaticFiles (no overhead on CSS/JS/images) but before MapFallback.
+            // -- Fast path is in-memory only (ConcurrentDictionary lookups + pattern match, no DB).
+            app.Use(async (context, next) => {
+                string ip = context.Connection.RemoteIpAddress?.ToString() ?? "";
+                string forwardedFor = context.Request.Headers["X-Forwarded-For"].FirstOrDefault() ?? "";
+                if (!string.IsNullOrEmpty(forwardedFor)) {
+                    ip = forwardedFor.Split(',')[0].Trim();
+                }
+                string requestPath = (context.Request.Path.Value ?? "").ToLowerInvariant();
+                string queryString = (context.Request.QueryString.Value ?? "").ToLowerInvariant();
+                string userAgent = (context.Request.Headers["User-Agent"].FirstOrDefault() ?? "").ToLowerInvariant();
+                //
+                var result = PreRouteSecurityFilter.Check(ip, requestPath, queryString, userAgent);
+                if (result == PreRouteSecurityFilter.FilterResult.Block403) {
+                    context.Response.StatusCode = 403;
+                    await context.Response.WriteAsync("403 Forbidden");
+                    return;
+                }
+                await next();
+            });
+            //
             // -- all dynamic routes handled by Contensive processor
             var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
             app.MapFallback((HttpRequest request, HttpResponse response, HttpContext iisContext) => {

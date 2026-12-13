@@ -83,5 +83,6 @@
     <Compile Include="..\Processor\Controllers\PageCacheEngine.cs" Link="Linked\PageCacheEngine.cs" />
     <Compile Include="..\Processor\Controllers\PageCacheObserveAggregator.cs" Link="Linked\PageCacheObserveAggregator.cs" />
     <Compile Include="..\..\addons\aoStatus\server\Status\PerformanceDiagnosticsController.cs" Link="Linked\PerformanceDiagnosticsController.cs" />
+    <Compile Include="..\iisDefaultSite\PreRouteSecurityFilter.cs" Link="Linked\PreRouteSecurityFilter.cs" />
   </ItemGroup>
 </Project>

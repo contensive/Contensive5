@@ -16,8 +16,8 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                 }
                 string emailInput = cp.Doc.GetText("email");
                 string otpInput = cp.Doc.GetText("otp");
-                string firstName = cp.Doc.GetText("firstname");
-                string lastName = cp.Doc.GetText("lastname");
+                string firstName = HtmlController.sanitizeUserHtml(cp.Doc.GetText("firstname"));
+                string lastName = HtmlController.sanitizeUserHtml(cp.Doc.GetText("lastname"));
                 if (string.IsNullOrEmpty(emailInput) || string.IsNullOrEmpty(otpInput)) {
                     return new SubmitLoginByEmailNewUserOtpResult {
                         success = false,

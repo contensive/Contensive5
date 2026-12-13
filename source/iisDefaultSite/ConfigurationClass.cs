@@ -79,6 +79,14 @@ public class ConfigurationClass {
                     cp.Site.ErrorReport(ex, "Unexpected exception adding virtualRoute, key [" + newRouteKeyValuePair.Key + "], route [" + newRouteKeyValuePair.Value.virtualRoute + "]");
                 }
             }
+            //
+            // -- add catch-all route AFTER all Contensive routes for pre-route security filtering.
+            // -- Only unmatched URLs reach this route. Must be inside loadRouteMap so it survives
+            // -- route reloads (Routes.Clear() at the top removes all routes including this one).
+            try {
+                RouteTable.Routes.Remove(RouteTable.Routes["SecurityCatchAll"]);
+            } catch (Exception) { }
+            RouteTable.Routes.MapPageRoute("SecurityCatchAll", "{*url}", "~/SecurityCatchAll.aspx", false, null, new RouteValueDictionary { { "url", ".+" } });
         }
         // 
         LogController.logShortLine("configurationClass, loadRouteMap exit, [" + cp.Site.Name + "]", Contensive.BaseClasses.CPLogBaseClass.LogLevel.Info);

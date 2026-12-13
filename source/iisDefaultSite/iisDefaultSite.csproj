@@ -56,6 +56,7 @@
     <Compile Include="Global.asax.cs">
       <DependentUpon>Global.asax</DependentUpon>
     </Compile>
+    <Compile Include="PreRouteSecurityFilter.cs" />
     <Compile Include="WindowsTempFileController.cs" />
     <Compile Include="My Project\AssemblyInfo.cs" />
   </ItemGroup>
@@ -67,6 +68,9 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="Global.asax">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+    <Content Include="SecurityCatchAll.aspx">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
     <Content Include="helloworld.aspx">

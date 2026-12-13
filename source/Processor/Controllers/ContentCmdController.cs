@@ -750,6 +750,13 @@ namespace Contensive.Processor.Controllers {
                         }
                     }
                 }
+                //
+                // -- strip content command delimiters from command output to prevent second-order execution.
+                // User data (names, addon output, user/site properties) may contain {% or %} sequences.
+                // These must never become live content commands in subsequent pipeline stages.
+                if (!string.IsNullOrEmpty(CmdAccumulator)) {
+                    CmdAccumulator = CmdAccumulator.Replace(contentReplaceEscapeStart, "").Replace(contentReplaceEscapeEnd, "");
+                }
                 return CmdAccumulator;
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");

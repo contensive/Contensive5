@@ -11,10 +11,10 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                 //
                 // -- read inputs (token is the trust anchor, email from POST is ignored)
                 string encryptedToken = cp.Doc.GetText("token");
-                string firstName = cp.Doc.GetText("firstname");
-                string lastName = cp.Doc.GetText("lastname");
+                string firstName = HtmlController.sanitizeUserHtml(cp.Doc.GetText("firstname"));
+                string lastName = HtmlController.sanitizeUserHtml(cp.Doc.GetText("lastname"));
                 string password = cp.Doc.GetText("password");
-                string userName = cp.Doc.GetText("userName");
+                string userName = HtmlController.sanitizeUserHtml(cp.Doc.GetText("userName"));
                 //
                 // -- validate token is present
                 if (string.IsNullOrEmpty(encryptedToken)) {

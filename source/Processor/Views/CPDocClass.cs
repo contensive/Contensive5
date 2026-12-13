@@ -415,7 +415,30 @@ namespace Contensive.Processor {
         //
         //=======================================================================================================
         /// <summary>
-        /// 
+        /// returns the input value as string, sanitized for safe display on a page.
+        /// Strips dangerous HTML tags, event handlers, script protocols, and content command delimiters.
+        /// Use this for any user input that allows HTML but must not contain executable content.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        public override string GetTextSafe(string key) {
+            return HtmlController.sanitizeUserHtml(GetProperty(key, string.Empty));
+        }
+        /// <summary>
+        /// returns the input value as string with a default value, sanitized for safe display on a page.
+        /// Strips dangerous HTML tags, event handlers, script protocols, and content command delimiters.
+        /// Use this for any user input that allows HTML but must not contain executable content.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="defaultValue"></param>
+        /// <returns></returns>
+        public override string GetTextSafe(string key, string defaultValue) {
+            return HtmlController.sanitizeUserHtml(GetProperty(key, defaultValue));
+        }
+        //
+        //=======================================================================================================
+        /// <summary>
+        ///
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>

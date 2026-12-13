@@ -170,7 +170,7 @@ namespace Contensive.Processor {
         /// <param name="RequestName"></param>
         /// <returns></returns>
         public override string GetTextSafe(string RequestName) {
-            return cp.core.docProperties.getText(RequestName);
+            return HtmlController.sanitizeUserHtml(cp.core.docProperties.getText(RequestName));
         }
         //
         //====================================================================================================
