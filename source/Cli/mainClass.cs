@@ -420,6 +420,11 @@ namespace Contensive.CLI {
                                     AddRootCmd.execute(cpServer, appName, password);
                                     break;
                                 }
+                            case "--importsecuritypatterns":
+                                if (isAppDisabled(cpServer, appName, "--importSecurityPatterns")) { break; }
+                                writeCommandLine("--importSecurityPatterns", appName);
+                                ImportSecurityPatternsCmd.execute(cpServer, appName);
+                                break;
                             case "--migratewebroot":
                                 //
                                 // -- require elevated permissions
