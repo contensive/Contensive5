@@ -207,13 +207,17 @@ foreach ($ip in $maliciousIps) {
         if ($path -eq "/") { continue }
         # Exclude static assets
         if (Test-StaticAsset $path) { continue }
-        # Add as path pattern
-        [void]$candidatePatterns.Add("path`t$path")
+        # Add as path pattern (skip if longer than 255 chars — db column limit)
+        if ($path.Length -le 255) {
+            [void]$candidatePatterns.Add("path`t$path")
+        }
 
-        # If query string has content, add as url pattern
+        # If query string has content, add as url pattern (skip if too long)
         if ($req.Query) {
             $fullUrl = "$path`?$($req.Query)"
-            [void]$candidatePatterns.Add("url`t$fullUrl")
+            if ($fullUrl.Length -le 255) {
+                [void]$candidatePatterns.Add("url`t$fullUrl")
+            }
         }
     }
 }
