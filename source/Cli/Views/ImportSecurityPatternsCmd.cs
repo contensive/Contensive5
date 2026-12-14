@@ -50,7 +50,7 @@ namespace Contensive.CLI {
                     string matchTarget = parts[0].Trim().ToLowerInvariant();
                     string pattern = parts[1].Trim().ToLowerInvariant();
                     if (string.IsNullOrEmpty(matchTarget) || string.IsNullOrEmpty(pattern)) { continue; }
-                    if (matchTarget != "path" && matchTarget != "url" && matchTarget != "user-agent") { continue; }
+                    if (matchTarget != "allowpath" && matchTarget != "path" && matchTarget != "url" && matchTarget != "user-agent") { continue; }
                     patternsToImport.Add(new PatternRecord { matchTarget = matchTarget, pattern = pattern });
                 }
                 Console.WriteLine($"Parsed {patternsToImport.Count} patterns from master list");

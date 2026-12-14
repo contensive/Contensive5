@@ -599,4 +599,169 @@ public class PreRouteSecurityFilterTests {
         var result = PreRouteSecurityFilter.Check(publicIp1, "/clean-path", "q=blocked-path-only", "Mozilla/5.0");
         Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Allow, result, "Path pattern should not match in querystring");
     }
+    //
+    // =====================================================================
+    // Allowpath (allowlist) tests
+    // =====================================================================
+    //
+    //====================================================================================================
+    /// <summary>
+    /// An allowpath prefix should bypass block pattern matching even when the path
+    /// would otherwise match a block pattern.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void PreRoute_AllowPath_BypassesBlockPattern() {
+        PreRouteSecurityFilter.InitializeForTesting(
+            new PreRouteSecurityFilter.PatternSet {
+                pathPatterns = new List<string> { "/.env", "/wp-admin" },
+                urlPatterns = new List<string>(),
+                userAgentPatterns = new List<string>(),
+                allowedPathPrefixes = new List<string> { "/.env" }
+            },
+            testSuspiciousLimit: 1,
+            testBlockMinutes: 60,
+            testWindowSeconds: 60
+        );
+        //
+        // -- /.env is both a block pattern and an allowpath — allowpath wins
+        for (int i = 0; i < 20; i++) {
+            var result = PreRouteSecurityFilter.Check(publicIp1, "/.env", "", "Mozilla/5.0");
+            Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Allow, result, $"Allowpath should bypass block pattern on request {i}");
+        }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Allowpath uses StartsWith matching, not Contains.
+    /// A prefix of "/robots.txt" should match "/robots.txt" but not "/other/robots.txt".
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void PreRoute_AllowPath_UsesStartsWith() {
+        PreRouteSecurityFilter.InitializeForTesting(
+            new PreRouteSecurityFilter.PatternSet {
+                pathPatterns = new List<string> { "/robots.txt" },
+                urlPatterns = new List<string>(),
+                userAgentPatterns = new List<string>(),
+                allowedPathPrefixes = new List<string> { "/robots.txt" }
+            },
+            testSuspiciousLimit: 1,
+            testBlockMinutes: 60,
+            testWindowSeconds: 60
+        );
+        //
+        // -- exact match should be allowed
+        var result1 = PreRouteSecurityFilter.Check(publicIp1, "/robots.txt", "", "Mozilla/5.0");
+        Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Allow, result1, "Exact allowpath match should be allowed");
+        //
+        // -- substring match (not at start) should NOT be allowed by the allowpath
+        // -- /other/robots.txt does not start with /robots.txt, so it falls through to block patterns
+        var result2 = PreRouteSecurityFilter.Check(publicIp2, "/other/robots.txt", "", "Mozilla/5.0");
+        Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Allow, result2, "First suspicious hit is under threshold");
+        var result3 = PreRouteSecurityFilter.Check(publicIp2, "/other/robots.txt", "", "Mozilla/5.0");
+        Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Block403, result3, "Path not covered by allowpath should be flagged by block pattern");
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Allowpath matching should be case-insensitive.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void PreRoute_AllowPath_IsCaseInsensitive() {
+        PreRouteSecurityFilter.InitializeForTesting(
+            new PreRouteSecurityFilter.PatternSet {
+                pathPatterns = new List<string> { "/.well-known/" },
+                urlPatterns = new List<string>(),
+                userAgentPatterns = new List<string>(),
+                allowedPathPrefixes = new List<string> { "/.well-known/" }
+            },
+            testSuspiciousLimit: 1,
+            testBlockMinutes: 60,
+            testWindowSeconds: 60
+        );
+        //
+        // -- uppercase path should still be allowed (normalized to lowercase before check)
+        for (int i = 0; i < 20; i++) {
+            var result = PreRouteSecurityFilter.Check(publicIp1, "/.Well-Known/acme-challenge/token123", "", "Mozilla/5.0");
+            Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Allow, result, "Allowpath should be case-insensitive");
+        }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Allowpath should not interfere with URL or user-agent pattern checks.
+    /// An allowpath only bypasses path pattern matching — URL and user-agent patterns
+    /// should still fire on non-allowed paths.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void PreRoute_AllowPath_DoesNotAffectUrlOrUserAgentPatterns() {
+        PreRouteSecurityFilter.InitializeForTesting(
+            new PreRouteSecurityFilter.PatternSet {
+                pathPatterns = new List<string>(),
+                urlPatterns = new List<string> { "union select" },
+                userAgentPatterns = new List<string> { "sqlmap" },
+                allowedPathPrefixes = new List<string> { "/robots.txt" }
+            },
+            testSuspiciousLimit: 1,
+            testBlockMinutes: 60,
+            testWindowSeconds: 60
+        );
+        //
+        // -- URL pattern should still flag on a non-allowed path
+        PreRouteSecurityFilter.Check(publicIp1, "/search", "q=union select 1", "Mozilla/5.0");
+        var result1 = PreRouteSecurityFilter.Check(publicIp1, "/search", "q=union select 1", "Mozilla/5.0");
+        Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Block403, result1, "URL patterns should still work when allowpath is configured");
+        //
+        // -- user-agent pattern should still flag on a non-allowed path
+        PreRouteSecurityFilter.InitializeForTesting(
+            new PreRouteSecurityFilter.PatternSet {
+                pathPatterns = new List<string>(),
+                urlPatterns = new List<string>(),
+                userAgentPatterns = new List<string> { "sqlmap" },
+                allowedPathPrefixes = new List<string> { "/robots.txt" }
+            },
+            testSuspiciousLimit: 1,
+            testBlockMinutes: 60,
+            testWindowSeconds: 60
+        );
+        PreRouteSecurityFilter.Check(publicIp2, "/about", "", "sqlmap/1.0");
+        var result2 = PreRouteSecurityFilter.Check(publicIp2, "/about", "", "sqlmap/1.0");
+        Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Block403, result2, "User-agent patterns should still work when allowpath is configured");
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Allowpath prefix should match subpaths. /.well-known/ should allow
+    /// /.well-known/acme-challenge/token123.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void PreRoute_AllowPath_MatchesSubpaths() {
+        PreRouteSecurityFilter.InitializeForTesting(
+            new PreRouteSecurityFilter.PatternSet {
+                pathPatterns = new List<string> { "/challenge" },
+                urlPatterns = new List<string>(),
+                userAgentPatterns = new List<string>(),
+                allowedPathPrefixes = new List<string> { "/.well-known/" }
+            },
+            testSuspiciousLimit: 1,
+            testBlockMinutes: 60,
+            testWindowSeconds: 60
+        );
+        //
+        // -- /.well-known/acme-challenge/token would match the "/challenge" block pattern via Contains,
+        // -- but the /.well-known/ allowpath prefix should prevent it
+        for (int i = 0; i < 20; i++) {
+            var result = PreRouteSecurityFilter.Check(publicIp1, "/.well-known/acme-challenge/token123", "", "Mozilla/5.0");
+            Assert.AreEqual(PreRouteSecurityFilter.FilterResult.Allow, result, "Allowpath prefix should protect subpaths");
+        }
+    }
 }

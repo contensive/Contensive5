@@ -152,7 +152,6 @@ function Invoke-DotnetBuildSolution {
     Version string to pass as /property:Version. Optional.
 .PARAMETER ProjectPath
     Optional path to a specific .csproj to build instead of the full solution.
-    When provided, dotnet build targets this project with --no-dependencies.
 #>
     param(
         [Parameter(Mandatory)][string]$SolutionPath,
@@ -168,7 +167,6 @@ function Invoke-DotnetBuildSolution {
 
     $buildTarget = if ($ProjectPath) { $ProjectPath } else { $SolutionPath }
     $buildArgs = @($buildTarget, "--configuration", $Configuration)
-    if ($ProjectPath) { $buildArgs += '--no-dependencies' }
     if ($Version) {
         $numericVersion = ($Version -split '-')[0]
         $buildArgs += "/property:Version=$Version"
