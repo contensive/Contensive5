@@ -164,11 +164,12 @@ namespace Contensive.CLI {
                         try {
                             string sqlPattern = cpApp.Db.EncodeSQLText(record.pattern);
                             string sqlMatchTarget = cpApp.Db.EncodeSQLText(record.matchTarget);
+                            string sqlCategory = cpApp.Db.EncodeSQLText(record.matchTarget == "user-agent" ? "scanner-user-agent" : "scanner-path");
                             string sqlNow = cpApp.Db.EncodeSQLDate(DateTime.Now);
                             string sqlGuid = cpApp.Db.EncodeSQLText(Guid.NewGuid().ToString());
                             cpApp.Db.ExecuteNonQuery(
-                                $"INSERT INTO aoSecurityUrlPatterns (name, pattern, matchTarget, active, dateAdded, createdBy, modifiedBy, modifiedDate, ccGuid)"
-                                + $" VALUES ({sqlPattern}, {sqlPattern}, {sqlMatchTarget}, 1, {sqlNow}, 0, 0, {sqlNow}, {sqlGuid})"
+                                $"INSERT INTO aoSecurityUrlPatterns (name, pattern, matchTarget, category, active, dateAdded, createdBy, modifiedBy, modifiedDate, ccGuid)"
+                                + $" VALUES ({sqlPattern}, {sqlPattern}, {sqlMatchTarget}, {sqlCategory}, 1, {sqlNow}, 0, 0, {sqlNow}, {sqlGuid})"
                             );
                             imported++;
                         } catch (Exception ex) {

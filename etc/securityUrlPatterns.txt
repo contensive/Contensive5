@@ -81,7 +81,6 @@ path	/@vite/env
 path	/about
 path	/access/
 path	/actuator
-path	/admin
 path	/amplify.yml
 path	/amplifyconfiguration.json
 path	/an-open-letter-from-contensive-regarding-covid-19
@@ -173,7 +172,6 @@ path	/dbdump.sql
 path	/db_backup.sql
 path	/dd.asp
 path	/debug
-path	/default.aspx
 path	/default.json
 path	/demo
 path	/desktop.ini
@@ -447,20 +445,10 @@ url	..%5c
 url	../
 url	.php
 url	/:”,1)?#if+p=0
-url	/admin/config?cmd=cat+/root/.aws/credentials
-url	/admin?aa=2&ad=1&af=4&cid=42&id=3570
-url	/admin?aa=2&ad=1&af=4&cid=667&id=65
+url	/admin/config
 url	/are-you-losing-business-with-a-non-responsive-website?method=loginbyemailotp
 url	/challenge?nonce=31c7b2523df74a1c427e84783236b00c
 url	/debug/default/view?panel=config
-url	/default.aspx?bid=2832
-url	/default.aspx?bid=3069
-url	/default.aspx?bid=3075
-url	/default.aspx?bid=3174
-url	/default.aspx?bid=3204
-url	/default.aspx?blogentryid=128&formid=300&bid=2834
-url	/default.aspx?blogentryid=167&formid=300&bid=2834
-url	/default.aspx?blogentryid=173&formid=300&bid=2834
 url	/download-manager1?bid=1812
 url	/dummy-page?bid=3165
 url	/ecommerce-add-on?bid=3227
