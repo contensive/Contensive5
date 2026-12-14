@@ -130,9 +130,16 @@ namespace Contensive.CLI {
                     int skippedDuplicate = 0;
                     int skippedLinkAlias = 0;
                     int skippedRemoteMethod = 0;
+                    int skippedTooLong = 0;
                     int errors = 0;
                     //
                     foreach (var record in patternsToImport) {
+                        //
+                        // -- skip patterns longer than 255 chars (nvarchar(255) column limit)
+                        if (record.pattern.Length > 255) {
+                            skippedTooLong++;
+                            continue;
+                        }
                         string key = $"{record.matchTarget}\t{record.pattern}";
                         //
                         // -- skip if already exists
@@ -157,11 +164,12 @@ namespace Contensive.CLI {
                         try {
                             string sqlPattern = cpApp.Db.EncodeSQLText(record.pattern);
                             string sqlMatchTarget = cpApp.Db.EncodeSQLText(record.matchTarget);
+                            string sqlCategory = cpApp.Db.EncodeSQLText(record.matchTarget == "user-agent" ? "scanner-user-agent" : "scanner-path");
                             string sqlNow = cpApp.Db.EncodeSQLDate(DateTime.Now);
                             string sqlGuid = cpApp.Db.EncodeSQLText(Guid.NewGuid().ToString());
                             cpApp.Db.ExecuteNonQuery(
-                                $"INSERT INTO aoSecurityUrlPatterns (name, pattern, matchTarget, active, dateAdded, createdBy, modifiedBy, modifiedDate, ccGuid)"
-                                + $" VALUES ({sqlPattern}, {sqlPattern}, {sqlMatchTarget}, 1, {sqlNow}, 0, 0, {sqlNow}, {sqlGuid})"
+                                $"INSERT INTO aoSecurityUrlPatterns (name, pattern, matchTarget, category, active, dateAdded, createdBy, modifiedBy, modifiedDate, ccGuid)"
+                                + $" VALUES ({sqlPattern}, {sqlPattern}, {sqlMatchTarget}, {sqlCategory}, 1, {sqlNow}, 0, 0, {sqlNow}, {sqlGuid})"
                             );
                             imported++;
                         } catch (Exception ex) {
@@ -177,6 +185,9 @@ namespace Contensive.CLI {
                     Console.WriteLine($"  Skipped (duplicate):   {skippedDuplicate}");
                     Console.WriteLine($"  Skipped (link-alias):  {skippedLinkAlias}");
                     Console.WriteLine($"  Skipped (remote-method): {skippedRemoteMethod}");
+                    if (skippedTooLong > 0) {
+                        Console.WriteLine($"  Skipped (too long):    {skippedTooLong}");
+                    }
                     if (errors > 0) {
                         Console.WriteLine($"  Errors:                {errors}");
                     }
