@@ -227,6 +227,8 @@ Write-Host "Collected $($candidatePatterns.Count) candidate patterns from malici
 # --- Load existing master list ---
 $existingPatterns = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
 $commentLines = [System.Collections.Generic.List[string]]::new()
+# Also index patterns by matchTarget for substring checking
+$existingByTarget = @{}  # matchTarget -> List[string] of pattern values
 
 if (Test-Path $MasterListPath) {
     foreach ($line in [System.IO.File]::ReadLines($MasterListPath)) {
@@ -234,7 +236,17 @@ if (Test-Path $MasterListPath) {
             $commentLines.Add($line)
         }
         else {
-            [void]$existingPatterns.Add($line.Trim())
+            $trimmed = $line.Trim()
+            [void]$existingPatterns.Add($trimmed)
+            $parts = $trimmed.Split("`t", 2)
+            if ($parts.Count -ge 2) {
+                $mt = $parts[0]
+                $val = $parts[1]
+                if (-not $existingByTarget.ContainsKey($mt)) {
+                    $existingByTarget[$mt] = [System.Collections.Generic.List[string]]::new()
+                }
+                $existingByTarget[$mt].Add($val)
+            }
         }
     }
     Write-Host "Loaded $($existingPatterns.Count) existing patterns from master list"
@@ -245,15 +257,39 @@ else {
 
 # --- Deduplicate and merge ---
 $newPatterns = [System.Collections.Generic.List[string]]::new()
+$skippedSubstring = 0
 
 foreach ($candidate in $candidatePatterns) {
-    if (-not $existingPatterns.Contains($candidate)) {
-        $newPatterns.Add($candidate)
-        [void]$existingPatterns.Add($candidate)
+    if ($existingPatterns.Contains($candidate)) { continue }
+    #
+    # -- check if an existing broader pattern already covers this candidate
+    # e.g., existing "path<tab>.php" covers candidate "path<tab>/hack.php"
+    $parts = $candidate.Split("`t", 2)
+    if ($parts.Count -ge 2) {
+        $mt = $parts[0]
+        $val = $parts[1]
+        $coveredByExisting = $false
+        if ($existingByTarget.ContainsKey($mt)) {
+            foreach ($existing in $existingByTarget[$mt]) {
+                if ($existing.Length -lt $val.Length -and $val.Contains($existing)) {
+                    $coveredByExisting = $true
+                    break
+                }
+            }
+        }
+        if ($coveredByExisting) {
+            $skippedSubstring++
+            continue
+        }
+    }
+    $newPatterns.Add($candidate)
+    [void]$existingPatterns.Add($candidate)
+    if ($parts.Count -ge 2) {
+        $existingByTarget[$parts[0]].Add($parts[1])
     }
 }
 
-Write-Host "Adding $($newPatterns.Count) new patterns (after deduplication)"
+Write-Host "Adding $($newPatterns.Count) new patterns (after deduplication, $skippedSubstring skipped as substrings of existing patterns)"
 
 if ($newPatterns.Count -eq 0) {
     Write-Host "No new patterns to add. Master list is up to date."
