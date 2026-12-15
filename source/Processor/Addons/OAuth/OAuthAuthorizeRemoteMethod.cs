@@ -34,6 +34,34 @@ namespace Contensive.Processor.Addons.OAuth {
                 if (string.IsNullOrWhiteSpace(redirectUri)) {
                     return buildErrorPage("Invalid request: redirect_uri is required.");
                 }
+                //
+                // -- validate redirect_uri against the registered client's allowed list
+                // -- prevents open-redirect: only URIs the client registered are honoured
+                if (!string.IsNullOrWhiteSpace(clientId)) {
+                    var clients = DbBaseModel.createList<OAuthClientModel>(cp,
+                        $"(clientId={DbController.encodeSQLText(clientId)})and(active>0)", "id", 1);
+                    if (clients.Count > 0) {
+                        var client = clients[0];
+                        bool redirectAllowed = false;
+                        if (!string.IsNullOrWhiteSpace(client.redirectUris)) {
+                            var allowedUris = cp.JSON.Deserialize<string[]>(client.redirectUris);
+                            if (allowedUris != null) {
+                                foreach (string allowed in allowedUris) {
+                                    if (string.Equals(allowed, redirectUri, StringComparison.Ordinal)) {
+                                        redirectAllowed = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (!redirectAllowed) {
+                            // -- do NOT redirect to an untrusted URI; show an error page instead
+                            return buildErrorPage("Invalid request: redirect_uri is not registered for this client.");
+                        }
+                    }
+                    // -- if client_id is provided but no matching client record found,
+                    // -- allow the flow for backward compatibility with unregistered clients
+                }
                 if (string.IsNullOrWhiteSpace(codeChallenge)) {
                     return buildErrorPage("Invalid request: code_challenge is required (PKCE S256).");
                 }

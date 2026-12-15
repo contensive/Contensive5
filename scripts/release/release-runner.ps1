@@ -1,4 +1,3 @@
-#Requires -Version 5.1
 <#
 .SYNOPSIS
     Contensive5 core release runner. Builds, tests and publishes the core only.
@@ -56,6 +55,12 @@
 .PARAMETER Reason
     With -Mark: why the step is being marked by hand. Stored in the step notes.
 
+.PARAMETER Help
+    Show this help (also: --help, -h, /?, or Get-Help .\release-runner.ps1 -Detailed).
+
+.PARAMETER Rest
+    Not for use. Collects --help, -h, /?, help and unknown arguments so the runner can show the help or refuse them.
+
 .EXAMPLE
     .\release-runner.ps1 -New
     .\release-runner.ps1 -Status
@@ -65,8 +70,11 @@
     .\release-runner.ps1 -Mark done -Step merge -Reason "merged by hand, conflicts resolved"
     .\release-runner.ps1 -Report
     .\release-runner.ps1 -New -Force
+    .\release-runner.ps1 -Help
 #>
-[CmdletBinding()]
+#Requires -Version 5.1
+# (#Requires sits below the help block: above it, Get-Help no longer finds the help)
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Status,
 
@@ -86,8 +94,23 @@ param(
     [ValidateSet('done', 'failed', 'skipped', 'pending', 'blocked')]
     [string]$Mark,
 
-    [string]$Reason = ''
+    [string]$Reason = '',
+
+    [switch]$Help,
+
+    # Catches --help, /? and any argument the runner does not know
+    [Parameter(ValueFromRemainingArguments = $true, DontShow)]
+    [string[]]$Rest
 )
+
+if ($Help -or ($Rest | Where-Object { $_ -in @('--help', '-h', '/?', '-?', 'help', '/help') })) {
+    Get-Help $PSCommandPath -Detailed
+    exit 0
+}
+if ($Rest) {
+    Write-Host "Unknown argument(s): $($Rest -join ' '). Run .\release-runner.ps1 -Help for the list." -ForegroundColor Red
+    exit 1
+}
 
 $ErrorActionPreference = 'Stop'
 
@@ -431,6 +454,32 @@ function Assert-BuildRecorded {
     }
 }
 
+function Get-TestSummaries {
+    <#
+    .SYNOPSIS
+        Reads the per-framework summaries from dotnet test output. Handles the default format
+        ("Passed!  - Failed: 0, Passed: 5, Skipped: 1, Total: 6") and the normal-verbosity format
+        ("Total tests: 6" then "Passed: 5" / "Failed: n" / "Skipped: 1" lines; zero counts are left out).
+    #>
+    param([string[]]$Lines)
+    $summaries = New-Object System.Collections.Generic.List[object]
+    $current = $null
+    foreach ($line in $Lines) {
+        if ($line -match '(Passed!|Failed!)\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+),\s+Total:\s+(\d+)') {
+            $summaries.Add([pscustomobject]@{ failed = [int]$Matches[2]; passed = [int]$Matches[3]; skipped = [int]$Matches[4]; total = [int]$Matches[5] })
+            $current = $null
+        } elseif ($line -match '^\s*Total tests:\s+(\d+)\s*$') {
+            $current = [pscustomobject]@{ failed = 0; passed = 0; skipped = 0; total = [int]$Matches[1] }
+            $summaries.Add($current)
+        } elseif ($current -and $line -match '^\s*(Passed|Failed|Skipped):\s+(\d+)\s*$') {
+            $current.($Matches[1].ToLower()) = [int]$Matches[2]
+        } elseif ($current -and $line -match '^\s*Total time:') {
+            $current = $null
+        }
+    }
+    return ,$summaries.ToArray()
+}
+
 function Invoke-StepTest {
     Assert-BuildRecorded
     $zipPath = $script:state.zipPath
@@ -475,15 +524,14 @@ function Invoke-StepTest {
         Write-Host "  Running tests: $($tp.Name)..."
         # SkipBotDetectionUpdate: the Processor build would otherwise re-download two tracked data files (dirty tree, and
         # the net48/net10.0 builds race for the same file)
-        $run = Invoke-Native -FilePath 'dotnet' -Arguments @('test', $tp.FullName, '--configuration', 'Release', '-p:SkipBotDetectionUpdate=true')
+        # console verbosity=normal prints each test as it finishes (progress during a long run)
+        $run = Invoke-Native -FilePath 'dotnet' -Arguments @('test', $tp.FullName, '--configuration', 'Release', '-p:SkipBotDetectionUpdate=true', '--logger', 'console;verbosity=normal')
         $failed = $null; $passed = $null; $skipped = $null; $total = $null
-        # A multi-target project prints one summary line per framework: add them all up
-        foreach ($line in $run.Output) {
-            if ($line -match '(Passed!|Failed!)\s+-\s+Failed:\s+(\d+),\s+Passed:\s+(\d+),\s+Skipped:\s+(\d+),\s+Total:\s+(\d+)') {
-                if ($null -eq $total) { $failed = 0; $passed = 0; $skipped = 0; $total = 0 }
-                $failed += [int]$Matches[2]; $passed += [int]$Matches[3]; $skipped += [int]$Matches[4]; $total += [int]$Matches[5]
-                if ([int]$Matches[5] -eq 0) { $zeroTests = $true; $anyFailed = $true }
-            }
+        # A multi-target project prints one summary per framework: add them all up
+        foreach ($summary in (Get-TestSummaries -Lines $run.Output)) {
+            if ($null -eq $total) { $failed = 0; $passed = 0; $skipped = 0; $total = 0 }
+            $failed += $summary.failed; $passed += $summary.passed; $skipped += $summary.skipped; $total += $summary.total
+            if ($summary.total -eq 0) { $zeroTests = $true; $anyFailed = $true }
         }
         if ($null -eq $total) {
             $countsKnown = $false

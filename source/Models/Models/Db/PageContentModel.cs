@@ -16,7 +16,7 @@ namespace Contensive.Models.Db {
         //
         //====================================================================================================
         /// <summary>
-        /// JSON for List<AddonListItemModel>
+        /// JSON for List
         /// </summary>
         public string addonList { get; set; }
         public bool allowBrief { get; set; }
