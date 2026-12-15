@@ -3666,6 +3666,13 @@
     <RemoteMethod>No</RemoteMethod>
   </Addon>
 
+  <Addon Name="Convert Text Passwords to Hashed" Guid="{871E04CB-556C-444E-A0ED-16B8E6B0612F}" Type="Tool">
+    <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.ConvertToHashedPasswordToolClass]]></DotNetClass>
+    <Admin>Yes</Admin>
+    <Category><![CDATA[Advanced]]></Category>
+    <RemoteMethod>No</RemoteMethod>
+  </Addon>
+
   <Addon Name="Log File Tool Entries" Guid="{FF92ED64-2996-4DD8-993C-0778D656AEAA}" Type="Add-on">
     <DotNetClass><![CDATA[Contensive.Processor.Addons.Tools.LogFileToolEntriesClass]]></DotNetClass>
     <BlockEditTools>Yes</BlockEditTools>
