@@ -129,6 +129,13 @@ namespace Contensive.BaseClasses.LayoutBuilder {
         public abstract int columnWidthPercent { get; set; }
         //
         // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// CSS width value applied as an inline style on the column header and cells (e.g. "20px", "10%", "auto").
+        /// When non-empty this takes precedence over columnWidthPercent. Default is empty (no inline width).
+        /// </summary>
+        public abstract string columnWidth { get; set; }
+        //
+        // ----------------------------------------------------------------------------------------------------
         //
         public abstract void addColumn();
         //
@@ -237,9 +244,15 @@ namespace Contensive.BaseClasses.LayoutBuilder {
         public bool visible { get; set; } = true;
         public bool downloadable { get; set; } = false;
         /// <summary>
-        /// set as an integer between 1 and 100. This value will be added as the width of the column in a style tag
+        /// set as an integer between 1 and 100. This value will be added as the width of the column in a style tag.
+        /// 0 (default) means no width style is applied and the browser auto-sizes the column.
         /// </summary>
-        public int columnWidthPercent { get; set; } = 10;
+        public int columnWidthPercent { get; set; } = 0;
+        /// <summary>
+        /// CSS width value applied as an inline style on the column header and cells (e.g. "20px", "10%", "auto").
+        /// When non-empty this takes precedence over columnWidthPercent. Default is empty (no inline width).
+        /// </summary>
+        public string columnWidth { get; set; } = "";
     }
     //
     public class EllipseMenuItem {

@@ -154,6 +154,7 @@ namespace Contensive.Processor.LayoutBuilder {
             public bool visible { get; set; }
             public bool downloadable { get; set; }
             public int columnWidthPercent { get; set; }
+            public string columnWidth { get; set; }
         }
         //
         // ----------------------------------------------------------------------------------------------------
@@ -719,8 +720,10 @@ namespace Contensive.Processor.LayoutBuilder {
                                 content = $"<a class=\"columnSort\" data-columnsort=\"{cp.Utils.EncodeHTML(colSortField)}\" href=\"#\">{content}{sortIndicator}</a>";
                             }
                             string styleAttribute = "";
-                            if (columns[colPtr].columnWidthPercent > 0) {
-                                styleAttribute = " style=\"width:" + columns[colPtr].columnWidthPercent.ToString() + "%;\"";
+                            if (!string.IsNullOrEmpty(columns[colPtr].columnWidth)) {
+                                styleAttribute = $" style=\"width:{columns[colPtr].columnWidth};\"";
+                            } else if (columns[colPtr].columnWidthPercent > 0) {
+                                styleAttribute = $" style=\"width:{columns[colPtr].columnWidthPercent}%;\"";
                             }
                             tableHeader.Append(Constants.cr + "<th" + classAttribute + styleAttribute + ">" + content + "</th>");
                         }
@@ -979,6 +982,22 @@ namespace Contensive.Processor.LayoutBuilder {
         //
         // ----------------------------------------------------------------------------------------------------
         /// <summary>
+        /// CSS width value applied as an inline style on the column header and cells (e.g. "20px", "10%", "auto").
+        /// When non-empty this takes precedence over columnWidthPercent. Default is empty (no inline width).
+        /// </summary>
+        public override string columnWidth {
+            get {
+                checkColumnPtr();
+                return columns[columnPtr].columnWidth;
+            }
+            set {
+                checkColumnPtr();
+                columns[columnPtr].columnWidth = value;
+            }
+        }
+        //
+        // ----------------------------------------------------------------------------------------------------
+        /// <summary>
         /// Default true. If set false, the column will not display but will be exported in the csv.
         /// To define a column, first call addColumn(), then set its name, caption, captionclass, cellclass, visible, sortable, width, downloadable. When columns are defined, use addRow() to create a row, then addCell() repeately to create a cell for each column.
         /// </summary>
@@ -1025,6 +1044,7 @@ namespace Contensive.Processor.LayoutBuilder {
                 columns[columnPtr].visible = true;
                 columns[columnPtr].downloadable = true;
                 columns[columnPtr].columnWidthPercent = 0;
+                columns[columnPtr].columnWidth = "";
                 if (columnPtr > columnMax) {
                     columnMax = columnPtr;
                 }
@@ -1046,6 +1066,7 @@ namespace Contensive.Processor.LayoutBuilder {
             columnSortable = column.sortable;
             columnVisible = column.visible;
             columnWidthPercent = column.columnWidthPercent;
+            columnWidth = column.columnWidth;
         }
         //
         // ----------------------------------------------------------------------------------------------------
