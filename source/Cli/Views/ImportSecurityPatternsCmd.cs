@@ -50,7 +50,7 @@ namespace Contensive.CLI {
                     string matchTarget = parts[0].Trim().ToLowerInvariant();
                     string pattern = parts[1].Trim().ToLowerInvariant();
                     if (string.IsNullOrEmpty(matchTarget) || string.IsNullOrEmpty(pattern)) { continue; }
-                    if (matchTarget != "path" && matchTarget != "url" && matchTarget != "user-agent") { continue; }
+                    if (matchTarget != "allowpath" && matchTarget != "path" && matchTarget != "url" && matchTarget != "user-agent") { continue; }
                     patternsToImport.Add(new PatternRecord { matchTarget = matchTarget, pattern = pattern });
                 }
                 Console.WriteLine($"Parsed {patternsToImport.Count} patterns from master list");
@@ -164,12 +164,11 @@ namespace Contensive.CLI {
                         try {
                             string sqlPattern = cpApp.Db.EncodeSQLText(record.pattern);
                             string sqlMatchTarget = cpApp.Db.EncodeSQLText(record.matchTarget);
-                            string sqlCategory = cpApp.Db.EncodeSQLText(record.matchTarget == "user-agent" ? "scanner-user-agent" : "scanner-path");
                             string sqlNow = cpApp.Db.EncodeSQLDate(DateTime.Now);
                             string sqlGuid = cpApp.Db.EncodeSQLText(Guid.NewGuid().ToString());
                             cpApp.Db.ExecuteNonQuery(
-                                $"INSERT INTO aoSecurityUrlPatterns (name, pattern, matchTarget, category, active, dateAdded, createdBy, modifiedBy, modifiedDate, ccGuid)"
-                                + $" VALUES ({sqlPattern}, {sqlPattern}, {sqlMatchTarget}, {sqlCategory}, 1, {sqlNow}, 0, 0, {sqlNow}, {sqlGuid})"
+                                $"INSERT INTO aoSecurityUrlPatterns (name, pattern, matchTarget, active, dateAdded, createdBy, modifiedBy, modifiedDate, ccGuid)"
+                                + $" VALUES ({sqlPattern}, {sqlPattern}, {sqlMatchTarget}, 1, {sqlNow}, 0, 0, {sqlNow}, {sqlGuid})"
                             );
                             imported++;
                         } catch (Exception ex) {

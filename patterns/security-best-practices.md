@@ -454,9 +454,9 @@ public class ContactFormSubmit : AddonBaseClass {
                 });
             }
 
-            // 3. Validate required fields
-            string email = cp.Doc.GetText("email");
-            string message = cp.Doc.GetText("message");
+            // 3. Validate required fields (GetTextSafe blocks scripts and content commands)
+            string email = cp.Doc.GetTextSafe("email");
+            string message = cp.Doc.GetTextSafe("message");
 
             if (string.IsNullOrWhiteSpace(email)) {
                 return cp.JSON.Serialize(new {
@@ -597,6 +597,65 @@ When building or auditing a form-handling addon:
 
 ---
 
+## GetText vs GetTextSafe — Choosing the Right Input Method
+
+### The Rule
+
+- **`cp.Doc.GetTextSafe()`** — Use for all public-facing input (forms, remote methods, query strings). Strips dangerous HTML tags (`<script>`, `<iframe>`, `<object>`, `<embed>`, `<applet>`, form elements), event handler attributes (`onclick`, `onerror`, etc.), `javascript:`/`vbscript:` protocols, and Contensive content command delimiters. Safe HTML formatting tags (bold, italic, links, etc.) are preserved.
+- **`cp.Doc.GetText()`** — Use **only** when the caller is a verified admin editing content (e.g., behind `cp.User.IsAdmin` or `isEditing()` checks). Returns raw, unsanitized input including scripts and Contensive commands.
+
+The same distinction applies to `cp.Request.GetTextSafe()` vs `cp.Request.GetText()`.
+
+### Why This Matters
+
+`GetText()` returns whatever the browser sends — including `<script>` tags, event handlers, and Contensive content commands (`{% ... %}`). If that value is stored and later rendered to other users, it creates a stored XSS vulnerability. If it contains Contensive commands, those commands execute server-side when the content is rendered.
+
+`GetTextSafe()` strips all executable content while preserving safe formatting. It is the correct default for any input that does not require trusted raw HTML.
+
+### Correct Patterns
+
+```csharp
+// PUBLIC FORM — always use GetTextSafe
+public override object Execute(CPBaseClass cp) {
+    string email = cp.Doc.GetTextSafe("email");
+    string message = cp.Doc.GetTextSafe("message");
+    // ... process form
+}
+
+// ADMIN CONTENT EDITOR — GetText is acceptable because admin is verified
+public override object Execute(CPBaseClass cp) {
+    if (!cp.User.IsAdmin) { return "Access denied."; }
+    string htmlContent = cp.Doc.GetText("bodyContent");
+    // ... save content
+}
+```
+
+### Incorrect Patterns
+
+```csharp
+// WRONG — GetText on a public form allows XSS and content command injection
+string comment = cp.Doc.GetText("userComment");
+
+// WRONG — GetText on a remote method without admin check
+public override object Execute(CPBaseClass cp) {
+    string searchTerm = cp.Doc.GetText("q");
+    // ... use in query or render in HTML
+}
+```
+
+### Decision Guide
+
+| Context | Method | Reason |
+|---|---|---|
+| Public form input (contact, comment, registration) | `GetTextSafe()` | Untrusted input from anonymous/authenticated users |
+| Remote method parameters | `GetTextSafe()` | Called via HTTP, input is untrusted |
+| Admin tool form fields | `GetText()` | Admin is verified, may need raw HTML |
+| Content editor (behind `isEditing()`) | `GetText()` | Editor needs full HTML control |
+| Query string values for display/search | `GetTextSafe()` | Untrusted, could be crafted URLs |
+| Internal addon-to-addon doc properties | `GetText()` | Values set by trusted code, not user input |
+
+---
+
 ## Input Sanitization for Text Fields
 
 ### Strip HTML From Text and LongText Fields
@@ -728,6 +787,11 @@ For non-integer criteria values, use `DbBaseModel.encodeSQLText()` to escape str
 ### Addon Execute Methods
 - [ ] Does the method check `isAuthenticated` at the entry point?
 - [ ] If modifying data, does it check appropriate permissions (`isEditing()`, `isAuthenticatedAdmin()`, etc.)?
+
+### Input Methods
+- [ ] Does every `cp.Doc.GetText()` call have a preceding admin or editor check (`cp.User.IsAdmin`, `isEditing()`, etc.)?
+- [ ] Are all public-facing inputs (forms, remote methods, query strings) read with `cp.Doc.GetTextSafe()` instead of `GetText()`?
+- [ ] Same check for `cp.Request.GetText()` vs `cp.Request.GetTextSafe()`?
 
 ### Input Sanitization
 - [ ] Are all user inputs for Text fields passed through `cp.Utils.ConvertHTML2Text()` before saving?

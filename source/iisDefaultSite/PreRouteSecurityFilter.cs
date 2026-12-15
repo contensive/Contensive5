@@ -128,6 +128,15 @@ public static class PreRouteSecurityFilter {
         bool isSuspicious = false;
         PatternSet currentPatterns = patterns;
         //
+        // -- check allowlist — allowed paths bypass all pattern checks (StartsWith)
+        if (currentPatterns.allowedPathPrefixes.Count > 0) {
+            foreach (var prefix in currentPatterns.allowedPathPrefixes) {
+                if (pathLower.StartsWith(prefix)) {
+                    return FilterResult.Allow;
+                }
+            }
+        }
+        //
         if (!isSuspicious && currentPatterns.pathPatterns.Count > 0) {
             foreach (var pattern in currentPatterns.pathPatterns) {
                 if (pathLower.Contains(pattern)) {
@@ -289,6 +298,9 @@ public static class PreRouteSecurityFilter {
                     if (matchTarget == "path" && remoteMethods.Contains(pattern)) { continue; }
                     //
                     switch (matchTarget) {
+                        case "allowpath":
+                            newPatterns.allowedPathPrefixes.Add(pattern);
+                            break;
                         case "path":
                             newPatterns.pathPatterns.Add(pattern);
                             break;
@@ -364,6 +376,7 @@ public static class PreRouteSecurityFilter {
         public List<string> pathPatterns { get; set; } = new List<string>();
         public List<string> urlPatterns { get; set; } = new List<string>();
         public List<string> userAgentPatterns { get; set; } = new List<string>();
+        public List<string> allowedPathPrefixes { get; set; } = new List<string>();
     }
     //
     //====================================================================================================
