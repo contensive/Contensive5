@@ -47,7 +47,7 @@ namespace Contensive.Processor.Addons.Tools {
                     //
                     // -- query for records with a password but no passwordHash
                     using (var cs = new CsModel(core)) {
-                        cs.open("People", "(password is not null)and(password<>'')and(passwordHash is null or passwordHash='')", "id", true, 0, "id,ccguid,password");
+                        cs.open("People", "(password is not null)and(password<>'')and(passwordHash is null or passwordHash='')", "id", true, 0, "id,ccguid,password,passwordHash,passwordModifiedDate");
                         while (cs.ok()) {
                             totalChecked++;
                             try {
