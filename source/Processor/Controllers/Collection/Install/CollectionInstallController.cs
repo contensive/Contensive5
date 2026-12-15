@@ -113,7 +113,6 @@ namespace Contensive.Processor.Controllers {
                         core.tempFiles.deleteFile(installTempPath + "CPBase.xml");
                         core.tempFiles.deleteFile(installTempPath + "Processor.xml");
                         core.tempFiles.deleteFile(installTempPath + "nlog.config");
-                        core.tempFiles.deleteFile(installTempPath + "ClearScriptV8.ICU.dat");
                         core.tempFiles.deleteFile(installTempPath + "DefaultAspxSite.zip");
                         //
                         core.tempFiles.zipPath(baseCollectionZipFilename, installTempPath);
