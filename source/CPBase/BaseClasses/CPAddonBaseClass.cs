@@ -264,6 +264,17 @@ namespace Contensive.BaseClasses {
         //
         //====================================================================================================
         /// <summary>
+        /// Uninstall an addon collection by its guid. Removes the collection record, its addons,
+        /// navigator entries, CDef rules, and parent rules from the database.
+        /// Does not remove CDefs, fields, database tables, or collection folder files.
+        /// </summary>
+        /// <param name="collectionGuid">The guid of the collection to uninstall.</param>
+        /// <param name="returnUserError">If the uninstall fails, this returns the error message.</param>
+        /// <returns>True if successful.</returns>
+        public abstract bool UninstallCollection(string collectionGuid, ref string returnUserError);
+        //
+        //====================================================================================================
+        /// <summary>
         /// Render the addonList JSON into HTML for view mode using the default execute context.
         /// The addonListJson is a JSON serialized List of AddonListItemModel objects stored in page and template records.
         /// Returns the rendered HTML string.

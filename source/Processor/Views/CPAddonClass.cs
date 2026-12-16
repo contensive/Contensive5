@@ -331,6 +331,17 @@ namespace Contensive.Processor {
         //
         //====================================================================================================
         //
+        public override bool UninstallCollection(string collectionGuid, ref string returnUserError) {
+            try {
+                return CollectionUninstallController.uninstallCollection(cp.core, collectionGuid, ref returnUserError);
+            } catch (Exception ex) {
+                cp.Site.ErrorReport(ex);
+                throw;
+            }
+        }
+        //
+        //====================================================================================================
+        //
         public override bool ExportCollection(int collectionId, ref string collectionZipPathFilename, ref string returnUserError) {
             try {
                 AddonCollectionModel collection = DbBaseModel.create<AddonCollectionModel>(cp, collectionId);
