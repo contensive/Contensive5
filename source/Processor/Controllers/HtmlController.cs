@@ -762,7 +762,7 @@ namespace Contensive.Processor.Controllers {
                                                     Copy = Copy.left(core.siteProperties.selectFieldWidthLimit) + "...+";
                                                 }
                                             }
-                                            FastString.add(">" + Copy + "</option>");
+                                            FastString.add(">" + HtmlController.encodeHtml(Copy) + "</option>");
                                             LastRecordId = RecordID;
                                         }
                                     }
@@ -825,7 +825,7 @@ namespace Contensive.Processor.Controllers {
                 foreach (KeyValuePair<int, string> lookup in sortedLookupDict) {
                     if (!string.IsNullOrWhiteSpace(lookup.Value)) {
                         string selected = CurrentOneBaseKey.Equals(lookup.Key) ? " selected" : "";
-                        FastString.Append("<option value=\"" + lookup.Key + "\"" + selected + ">" + lookup.Value + "</option>");
+                        FastString.Append("<option value=\"" + lookup.Key + "\"" + selected + ">" + encodeHtml(lookup.Value) + "</option>");
                     }
                 }
                 FastString.Append("</select>");

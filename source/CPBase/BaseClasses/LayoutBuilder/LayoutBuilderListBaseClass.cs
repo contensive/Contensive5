@@ -105,6 +105,13 @@ namespace Contensive.BaseClasses.LayoutBuilder {
         public abstract string columnCaption { get; set; }
         //
         // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// Set the column caption with raw HTML content that will NOT be encoded.
+        /// Use this for captions that contain intentional HTML such as checkbox inputs.
+        /// </summary>
+        public abstract string columnCaptionHtml { set; }
+        //
+        // ----------------------------------------------------------------------------------------------------
         //
         public abstract string columnCaptionClass { get; set; }
         //
@@ -254,6 +261,10 @@ namespace Contensive.BaseClasses.LayoutBuilder {
     public class ReportListColumnBaseClass {
         public string name { get; set; }
         public string caption { get; set; }
+        /// <summary>
+        /// When true, the caption contains raw HTML that should NOT be encoded.
+        /// </summary>
+        public bool captionIsHtml { get; set; } = false;
         public string captionClass { get; set; }
         public string cellClass { get; set; }
         public bool sortable { get; set; } = false;

@@ -148,6 +148,7 @@ namespace Contensive.Processor.LayoutBuilder {
         private struct ColumnStruct {
             public string name { get; set; }
             public string caption { get; set; }
+            public bool captionIsHtml { get; set; }
             public string captionClass { get; set; }
             public string cellClass { get; set; }
             public bool sortable { get; set; }
@@ -708,7 +709,7 @@ namespace Contensive.Processor.LayoutBuilder {
                             if (classAttribute != "") {
                                 classAttribute = " class=\"" + classAttribute + "\"";
                             }
-                            string content = cp.Utils.EncodeHTML(columns[colPtr].caption);
+                            string content = columns[colPtr].captionIsHtml ? columns[colPtr].caption : cp.Utils.EncodeHTML(columns[colPtr].caption);
                             string colSortField = columns[colPtr].name;
                             if (string.IsNullOrEmpty(columns[colPtr].caption)) {
                                 content = "&nbsp;";
@@ -909,6 +910,23 @@ namespace Contensive.Processor.LayoutBuilder {
                     checkColumnPtr();
                     captionIncluded = true;
                     columns[columnPtr].caption = value;
+                    columns[columnPtr].captionIsHtml = false;
+                }
+            }
+        }
+        //
+        // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// Set the column caption with raw HTML content that will NOT be encoded.
+        /// Use this for captions that contain intentional HTML such as checkbox inputs.
+        /// </summary>
+        public override string columnCaptionHtml {
+            set {
+                if (value != "") {
+                    checkColumnPtr();
+                    captionIncluded = true;
+                    columns[columnPtr].caption = value;
+                    columns[columnPtr].captionIsHtml = true;
                 }
             }
         }
@@ -1058,7 +1076,11 @@ namespace Contensive.Processor.LayoutBuilder {
         /// </summary>
         public override void addColumn(BaseClasses.LayoutBuilder.ReportListColumnBaseClass column) {
             addColumn();
-            columnCaption = column.caption;
+            if (column.captionIsHtml) {
+                columnCaptionHtml = column.caption;
+            } else {
+                columnCaption = column.caption;
+            }
             columnCaptionClass = column.captionClass;
             columnCellClass = column.cellClass;
             columnDownloadable = column.downloadable;

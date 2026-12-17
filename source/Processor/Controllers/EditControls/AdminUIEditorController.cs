@@ -662,9 +662,9 @@ namespace Contensive.Processor.Controllers.EditControls {
                                     // Create Radio addon_execute_getFormContent_decodeSelector
                                     //
                                     if (toLCase(OptionValue) == LCaseOptionDefault) {
-                                        result.Append("<div style=\"white-space:nowrap\"><input type=\"radio\" name=\"" + SitePropertyName + "\" value=\"" + OptionValue + "\" checked=\"checked\" >" + OptionCaption + "</div>");
+                                        result.Append("<div style=\"white-space:nowrap\"><input type=\"radio\" name=\"" + SitePropertyName + "\" value=\"" + HtmlController.encodeHtml(OptionValue) + "\" checked=\"checked\" >" + HtmlController.encodeHtml(OptionCaption) + "</div>");
                                     } else {
-                                        result.Append("<div style=\"white-space:nowrap\"><input type=\"radio\" name=\"" + SitePropertyName + "\" value=\"" + OptionValue + "\" >" + OptionCaption + "</div>");
+                                        result.Append("<div style=\"white-space:nowrap\"><input type=\"radio\" name=\"" + SitePropertyName + "\" value=\"" + HtmlController.encodeHtml(OptionValue) + "\" >" + HtmlController.encodeHtml(OptionCaption) + "</div>");
                                     }
                                     break;
                                 }
@@ -673,9 +673,9 @@ namespace Contensive.Processor.Controllers.EditControls {
                                     // Create select addon_execute_result
                                     //
                                     if (toLCase(OptionValue) == LCaseOptionDefault) {
-                                        result.Append("<option value=\"" + OptionValue + "\" selected>" + OptionCaption + "</option>");
+                                        result.Append("<option value=\"" + HtmlController.encodeHtml(OptionValue) + "\" selected>" + HtmlController.encodeHtml(OptionCaption) + "</option>");
                                     } else {
-                                        result.Append("<option value=\"" + OptionValue + "\">" + OptionCaption + "</option>");
+                                        result.Append("<option value=\"" + HtmlController.encodeHtml(OptionValue) + "\">" + HtmlController.encodeHtml(OptionCaption) + "</option>");
                                     }
                                     break;
                                 }
