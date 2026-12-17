@@ -708,9 +708,9 @@ namespace Contensive.Processor.LayoutBuilder {
                             if (classAttribute != "") {
                                 classAttribute = " class=\"" + classAttribute + "\"";
                             }
-                            string content = columns[colPtr].caption;
+                            string content = cp.Utils.EncodeHTML(columns[colPtr].caption);
                             string colSortField = columns[colPtr].name;
-                            if (content == "") {
+                            if (string.IsNullOrEmpty(columns[colPtr].caption)) {
                                 content = "&nbsp;";
                             } else if (columns[colPtr].sortable) {
                                 string sortIndicator = "";
@@ -796,7 +796,7 @@ namespace Contensive.Processor.LayoutBuilder {
                                 if (!string.IsNullOrEmpty(classAttribute2)) {
                                     classAttribute2 = " class=\"" + classAttribute2 + "\"";
                                 }
-                                string cellContent = localReportCells[rowPtr, colPtr];
+                                string cellContent = sanitizeCellContent(localReportCells[rowPtr, colPtr]);
                                 if ((colPtrLastVisible == colPtr) && rowEllipseMenuDict.ContainsKey(rowPtr)) {
                                     //
                                     // -- add ellipse menu
@@ -1123,8 +1123,8 @@ namespace Contensive.Processor.LayoutBuilder {
         //
         // ----------------------------------------------------------------------------------------------------
         /// <summary>
-        /// populate a cell.
-        /// To define a column, first call addColumn(), then set its name, caption, captionclass, cellclass, visible, sortable, width, downloadable. When columns are defined, use addRow() to create a row, then addCell() repeately to create a cell for each column.
+        /// populate a cell. Content is HTML-encoded before rendering.
+        /// Use setCellHtml() to pass pre-built HTML that should not be encoded.
         /// </summary>
         /// <param name="content"></param>
         public override void setCell(string content) {
@@ -1133,10 +1133,38 @@ namespace Contensive.Processor.LayoutBuilder {
         //
         // ----------------------------------------------------------------------------------------------------
         /// <summary>
-        /// populate a cell.
-        /// To define a column, first call addColumn(), then set its name, caption, captionclass, cellclass, visible, sortable, width, downloadable. When columns are defined, use addRow() to create a row, then addCell() repeately to create a cell for each column.
+        /// populate a cell. reportContent is HTML-encoded before rendering.
+        /// Use setCellHtml() to pass pre-built HTML that should not be encoded.
         /// </summary>
         public override void setCell(string reportContent, string downloadContent) {
+            setCellInternal(System.Net.WebUtility.HtmlEncode(reportContent), downloadContent);
+        }
+        //
+        // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// Set the cell with raw HTML content that will NOT be encoded. Use this for cells containing
+        /// intentional HTML markup such as links, checkboxes, form inputs, or formatting tags.
+        /// </summary>
+        public override void setCellHtml(string htmlContent) {
+            setCellInternal(htmlContent, htmlContent);
+        }
+        //
+        // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// Set the cell with raw HTML content that will NOT be encoded. Use this for cells containing
+        /// intentional HTML markup such as links, checkboxes, form inputs, or formatting tags.
+        /// The downloadContent is used for CSV export.
+        /// </summary>
+        public override void setCellHtml(string htmlContent, string downloadContent) {
+            setCellInternal(htmlContent, downloadContent);
+        }
+        //
+        // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// Internal method that stores cell content without encoding. Called by both setCell (after encoding)
+        /// and setCellHtml (without encoding).
+        /// </summary>
+        private void setCellInternal(string reportContent, string downloadContent) {
             if (!reportTooLong) {
                 localIsEmptyReport = false;
                 checkColumnPtr();
@@ -1705,6 +1733,27 @@ namespace Contensive.Processor.LayoutBuilder {
             set {
                 htmlAfterBody = value;
             }
+        }
+        //
+        // ----------------------------------------------------------------------------------------------------
+        /// <summary>
+        /// Sanitize cell content to prevent XSS. Removes script tags and their content,
+        /// event handler attributes (onclick, onerror, etc.), and javascript: URIs.
+        /// Preserves safe HTML including form controls that callers intentionally provide.
+        /// </summary>
+        private static string sanitizeCellContent(string content) {
+            if (string.IsNullOrEmpty(content)) { return ""; }
+            //
+            // -- remove script tags and their content
+            string result = Regex.Replace(content, @"<script\b[^>]*>[\s\S]*?</script\s*>", "", RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"<script\b[^>]*\s*/?\s*>", "", RegexOptions.IgnoreCase);
+            //
+            // -- remove event handler attributes (on*)
+            result = Regex.Replace(result, @"\s+on\w+\s*=\s*(?:""[^""]*""|'[^']*'|[^\s>]+)", "", RegexOptions.IgnoreCase);
+            //
+            // -- remove javascript: URIs in href/src/action attributes
+            result = Regex.Replace(result, @"(href|src|action)\s*=\s*(?:""\s*javascript:[^""]*""|'\s*javascript:[^']*')", "", RegexOptions.IgnoreCase);
+            return result;
         }
     }
     //

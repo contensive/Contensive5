@@ -156,16 +156,32 @@ namespace Contensive.BaseClasses.LayoutBuilder {
         //
         // ----------------------------------------------------------------------------------------------------
         /// <summary>
-        /// set the cell content for the current row.
+        /// set the cell content for the current row. Content is HTML-encoded before rendering.
+        /// Use setCellHtml() to pass pre-built HTML that should not be encoded.
         /// </summary>
         /// <param name="content"></param>
         public abstract void setCell(string content);
         /// <summary>
-        /// set the cell content for the current row.
+        /// set the cell content for the current row. reportContent is HTML-encoded before rendering.
+        /// Use setCellHtml() to pass pre-built HTML that should not be encoded.
         /// </summary>
         /// <param name="reportContent"></param>
         /// <param name="downloadContent"></param>
         public abstract void setCell(string reportContent, string downloadContent);
+        /// <summary>
+        /// Set the cell with raw HTML content that will NOT be encoded. Use this for cells containing
+        /// intentional HTML markup such as links, checkboxes, form inputs, or formatting tags.
+        /// </summary>
+        /// <param name="htmlContent"></param>
+        public abstract void setCellHtml(string htmlContent);
+        /// <summary>
+        /// Set the cell with raw HTML content that will NOT be encoded. Use this for cells containing
+        /// intentional HTML markup such as links, checkboxes, form inputs, or formatting tags.
+        /// The downloadContent is used for CSV export.
+        /// </summary>
+        /// <param name="htmlContent"></param>
+        /// <param name="downloadContent"></param>
+        public abstract void setCellHtml(string htmlContent, string downloadContent);
         /// <summary>
         /// set the cell content for the current row.
         /// </summary>
