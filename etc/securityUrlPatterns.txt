@@ -15,6 +15,7 @@ allowpath	/robots.txt
 allowpath	/favicon.ico
 allowpath	/sitemap.xml
 allowpath	/sitemap
+allowpath	/new
 #
 # --- Tier 1: Known malicious path patterns ---
 #
@@ -234,10 +235,6 @@ path	/myadmin
 path	/mysql
 path	/nbproject/private/private.properties
 path	/netlify.toml
-path	/new
-path	/new/
-path	/newfile.asp
-path	/news/
 path	/nginx_status
 path	/node_modules
 path	/now.json
