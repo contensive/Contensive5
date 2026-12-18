@@ -45,10 +45,10 @@ namespace Contensive.Processor.Addons.PageManager {
                                 link = core.webServer.requestProtocol + link;
                             }
                             string editAnchorTag = (!core.session.isEditing() ? "" : EditUIController.getEditTab(core, "See Also", cs.getInteger("ID")));
-                            string pageAnchorTag = HtmlController.a(cs.getText("name"), HtmlController.encodeHtml(link));
+                            string pageAnchorTag = HtmlController.a(HtmlController.encodeHtml(cs.getText("name")), HtmlController.encodeHtml(link));
                             string brief = cs.getText("Brief");
                             if (!string.IsNullOrEmpty(brief)) {
-                                brief = HtmlController.p(brief, "ccListCopy");
+                                brief = HtmlController.p(HtmlController.encodeHtml(brief), "ccListCopy");
                             }
                             result += HtmlController.li(editAnchorTag + pageAnchorTag + brief, "ccListItem");
                             SeeAlsoCount += 1;

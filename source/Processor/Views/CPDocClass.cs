@@ -394,22 +394,43 @@ namespace Contensive.Processor {
         //
         //=======================================================================================================
         /// <summary>
-        /// returns the input value as string, or defaultValue if the key is not found.
-        /// No check is made for safe text, so this can be used for html content. 
-        /// For user input, use GetTextSafe(string key, string defaultValue) or encodeHtml() after getting the value from getText()
+        /// Deprecated. Use GetTextSafe() for user-facing content, or GetTextUnsafe() for raw/trusted values.
         /// </summary>
         /// <param name="key"></param>
         /// <param name="defaultValue"></param>
         /// <returns></returns>
         public override string GetText(string key, string defaultValue) {
-            return GetProperty(key, defaultValue);
+            return GetTextUnsafe(key, defaultValue);
         }
         /// <summary>
-        /// 
+        /// Deprecated. Use GetTextSafe() for user-facing content, or GetTextUnsafe() for raw/trusted values.
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>
         public override string GetText(string key) {
+            return GetTextUnsafe(key);
+        }
+        //
+        //=======================================================================================================
+        /// <summary>
+        /// Returns the document property value as raw, unsanitized text.
+        /// No HTML sanitization is performed. Use this only when the value is trusted
+        /// or when raw HTML is intentionally required.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="defaultValue"></param>
+        /// <returns></returns>
+        public override string GetTextUnsafe(string key, string defaultValue) {
+            return GetProperty(key, defaultValue);
+        }
+        /// <summary>
+        /// Returns the document property value as raw, unsanitized text.
+        /// No HTML sanitization is performed. Use this only when the value is trusted
+        /// or when raw HTML is intentionally required.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        public override string GetTextUnsafe(string key) {
             return GetProperty(key, string.Empty);
         }
         //

@@ -152,20 +152,31 @@ namespace Contensive.Processor {
         //
         //====================================================================================================
         /// <summary>
-        /// return a value for a key=value pair as string. No check is made for html encoding, so this is the raw value of the request variable. 
-        /// To a user might inject html or script content, protect against XSS attacks, use GetTextSafe
+        /// Deprecated. Use GetTextSafe() for user-facing content, or GetTextUnsafe() for raw/trusted values.
         /// </summary>
         /// <param name="RequestName"></param>
         /// <returns></returns>
         public override string GetText(string RequestName) {
+            return GetTextUnsafe(RequestName);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return a value for a key=value pair as raw, unsanitized text.
+        /// No HTML encoding or sanitization is performed. Use this only when the value is trusted
+        /// or when raw HTML is intentionally required.
+        /// </summary>
+        /// <param name="RequestName"></param>
+        /// <returns></returns>
+        public override string GetTextUnsafe(string RequestName) {
             return cp.core.docProperties.getText(RequestName);
         }
         //
         //====================================================================================================
         /// <summary>
-        /// get a value as string, but encode it for safe display on a page. 
-        /// This is the value to use for any user input that might include html or script content, to protect against XSS attacks. 
-        /// If you want the raw value, use GetText
+        /// get a value as string, but encode it for safe display on a page.
+        /// This is the value to use for any user input that might include html or script content, to protect against XSS attacks.
+        /// If you want the raw value, use GetTextUnsafe
         /// </summary>
         /// <param name="RequestName"></param>
         /// <returns></returns>

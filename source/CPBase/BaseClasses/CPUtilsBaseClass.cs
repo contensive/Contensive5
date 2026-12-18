@@ -317,10 +317,23 @@ namespace Contensive.BaseClasses {
         //====================================================================================================
         /// <summary>
         /// return an input argument as string, or empty string if it can not be converted.
+        /// Deprecated. Use EncodeTextSafe() for user-facing content, or EncodeTextUnsafe() for raw/trusted output.
         /// </summary>
         /// <param name="expression"></param>
         /// <returns></returns>
+        [Obsolete("Use EncodeTextSafe(expression) for user-facing content, or EncodeTextUnsafe(expression) when raw/trusted output is required.", false)]
         public abstract string EncodeText(object expression);
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return an input argument as string, or empty string if it cannot be converted.
+        /// No HTML sanitization is performed. Use this only when the expression is trusted
+        /// or when raw output is intentionally required.
+        /// For user-supplied input, use EncodeTextSafe() instead to prevent XSS.
+        /// </summary>
+        /// <param name="expression"></param>
+        /// <returns></returns>
+        public abstract string EncodeTextUnsafe(object expression);
         //
         //====================================================================================================
         /// <summary>

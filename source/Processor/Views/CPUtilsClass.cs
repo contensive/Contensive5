@@ -139,20 +139,33 @@ namespace Contensive.Processor {
         //
         // ====================================================================================================
         /// <summary>
-        /// return the expresson as a string, or empty string if it can not be converted.
-        /// No conversion is done so if the express might contain XSS attacks, use EncodeTextSafe() instead.
+        /// Deprecated. Use EncodeTextSafe() for user-facing content, or EncodeTextUnsafe() for raw/trusted output.
         /// </summary>
         /// <param name="expression"></param>
         /// <returns></returns>
         public override string EncodeText(object expression) {
+            return EncodeTextUnsafe(expression);
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Return the expression as a string, or empty string if it cannot be converted.
+        /// No HTML sanitization is performed.
+        /// </summary>
+        /// <param name="expression"></param>
+        /// <returns></returns>
+        public override string EncodeTextUnsafe(object expression) {
             return GenericController.getText(expression);
         }
         //
         // ====================================================================================================
+        /// <summary>
         /// Use only for text input that might contain XSS attacks, such as user input.
         /// return an input argument as string, or empty string if it can not be converted.
         /// Checks for XSS injection
-        /// 
+        /// </summary>
+        /// <param name="expression"></param>
+        /// <returns></returns>
         public override string EncodeTextSafe(object expression) {
             return GenericController.getTextSafe(expression);
         }

@@ -51,7 +51,8 @@ namespace Contensive.Processor.Addons.PageManager {
                                         link = core.webServer.requestProtocol + link;
                                     }
                                     string menuHeadline = cs.getText("menuheadline");
-                                    string content = HtmlController.a(string.IsNullOrWhiteSpace(menuHeadline) ? cs.getText("name") : menuHeadline, link);
+                                    string displayText = string.IsNullOrWhiteSpace(menuHeadline) ? cs.getText("name") : menuHeadline;
+                                    string content = HtmlController.a(HtmlController.encodeHtml(displayText), HtmlController.encodeHtml(link));
                                     string briefFilename = cs.getText("briefFilename");
                                     if (!string.IsNullOrWhiteSpace(briefFilename)) {
                                         content += HtmlController.div(cp.CdnFiles.Read(briefFilename), "ccListCopy");

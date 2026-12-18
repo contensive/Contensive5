@@ -113,7 +113,7 @@ namespace Contensive.Processor.Addons.PageManager {
                         if (childPage.blockContent || childPage.blockPage) {
                             blockContentComposite = !PageManagerController.allowThroughPageBlock(core, childPage.id);
                         }
-                        string LinkedText = GenericController.getLinkedText("<a href=\"" + HtmlController.encodeHtml(link) + "\">", pageMenuHeadline);
+                        string LinkedText = GenericController.getLinkedText("<a href=\"" + HtmlController.encodeHtml(link) + "\">", HtmlController.encodeHtml(pageMenuHeadline));
                         if ((string.IsNullOrEmpty(UcaseRequestedListName)) && (childPage.parentListName != "") && (!isAuthoring)) {
                             //
                             // ----- Requested Hidden list, and this record is in a named list, and not editing, do not display
@@ -129,7 +129,7 @@ namespace Contensive.Processor.Addons.PageManager {
                                     inactiveList.Append("" +
                                         $"<li name=\"page{childPage.id}\" name=\"page{childPage.id}\"  id=\"page{childPage.id}\" class=\"{editWrapperClass} ccListItemNoBullet\">" +
                                         pageEditLink +
-                                        "[from missing child page list '" + childPage.parentListName + "': " + LinkedText + "]" +
+                                        "[from missing child page list '" + HtmlController.encodeHtml(childPage.parentListName) + "': " + LinkedText + "]" +
                                         "</li>");
                                 }
                             }

@@ -63,15 +63,25 @@ namespace Contensive.BaseClasses {
         public abstract double GetNumber(string key);
         /// <summary>
         /// return a value for a key=value pair. No check on the returned text value. It can be html, etc.
-        /// Use GetTextSafe to be XSS safe if the input should be plain text.
+        /// Deprecated. Use GetTextSafe(key) for user-facing content, or GetTextUnsafe(key) for raw/trusted values.
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>
+        [Obsolete("Use GetTextSafe(key) for user-facing content, or GetTextUnsafe(key) when raw/trusted HTML is required.", false)]
         public abstract string GetText(string key);
         /// <summary>
+        /// Return a value for a key=value pair as raw, unsanitized text.
+        /// No HTML encoding or sanitization is performed. Use this only when the value is trusted
+        /// or when raw HTML is intentionally required.
+        /// For user-supplied input, use GetTextSafe() instead to prevent XSS.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        public abstract string GetTextUnsafe(string key);
+        /// <summary>
         /// return a value for a key=value pair.
-        /// use only for input that expects text but a user might enter html. 
-        /// This method will return the text with html removed. If the input is expected to be html, use GetText() instead.
+        /// use only for input that expects text but a user might enter html.
+        /// This method will return the text with html removed. If the input is expected to be html, use GetTextUnsafe() instead.
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>

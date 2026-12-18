@@ -281,17 +281,42 @@ namespace Contensive.BaseClasses {
         //====================================================================================================
         /// <summary>
         /// Get document property previously set during this document rendering.
+        /// Deprecated. Use GetTextSafe() for user-facing content, or GetTextUnsafe() for raw/trusted values.
         /// </summary>
         /// <param name="key"></param>
         /// <param name="defaultValue"></param>
         /// <returns></returns>
+        [Obsolete("Use GetTextSafe() for user-facing content, or GetTextUnsafe() when raw/trusted HTML is required.", false)]
         public abstract string GetText(string key, string defaultValue);
         /// <summary>
         /// Get document property previously set during this document rendering.
+        /// Deprecated. Use GetTextSafe() for user-facing content, or GetTextUnsafe() for raw/trusted values.
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>
+        [Obsolete("Use GetTextSafe() for user-facing content, or GetTextUnsafe() when raw/trusted HTML is required.", false)]
         public abstract string GetText(string key);
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Get document property as raw, unsanitized text.
+        /// No HTML sanitization is performed. Use this only when the value is trusted
+        /// (e.g., set by server-side code) or when raw HTML is intentionally required.
+        /// For user-supplied input, use GetTextSafe() instead to prevent XSS.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <param name="defaultValue"></param>
+        /// <returns></returns>
+        public abstract string GetTextUnsafe(string key, string defaultValue);
+        /// <summary>
+        /// Get document property as raw, unsanitized text.
+        /// No HTML sanitization is performed. Use this only when the value is trusted
+        /// (e.g., set by server-side code) or when raw HTML is intentionally required.
+        /// For user-supplied input, use GetTextSafe() instead to prevent XSS.
+        /// </summary>
+        /// <param name="key"></param>
+        /// <returns></returns>
+        public abstract string GetTextUnsafe(string key);
         //
         //====================================================================================================
         /// <summary>
@@ -300,7 +325,7 @@ namespace Contensive.BaseClasses {
         /// event handler attributes (onclick, onerror, etc.), javascript:/vbscript: protocols,
         /// and content command delimiters. Allows safe HTML formatting tags.
         /// Use this for any user input that allows HTML but must not contain executable content.
-        /// Use GetText() instead when the value is trusted or when raw HTML is required.
+        /// Use GetTextUnsafe() instead when the value is trusted or when raw HTML is required.
         /// </summary>
         /// <param name="key"></param>
         /// <returns></returns>
@@ -311,7 +336,7 @@ namespace Contensive.BaseClasses {
         /// event handler attributes (onclick, onerror, etc.), javascript:/vbscript: protocols,
         /// and content command delimiters. Allows safe HTML formatting tags.
         /// Use this for any user input that allows HTML but must not contain executable content.
-        /// Use GetText() instead when the value is trusted or when raw HTML is required.
+        /// Use GetTextUnsafe() instead when the value is trusted or when raw HTML is required.
         /// </summary>
         /// <param name="key"></param>
         /// <param name="defaultValue"></param>
@@ -440,7 +465,7 @@ namespace Contensive.BaseClasses {
         [Obsolete("Site styles are no longer supported. Include styles and javascript in addons.", false)]
         public abstract string SiteStylesheet { get; }
         //
-        [Obsolete("Use GetText().", false)]
+        [Obsolete("Use GetTextUnsafe() for raw/trusted values, or GetTextSafe() for user-facing content.", false)]
         public abstract string get_GlobalVar(string Index);
         //
         [Obsolete("Use SetProperty().", false)]
@@ -452,7 +477,7 @@ namespace Contensive.BaseClasses {
         [Obsolete("Use IsProperty().", false)]
         public abstract bool get_IsVar(string Index);
         //
-        [Obsolete("Use GetText().", false)]
+        [Obsolete("Use GetTextUnsafe() for raw/trusted values, or GetTextSafe() for user-facing content.", false)]
         public abstract string get_Var(string Index);
         //
         [Obsolete("Use SetProperty().", false)]
