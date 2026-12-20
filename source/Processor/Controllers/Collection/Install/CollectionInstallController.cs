@@ -955,6 +955,12 @@ namespace Contensive.Processor.Controllers {
         public static void installDataNode(CoreController core, AddonCollectionModel collection, XmlNode dataNode, ref ErrorReturnModel return_ErrorMessage) {
             try {
                 List<string> dataRecordList = new();
+                //
+                // -- track installed GUIDs per content name so we can remove orphans afterward.
+                //    Only tracks content definitions that have collectionId/installedByCollectionId
+                //    (the ones stamped with the collection's id during install).
+                var installedGuidsByContent = new Dictionary<string, List<string>>(StringComparer.InvariantCultureIgnoreCase);
+                //
                 foreach (XmlNode contentNode in dataNode.ChildNodes) {
                     if (contentNode.Name.ToLowerInvariant() == "record") {
                         //
@@ -993,6 +999,15 @@ namespace Contensive.Processor.Controllers {
                                             addToDataRecordList = false;
                                             csData.set(keyValuePair.Value.nameLc, collection.id);
                                         }
+                                    }
+                                    //
+                                    // -- track installed GUIDs for collection-owned content so orphans can be removed
+                                    if (!addToDataRecordList && !string.IsNullOrEmpty(contentRecordGuid)) {
+                                        if (!installedGuidsByContent.TryGetValue(contentName, out var guidList)) {
+                                            guidList = new List<string>();
+                                            installedGuidsByContent[contentName] = guidList;
+                                        }
+                                        guidList.Add(contentRecordGuid);
                                     }
                                     //
                                     // -- save all the fields to the db record
@@ -1112,7 +1127,35 @@ namespace Contensive.Processor.Controllers {
                     }
                 }
                 //
+                // -- remove orphaned data records owned by this collection whose GUIDs are no longer
+                //    in the collection XML. This handles the case where a data record's GUID is changed
+                //    (e.g., replacing patterned GUIDs with random ones): the old record stays in the
+                //    database because nothing matches its GUID, creating a duplicate. For each content
+                //    definition that has collectionId/installedByCollectionId, delete records stamped
+                //    with this collection's id whose ccguid is not in the set we just installed.
                 //
+                foreach (var kvp in installedGuidsByContent) {
+                    string orphanContentName = kvp.Key;
+                    List<string> installedGuids = kvp.Value;
+                    if (installedGuids.Count == 0) { continue; }
+                    ContentMetadataModel orphanMeta = ContentMetadataModel.createByUniqueName(core, orphanContentName);
+                    if (orphanMeta == null) { continue; }
+                    //
+                    // -- determine which FK field this content uses
+                    string collectionFkField = null;
+                    foreach (var fieldKvp in orphanMeta.fields) {
+                        if (fieldKvp.Value.nameLc == "collectionid" || fieldKvp.Value.nameLc == "installedbycollectionid") {
+                            collectionFkField = fieldKvp.Value.nameLc;
+                            break;
+                        }
+                    }
+                    if (string.IsNullOrEmpty(collectionFkField)) { continue; }
+                    //
+                    // -- build the NOT IN list of installed GUIDs
+                    string guidNotIn = string.Join(",", installedGuids.Select(g => DbController.encodeSQLText(g)));
+                    string orphanCriteria = $"({collectionFkField}={collection.id})and(ccguid is not null)and(ccguid not in ({guidNotIn}))";
+                    MetadataController.deleteContentRecords(core, orphanContentName, orphanCriteria);
+                }
                 //
                 if (dataRecordList.Count > 0) {
                     collection.dataRecordList = string.Join(Environment.NewLine, dataRecordList);
