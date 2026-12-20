@@ -1,5 +1,6 @@
 
 using Contensive.Models.Db;
+using Contensive.Processor.Addons.PortalFramework.Models.Db;
 using Contensive.Processor.Models.Domain;
 using NLog;
 using System;
@@ -48,6 +49,13 @@ namespace Contensive.Processor.Controllers {
                 // -- delete deployed resource files (www, cdn, private, layout) using the manifest
                 deleteResourceFiles(core, collectionGuid, collectionFolderConfig);
                 //
+                // -- delete portal features owned by this collection (direct ownership)
+                MetadataController.deleteContentRecords(core, PortalFeatureModel.tableMetadata.contentName, $"collectionId={collection.id}");
+                //
+                // -- delete portal features whose addon belongs to this collection (indirect, covers
+                //    existing installs where collectionId was not populated on the portal feature)
+                MetadataController.deleteContentRecords(core, PortalFeatureModel.tableMetadata.contentName, $"addonId in (select id from ccAggregateFunctions where collectionId={collection.id})");
+                //
                 // -- delete addons that belong to this collection
                 MetadataController.deleteContentRecords(core, AddonModel.tableMetadata.contentName, $"collectionId={collection.id}");
                 //
@@ -59,6 +67,18 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- delete navigator entries installed by this collection
                 MetadataController.deleteContentRecords(core, NavigatorEntryModel.tableMetadata.contentName, $"installedbycollectionid={collection.id}");
+                //
+                // -- delete layouts installed by this collection
+                MetadataController.deleteContentRecords(core, LayoutModel.tableMetadata.contentName, $"installedByCollectionId={collection.id}");
+                //
+                // -- delete page templates installed by this collection
+                MetadataController.deleteContentRecords(core, PageTemplateModel.tableMetadata.contentName, $"collectionId={collection.id}");
+                //
+                // -- delete content fields installed by this collection (before content definitions)
+                MetadataController.deleteContentRecords(core, ContentFieldModel.tableMetadata.contentName, $"installedByCollectionId={collection.id}");
+                //
+                // -- delete content definitions installed by this collection
+                MetadataController.deleteContentRecords(core, ContentModel.tableMetadata.contentName, $"installedByCollectionId={collection.id}");
                 //
                 // -- delete the collection record itself
                 DbBaseModel.delete<AddonCollectionModel>(core.cpParent, collection.id);
