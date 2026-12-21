@@ -180,8 +180,12 @@ namespace Contensive.Processor.Controllers {
                 }
                 if (!string.IsNullOrWhiteSpace(core.docProperties.getText(rnEmailBlockRecipientEmail))) {
                     //
-                    // -- Process Email block
-                    return (new Contensive.Processor.Addons.Primitives.BlockEmailClass()).Execute(core.cpParent).ToString();
+                    // -- Legacy querystring unsubscribe handler: encrypts the plain-text email and calls the remote method addon directly.
+                    // -- Can be deleted after 2/1/2027.
+                    string plaintextEmail = core.docProperties.getText(rnEmailBlockRecipientEmail);
+                    string encryptedToken = SecurityController.encryptTwoWay(core, plaintextEmail);
+                    core.docProperties.setProperty("token", encryptedToken);
+                    return (new Contensive.Processor.Addons.Primitives.EmailUnsubscribeClass()).Execute(core.cpParent).ToString();
                 }
                 //
                 // -- process tool panel form submissions (edit, widgets, debug toggles)

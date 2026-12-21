@@ -1633,7 +1633,13 @@ namespace Contensive.Processor.Controllers {
             if (AllowSpamFooter && recipientNullable != null) {
                 //
                 // non-authorable, default true - leave it as an option in case there is an important exception
-                body += "<div style=\"padding:10px 0;\">" + GenericController.getLinkedText("<a href=\"" + webAddressProtocolDomain + "?" + rnEmailBlockRecipientEmail + "=" + GenericController.encodeRequestVariable(recipientNullable.email) + "\">", core.siteProperties.getText("EmailSpamFooter", DefaultSpamFooter)) + "</div>";
+                string protocolDomain = webAddressProtocolDomain;
+                if (!protocolDomain.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !protocolDomain.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) {
+                    protocolDomain = $"https://{protocolDomain}";
+                }
+                string encryptedEmail = SecurityController.encryptTwoWay(core, recipientNullable.email);
+                string unsubscribeUrl = $"{protocolDomain}/emailUnsubscribe?token={GenericController.encodeRequestVariable(encryptedEmail)}";
+                body += "<div style=\"padding:10px 0;\">" + GenericController.getLinkedText($"<a href=\"{unsubscribeUrl}\">", core.siteProperties.getText("EmailSpamFooter", DefaultSpamFooter)) + "</div>";
             }
 
             if (body.ToLower(CultureInfo.InvariantCulture).IndexOf("<html") >= 0) {

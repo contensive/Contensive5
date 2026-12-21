@@ -3526,6 +3526,11 @@
     <RemoteMethod>Yes</RemoteMethod>
   </Addon>
 
+	<Addon Name="emailUnsubscribe" Guid="{290B8C9C-A637-497C-9D4A-0F36597EE7F9}" Type="Add-on">
+    <DotNetClass><![CDATA[Contensive.Processor.Addons.Primitives.EmailUnsubscribeClass]]></DotNetClass>
+    <RemoteMethod>Yes</RemoteMethod>
+  </Addon>
+
 	<Addon Name="Sample Layout Builder Tabbed Body" Guid="{0B693207-18FF-4A3C-8D72-68615E1116DF}" Type="Tool">
 		<Admin>true</Admin>
 		<DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilderTabbedBody]]></DotNetClass>
