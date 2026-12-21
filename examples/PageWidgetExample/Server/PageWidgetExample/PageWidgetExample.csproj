@@ -25,9 +25,9 @@
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Microsoft.VisualBasic" />
-    <PackageReference Include="Contensive.CPBaseClass" Version="24.12.25.2" />
-    <PackageReference Include="Contensive.DbModels" Version="24.12.25.2" />
-    <PackageReference Include="Contensive.DesignBlockBase" Version="25.4.26.1" />
+    <PackageReference Include="Contensive.CPBaseClass" Version="26.12.18.13201" />
+    <PackageReference Include="Contensive.DbModels" Version="26.12.18.13201" />
+    <PackageReference Include="Contensive.DesignBlockBase" Version="26.12.16.14507" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />

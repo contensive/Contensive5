@@ -385,6 +385,20 @@ namespace Contensive.Processor.Controllers {
             core.html.addStructuredData(template.StructuredData, "system page template structured data");
             core.html.addHeadTag(template.OtherHeadTags, "system page template head tags");
             //
+            // -- execute template dependencies (required addons that provide stylesheets, scripts, etc.)
+            var executeContext = new CPUtilsBaseClass.addonExecuteContext {
+                addonType = CPUtilsBaseClass.addonContext.ContextTemplate,
+                isDependency = false
+            };
+            bool useRulesStore = !core.serverConfig.disableAddonRulesCache;
+            List<AddonModel> templateAddonList = useRulesStore
+                ? core.cacheRuntime.addonRulesCache.getTemplateAddonList(core, templateId)
+                : AddonModel.createList_templateDependencies(core.cpParent, templateId);
+            foreach (AddonModel addon in templateAddonList) {
+                executeContext.errorContextMessage = $"executing system page template dependency [{addon.name}]";
+                core.addon.executeDependency(addon, executeContext);
+            }
+            //
             // -- Mustache dataset addon (if configured)
             if (template.mustacheDataSetAddonId > 0) {
                 string dataSetJson = core.addon.execute(template.mustacheDataSetAddonId, new CPUtilsBaseClass.addonExecuteContext {

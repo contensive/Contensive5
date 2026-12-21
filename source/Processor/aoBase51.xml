@@ -3538,13 +3538,6 @@
     <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
-	<Addon Name="Sample Layout Builder List" Guid="{7E5A82B3-AE24-44E4-B9F3-3459FAFC8679}" Type="Tool">
-		<Admin>true</Admin>
-		<DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilderList]]></DotNetClass>
-		<Category><![CDATA[Advanced]]></Category>
-    <RemoteMethod>No</RemoteMethod>
-	</Addon>
-
 	<Addon Name="Sample Layout Builder NameValue" Guid="{AB85005F-D715-4566-B85F-757D8A363896}" Type="Tool">
     <Admin>true</Admin>
     <DotNetClass><![CDATA[Contensive.Processor.Addons.LayoutBuilder.SampleLayoutBuilderNameValue]]></DotNetClass>

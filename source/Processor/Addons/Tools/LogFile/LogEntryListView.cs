@@ -50,7 +50,7 @@ namespace Contensive.Processor.Addons.Tools {
         /// </summary>
         public static string getHtml(CPClass cp) {
             // -- no try/catch here. A failure is logged once, by the Execute method of the addon that called this view
-            string rel = cp.Doc.GetText("logFile");
+            string rel = cp.Doc.GetTextUnsafe("logFile");
             //
             // -- validate the requested file before anything else. Nothing here reads builder state.
             string logRoot = LogFilePathController.getLogRoot(cp.core);
@@ -69,7 +69,7 @@ namespace Contensive.Processor.Addons.Tools {
             }
             //
             // -- changing a filter returns to page 1. "Apply Filter" is the literal submit value of the builder filter form
-            if (cp.Doc.GetText("button") == "Apply Filter" || !string.IsNullOrEmpty(cp.Doc.GetText("removeFilter"))) { lb.paginationReset(); }
+            if (cp.Doc.GetTextUnsafe("button") == "Apply Filter" || !string.IsNullOrEmpty(cp.Doc.GetTextUnsafe("removeFilter"))) { lb.paginationReset(); }
             //
             // -- static setup
             lb.title = $"Log File: {cp.Utils.EncodeHTML(relFile)}";
@@ -177,17 +177,17 @@ namespace Contensive.Processor.Addons.Tools {
         private static void addRow(CPClass cp, LayoutBuilderListBaseClass lb, LogFileEntryModel entry) {
             lb.addRow();
             // 0 time
-            lb.setCell(entry.timeText == "" ? "&mdash;" : cp.Utils.EncodeHTML(entry.timeText), LogEntryQueryController.csvSafe(entry.timeText));
+            lb.setCellHtml(entry.timeText == "" ? "&mdash;" : cp.Utils.EncodeHTML(entry.timeText), LogEntryQueryController.csvSafe(entry.timeText));
             // 1 level
-            lb.setCell(entry.level == "" ? "&mdash;" : $"<span class=\"badge {getBadgeClass(entry.level)}\">{cp.Utils.EncodeHTML(entry.level)}</span>", LogEntryQueryController.csvSafe(entry.level));
+            lb.setCellHtml(entry.level == "" ? "&mdash;" : $"<span class=\"badge {getBadgeClass(entry.level)}\">{cp.Utils.EncodeHTML(entry.level)}</span>", LogEntryQueryController.csvSafe(entry.level));
             // 2 url
-            lb.setCell($"<span title=\"{cp.Utils.EncodeHTML(entry.url)}\">{cp.Utils.EncodeHTML(LogEntryQueryController.truncate(entry.url, 60))}</span>", LogEntryQueryController.csvSafe(entry.url));
+            lb.setCellHtml($"<span title=\"{cp.Utils.EncodeHTML(entry.url)}\">{cp.Utils.EncodeHTML(LogEntryQueryController.truncate(entry.url, 60))}</span>", LogEntryQueryController.csvSafe(entry.url));
             // 3 user
             string userText = cp.Utils.EncodeHTML(entry.userName);
             if (entry.userId > 0) { userText = $"{userText} ({entry.userId})".Trim(); }
-            lb.setCell(userText == "" ? "&mdash;" : userText, "");
+            lb.setCellHtml(userText == "" ? "&mdash;" : userText, "");
             // 4 message
-            lb.setCell(getMessageHtml(cp, entry), LogEntryQueryController.csvSafe(entry.message));
+            lb.setCellHtml(getMessageHtml(cp, entry), LogEntryQueryController.csvSafe(entry.message));
             // 5-13 download only
             lb.setCell("", LogEntryQueryController.csvSafe(entry.app));
             lb.setCell("", entry.userId.ToString(CultureInfo.InvariantCulture));

@@ -36,7 +36,7 @@ namespace Contensive.Processor.Addons.Tools {
         /// </summary>
         public static string getHtml(CPClass cp) {
             // -- no try/catch here. A failure is logged once, by the Execute method of the addon that called this view
-            string relFolder = cp.Doc.GetText("logFolder");
+            string relFolder = cp.Doc.GetTextUnsafe("logFolder");
             var lb = cp.AdminUI.CreateLayoutBuilderList(Constants.addonGuidLogFileTool);
             //
             // -- fresh open of a different folder (a link, not a form or ajax post) starts with no search term
@@ -94,16 +94,16 @@ namespace Contensive.Processor.Addons.Tools {
             int skip = LogEntryQueryController.getSkip(pageNumber, pageSize, items.Count);
             foreach (ListItem item in items.Skip(skip).Take(pageSize)) {
                 lb.addRow();
-                string modifiedText = cp.Utils.EncodeHTML(item.modified.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                string modifiedText = item.modified.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
                 if (item.isFolder) {
                     string folderRel = relFolder == "" ? item.name : $"{relFolder}\\{item.name}";
-                    lb.setCell($"<a href=\"{cp.Utils.EncodeHTML(LogFileToolLinks.folderLink(cp, folderRel))}\"><i class=\"fas fa-folder\"></i> {cp.Utils.EncodeHTML(item.name)}</a>");
+                    lb.setCellHtml($"<a href=\"{cp.Utils.EncodeHTML(LogFileToolLinks.folderLink(cp, folderRel))}\"><i class=\"fas fa-folder\"></i> {cp.Utils.EncodeHTML(item.name)}</a>");
                     lb.setCell("");
                     lb.setCell(modifiedText);
                 } else {
                     string fileRel = relFolder == "" ? item.name : $"{relFolder}\\{item.name}";
-                    lb.setCell($"<a href=\"{cp.Utils.EncodeHTML(LogFileToolLinks.fileLink(cp, fileRel))}\">{cp.Utils.EncodeHTML(item.name)}</a>");
-                    lb.setCell(cp.Utils.EncodeHTML(formatBytes(item.size)));
+                    lb.setCellHtml($"<a href=\"{cp.Utils.EncodeHTML(LogFileToolLinks.fileLink(cp, fileRel))}\">{cp.Utils.EncodeHTML(item.name)}</a>");
+                    lb.setCell(formatBytes(item.size));
                     lb.setCell(modifiedText);
                 }
             }

@@ -16,13 +16,6 @@ Dashboard widgets for the admin control panel. Covers Number, Pie Chart, HTML, L
 
 **Pattern:** [Dashboard Widget Pattern](../patterns/dashboard-widget-pattern.md)
 
-### [LayoutBuilderListExample](LayoutBuilderListExample/)
-
-Paginated, searchable, sortable data table built with `cp.AdminUI.CreateLayoutBuilderList()`. Demonstrates column configuration, pagination (pageNumber/pageSize with SQL offset/fetch), search filtering, sorting, row/cell population, and form button integration.
-
-**Key API:** `cp.AdminUI.CreateLayoutBuilderList()`
-**Pattern:** [AdminUI Pattern](../patterns/adminui-pattern.md)
-
 ### [LayoutBuilderNameValueExample](LayoutBuilderNameValueExample/)
 
 Form-based UI with name-value pair layout built with `cp.AdminUI.CreateLayoutBuilderNameValue()`. Demonstrates multi-step wizard workflow, form submission handling, hidden fields for state preservation, and success/error messaging. Includes a Stripe checkout integration example.
@@ -41,7 +34,6 @@ Page widget with database-backed settings, view model, and Mustache template ren
 | API | Example |
 |-----|---------|
 | `AddonBaseClass` / `Execute()` | All examples |
-| `cp.AdminUI.CreateLayoutBuilderList()` | LayoutBuilderListExample |
 | `cp.AdminUI.CreateLayoutBuilderNameValue()` | LayoutBuilderNameValueExample |
 | `DbBaseModel` / `createList<T>()` | SampleRemoteClass, PageWidgetExample |
 | `cp.Mustache.Render()` | DesignBlockSampleClass, PageWidgetExample |
