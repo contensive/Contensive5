@@ -374,15 +374,12 @@ namespace Contensive.Processor.Controllers {
                     return default;
                 }
                 //
-                // -- all worked, but if the class is unavailable let it return default like a miss
-                try {
-                    return (TData)cacheDocument.content;
-                } catch (Exception ex) {
-                    //
-                    // -- object value did not match. return as miss
-                    logger.Warn(ex, $"{core.logCommonMessage},cache getObject failed to cast value as type, keyHash [{keyHash}], type requested [{typeof(TData).FullName}]");
-                    return default;
-                }
+                // -- numbers from a json cache document are long or double, convert them to the type requested
+                if (CacheValueController.tryConvert(cacheDocument.content, out TData value)) { return value; }
+                //
+                // -- object value did not match. return as miss
+                logger.Warn($"{core.logCommonMessage},cache getObject failed to convert value to type, key [{keyHash.key}], type cached [{cacheDocument.content.GetType().FullName}], type requested [{typeof(TData).FullName}]");
+                return default;
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 return default;
