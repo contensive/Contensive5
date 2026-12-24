@@ -89,6 +89,12 @@ Add a Mustache Inverted Section data attrbiute around content to be included if 
 
 <div data-mustache-inverted-section="emptyList"> <p>No items were found.</p> </div> <div> {{^emptyList}} <p>No items were found.</p> {{/itemList}} </div>
 
+#### Layout Import: Only Body Content Is Stored
+
+When an HTML file is imported (via the Html Import tool or collection installation), only the content of the `<body>` tag is stored in the layout or template record. The `<html>`, `<head>`, and `<body>` wrapper tags themselves are discarded. Any `<meta>`, `<title>`, `<link>`, or `<script>` tags in the `<head>` are not included in the stored layout — they exist only for design-time preview in a browser.
+
+At runtime, the platform assembles the full HTML document: the layout's stored body content is placed inside a page structure, and any CSS/JS assets are injected by the addon dependency system into the `<head>` and end-of-body. This is why library `<link>` and `<script>` tags in layout files should use `data-delete` — even without it they would be excluded by the head-stripping behavior, but `data-delete` also removes any library tags placed inside `<body>` for design convenience.
+
 #### data-body
 The data-body attribute is used to locate the html to be processed. Anything outside of this region will not be processed. If a data-body attribute is found, only the html within that element will be included. If no data-body is used, the content of the entire html body tag is imported.
 
@@ -133,9 +139,24 @@ NOTE: If the addon name contains spaces, replace each space with a _ instead. Ex
 <div><span data-innertext="{{myMustacheProperty}}">content</span></div> <div><span>{{myMustacheProperty}}</span></div>
 
 #### data-delete
-Delete the tag that contains this class, and all child tags.
+Delete the tag that contains this attribute, and all child tags.
 
 <p>This is in the layout.<span data-delete>This is not.</span></p> <p>This is in the layout.</p>
+
+##### Common use: stripping design-time library references
+
+Layout HTML files are developed as standalone pages that designers can open in a browser. These files include `<link>` and `<script>` tags for libraries like Bootstrap, jQuery, and Owl Carousel so the layout renders correctly during design. However, at runtime these libraries are loaded through the [addon dependency system](addon-pattern.md#addon-dependencies-and-asset-deduplication) — the addon declares them as `<IncludeAddon>` dependencies, and the platform injects them once per page.
+
+To prevent duplicate library loading, add `data-delete` to every design-time `<link>` and `<script>` tag that references a library managed by the dependency system. During layout import (whether via the Html Import tool or collection installation), these tags are stripped from the layout content. The runtime addon dependency handles loading them.
+
+```html
+<!-- These tags let the designer preview the layout in a browser -->
+<!-- data-delete removes them during import so the dependency system manages loading at runtime -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" data-delete>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.carousel.min.css" rel="stylesheet" data-delete>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" data-delete></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js" data-delete></script>
+```
 
 #### data-mustache-value
 Legacy. Use data-value instead, adding your own mustache braces.

@@ -9,7 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-Import-Module (Join-Path $PSScriptRoot '..\..\..\scripts\build-addon-collection.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot '..\..\..\..\contensive-skills\shared-scripts\build-addon-collection.psm1') -Force
 
 $projectRoot = (Resolve-Path "$PSScriptRoot\..").Path
 
@@ -70,9 +70,11 @@ switch ($DeployType) {
         Write-Host ""
     }
     default {
-        Write-Host "Press any key to continue or Ctrl+C to cancel..."
-        $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
-        Write-Host ""
+        if ($env:nopause -ne '1' -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+            Write-Host "Press any key to continue or Ctrl+C to cancel..."
+            $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
+            Write-Host ""
+        }
     }
 }
 
@@ -80,6 +82,7 @@ Invoke-ContensiveBuild `
     -CollectionName    'aoStatus' `
     -CollectionPath    "$projectRoot\collections" `
     -SolutionPath      "$projectRoot\server\aoStatus.sln" `
+    -DotnetProjectPath "$projectRoot\server\aoStatus.csproj" `
     -BinPath           "$projectRoot\server\bin\$Configuration\netstandard2.0" `
     -Configuration     $Configuration `
     -DeploymentRoot    'C:\Deployments\aoStatus' `

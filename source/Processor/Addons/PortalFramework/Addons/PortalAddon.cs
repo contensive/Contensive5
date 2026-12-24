@@ -96,8 +96,8 @@ namespace Contensive.Processor.Addons.PortalFramework.Addons {
                     PortalDataFeatureModel feature = kvp.Value;
                     if (feature.parentFeatureId == 0) {
                         //
-                        // -- feature has no parent, only show if it has a valid addon, content, or child features
-                        if (feature.addonId == 0 && feature.dataContentId == 0 && (feature.subFeatureList == null || feature.subFeatureList.Count == 0)) { continue; }
+                        // -- only features with a heading appear in the portal nav
+                        if (!feature.hasHeading) { continue; }
                         //
                         // -- feature has no parent, add to nav
                         var navFlyoutList = new List<PortalBuilderSubNavItemModel>();
@@ -107,14 +107,18 @@ namespace Contensive.Processor.Addons.PortalFramework.Addons {
                             bool activeFeature = feature.guid == dstFeatureGuid;
                             foundActiveFeature = foundActiveFeature || activeFeature;
                             foreach (var subFeature in feature.subFeatureList) {
+                                if (!subFeature.hasHeading) { continue; }
                                 navFlyoutList.Add(new PortalBuilderSubNavItemModel {
                                     subActive = activeFeature,
-                                    subCaption = string.IsNullOrEmpty(subFeature.heading) ? subFeature.name : subFeature.heading,
+                                    subCaption = subFeature.heading,
                                     subIsPortalLink = false,
                                     subLink = "?" + CP.Utils.ModifyQueryString(CP.Doc.RefreshQueryString, Constants.rnDstFeatureGuid, subFeature.guid),
                                     sublinkTarget = subFeature.dataContentId > 0 || !string.IsNullOrEmpty(subFeature.dataContentGuid) ? "_blank" : ""
                                 });
                             }
+                            //
+                            // -- skip grouping headers that have no child features to display in the flyout
+                            if (navFlyoutList.Count == 0) { continue; }
                         }
                         portalBuilder.addNav(new PortalBuilderNavItemModel {
                             active = feature.guid == dstFeatureGuid,
@@ -190,11 +194,12 @@ namespace Contensive.Processor.Addons.PortalFramework.Addons {
 
                             var subFeatureList = targetDataParentFeature.subFeatureList.OrderBy(p => p.sortOrder).ToList();
                             foreach (var dstFeatureSibling in subFeatureList) {
+                                if (!dstFeatureSibling.hasHeading) { continue; }
                                 bool activeFeature = dstFeatureSibling.guid == targetDataFeature.guid;
                                 foundActiveFeature = foundActiveFeature || activeFeature;
                                 navFeatures.Add(new PortalBuilderSubNavItemModel {
                                     subActive = activeFeature,
-                                    subCaption = string.IsNullOrEmpty(dstFeatureSibling.heading) ? dstFeatureSibling.name : dstFeatureSibling.heading,
+                                    subCaption = dstFeatureSibling.heading,
                                     subIsPortalLink = false,
                                     subLink = "?" + CP.Utils.ModifyQueryString(CP.Doc.RefreshQueryString, Constants.rnDstFeatureGuid, dstFeatureSibling.guid),
                                     sublinkTarget = dstFeatureSibling.dataContentId > 0 || !string.IsNullOrEmpty(dstFeatureSibling.dataContentGuid) ? "_blank" : ""
