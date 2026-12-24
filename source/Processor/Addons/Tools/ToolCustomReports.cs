@@ -6,6 +6,7 @@ using Contensive.Exceptions;
 using System.Collections.Generic;
 using Contensive.Models.Db;
 using Contensive.Processor.Models.Domain;
+using Contensive.Processor.Addons.PortalFramework.Models.Db;
 using NLog;
 using Contensive.BaseClasses.LayoutBuilder;
 
@@ -69,7 +70,8 @@ namespace Contensive.Processor.Addons.Tools {
                 Format = core.docProperties.getText("Format");
                 //
                 title = "Custom Report Tool";
-                Description = "Custom Reports are a way for you to create a snapshot of data to view or download. To request a report, select the Custom Reports tab, check the report(s) you want, and click the [Request Download] Button. When your report is ready, it will be available in the <a href=\"?addonGuid={55e5ba33-f9b7-49c5-89a8-e12a5ea3f903}\">Download Manager</a>. To create a new custom report, select the Request New Report tab, enter a name and SQL statement, and click the Apply button.";
+                string downloadManagerLink = getDownloadManagerLink(core);
+                Description = $"Custom Reports are a way for you to create a snapshot of data to view or download. To request a report, select the Custom Reports tab, check the report(s) you want, and click the [Request Download] Button. When your report is ready, it will be available in the <a href=\"{downloadManagerLink}\">Download Manager</a>. To create a new custom report, select the Request New Report tab, enter a name and SQL statement, and click the Apply button.";
                 SQLFieldName = "SQLQuery";
                 //
                 if (!core.session.isAuthenticatedAdmin()) {
@@ -278,6 +280,28 @@ namespace Contensive.Processor.Addons.Tools {
             }
         }
 
-
+        //
+        //=============================================================================
+        /// <summary>
+        /// Build the Download Manager link. If a portal feature exists for the Download Manager addon,
+        /// return a portal-aware link. Otherwise fall back to the direct addon link.
+        /// </summary>
+        private static string getDownloadManagerLink(CoreController core) {
+            try {
+                var downloadManagerAddon = core.cacheRuntime.addonCache.create(addonGuidDownloadManager);
+                if (downloadManagerAddon != null) {
+                    var portalFeature = DbBaseModel.createFirstOfList<PortalFeatureModel>(core.cpParent, $"(addonId={downloadManagerAddon.id})", "id");
+                    if (portalFeature != null) {
+                        var portal = DbBaseModel.create<PortalModel>(core.cpParent, portalFeature.portalId);
+                        if (portal != null && !string.IsNullOrEmpty(portal.ccguid) && !string.IsNullOrEmpty(portalFeature.ccguid)) {
+                            return core.cpParent.AdminUI.GetPortalFeatureLink(portal.ccguid, portalFeature.ccguid);
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},getDownloadManagerLink, error building portal link, falling back to direct addon link");
+            }
+            return $"?addonGuid={addonGuidDownloadManager}";
+        }
     }
 }

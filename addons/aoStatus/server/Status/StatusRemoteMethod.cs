@@ -31,7 +31,7 @@ namespace Contensive.Addons.Status {
                 var resultList = new StringBuilder();
                 var warningsList = new List<string>();
                 var genericWarningsList = new List<string>();
-                bool showDetail = cp.Site.GetBoolean("Status Endpoint Detail", true) && cp.User.IsAdmin;
+                bool showDetail = cp.User.IsAdmin || cp.Site.GetBoolean("Status Endpoint Detail", false);
                 hint = 10;
                 if (cp.Site.GetDate("Diagnostics pause until date") > DateTime.Now) {
                     string pausedMessage = showDetail

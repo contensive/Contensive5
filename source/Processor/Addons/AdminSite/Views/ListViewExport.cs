@@ -5,6 +5,7 @@ using Contensive.Processor.Controllers;
 using static Contensive.Processor.Constants;
 using Contensive.Exceptions;
 using Contensive.Models.Db;
+using Contensive.Processor.Addons.PortalFramework.Models.Db;
 using NLog;
 
 namespace Contensive.Processor.Addons.AdminSite {
@@ -143,8 +144,9 @@ namespace Contensive.Processor.Addons.AdminSite {
                                 TaskSchedulerController.addTaskToQueue(core, cmdDetail, false, ExportName, "export_" + adminData.adminContent.name.Replace(" ","_") + ".csv");
                             }
                             //
+                            string downloadManagerLink = getDownloadManagerLink(core);
                             Content = ""
-                                + "<p>Your export has been requested and will be available shortly in the <a href=\"?addonGuid={55e5ba33-f9b7-49c5-89a8-e12a5ea3f903}\">Download Manager</a>. Hit Cancel to return to the " + adminData.adminContent.name + " list page.</p>"
+                                + $"<p>Your export has been requested and will be available shortly in the <a href=\"{downloadManagerLink}\">Download Manager</a>. Hit Cancel to return to the " + adminData.adminContent.name + " list page.</p>"
                                 + "";
                             //
                             ButtonCommaList = ButtonCancel;
@@ -195,6 +197,29 @@ namespace Contensive.Processor.Addons.AdminSite {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
             }
+        }
+        //
+        //=============================================================================
+        /// <summary>
+        /// Build the Download Manager link. If a portal feature exists for the Download Manager addon,
+        /// return a portal-aware link. Otherwise fall back to the direct addon link.
+        /// </summary>
+        private static string getDownloadManagerLink(CoreController core) {
+            try {
+                var downloadManagerAddon = core.cacheRuntime.addonCache.create(addonGuidDownloadManager);
+                if (downloadManagerAddon != null) {
+                    var portalFeature = DbBaseModel.createFirstOfList<PortalFeatureModel>(core.cpParent, $"(addonId={downloadManagerAddon.id})", "id");
+                    if (portalFeature != null) {
+                        var portal = DbBaseModel.create<PortalModel>(core.cpParent, portalFeature.portalId);
+                        if (portal != null && !string.IsNullOrEmpty(portal.ccguid) && !string.IsNullOrEmpty(portalFeature.ccguid)) {
+                            return core.cpParent.AdminUI.GetPortalFeatureLink(portal.ccguid, portalFeature.ccguid);
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                logger.Warn(ex, $"{core.logCommonMessage},getDownloadManagerLink, error building portal link, falling back to direct addon link");
+            }
+            return $"?addonGuid={addonGuidDownloadManager}";
         }
     }
 }

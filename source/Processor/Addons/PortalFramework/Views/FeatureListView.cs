@@ -19,11 +19,7 @@ namespace Contensive.Processor.Addons.PortalFramework.Views {
                 string items = "";
                 foreach (KeyValuePair<string, PortalDataFeatureModel> kvp in portalData.featureList) {
                     PortalDataFeatureModel liFeature = kvp.Value;
-                    if (liFeature.parentFeatureId == feature.id && liFeature.parentFeatureId != 0) {
-                        string featureHeading = liFeature.heading;
-                        if (string.IsNullOrEmpty(featureHeading)) {
-                            featureHeading = liFeature.name;
-                        }
+                    if (liFeature.parentFeatureId == feature.id && liFeature.parentFeatureId != 0 && liFeature.hasHeading) {
                         if (liFeature.dataContentId != 0) {
                             //
                             // -- display content button if content is not developeronly, or if this is a developer
@@ -34,12 +30,12 @@ namespace Contensive.Processor.Addons.PortalFramework.Views {
                                     qs = cp.Utils.ModifyQueryString(qs, "addonid", "", false);
                                     qs = cp.Utils.ModifyQueryString(qs, Constants.rnDstFeatureGuid, "", false);
                                     qs = cp.Utils.ModifyQueryString(qs, "cid", liFeature.dataContentId.ToString());
-                                    items += "<li><a target=\"_blank\" href=\"?" + qs + "\">" + featureHeading + "</a></li>";
+                                    items += "<li><a target=\"_blank\" href=\"?" + qs + "\">" + liFeature.heading + "</a></li>";
                                 }
                             }
                         } else {
                             string qs = cp.Utils.ModifyQueryString(frameRqs, Constants.rnDstFeatureGuid, liFeature.guid);
-                            items += "<li><a href=\"?" + qs + "\">" + featureHeading + "</a></li>";
+                            items += "<li><a href=\"?" + qs + "\">" + liFeature.heading + "</a></li>";
                         }
                     }
                 }

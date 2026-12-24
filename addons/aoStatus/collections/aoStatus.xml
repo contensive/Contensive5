@@ -4,6 +4,7 @@
     Guid="{647FB77C-86BA-435D-8DEB-2B916343494F}"
     System="false"
     Updateable="true"
+    OnInstallAddonGuid="{5CEFA247-FC3D-48A2-88D2-EF592E10913E}"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="https://contensive.s3.amazonaws.com/xsd/Collection.xsd"
 >
@@ -35,6 +36,26 @@
 		<Template>No</Template>
 		<Email>No</Email>
 		<RemoteMethod>Yes</RemoteMethod>
+		<OnPageEndEvent>No</OnPageEndEvent>
+		<OnPageStartEvent>No</OnPageStartEvent>
+		<OnBodyStart>No</OnBodyStart>
+		<OnBodyEnd>No</OnBodyEnd>
+		<ProcessRunOnce>No</ProcessRunOnce>
+		<ProcessInterval></ProcessInterval>
+		<BlockEditTools>Yes</BlockEditTools>
+		<HtmlDocument>No</HtmlDocument>
+		<IsInline>No</IsInline>
+		<Diagnostic>No</Diagnostic>
+		<DashboardWidget>No</DashboardWidget>
+	</Addon>
+	<Addon Name="StatusOnInstall" Guid="{5CEFA247-FC3D-48A2-88D2-EF592E10913E}" Type="Add-on">
+		<Help>OnInstall: sets Status Endpoint Detail to false so unauthenticated /status requests hide diagnostic details by default.</Help>
+		<DotNetClass><![CDATA[Contensive.Addons.Status.StatusOnInstall]]></DotNetClass>
+		<Admin>No</Admin>
+		<Content>No</Content>
+		<Template>No</Template>
+		<Email>No</Email>
+		<RemoteMethod>No</RemoteMethod>
 		<OnPageEndEvent>No</OnPageEndEvent>
 		<OnPageStartEvent>No</OnPageStartEvent>
 		<OnBodyStart>No</OnBodyStart>

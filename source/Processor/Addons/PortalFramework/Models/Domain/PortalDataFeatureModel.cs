@@ -7,6 +7,11 @@ namespace Contensive.Processor.Addons.PortalFramework.Models.Domain {
         public int id { get; set; }
         public string name { get; set; }
         public string heading { get; set; }
+        /// <summary>
+        /// true if the feature has a non-empty heading in the database.
+        /// Only features with headings appear in portal navigation.
+        /// </summary>
+        public bool hasHeading { get; set; }
         public int parentFeatureId { get; set; }
         public string parentFeatureGuid { get; set; }
         public string guid { get; set; }

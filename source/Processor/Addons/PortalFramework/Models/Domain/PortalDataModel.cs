@@ -66,14 +66,10 @@ namespace Contensive.Processor.Addons.PortalFramework.Models.Domain {
                         from
                             ccPortalFeatures f
                             left join ccPortalFeatures sub on sub.parentFeatureId=f.id
-                            left join ccAggregateFunctions a on a.id=f.addonId
-                            left join ccAggregateFunctions suba on suba.id=sub.addonId
                         where
                             (f.active>0)
                             and ((sub.active is null)or(sub.active>0))
                             and f.portalid={portalId}
-                            and (f.addonId is null or f.addonId=0 or (a.id is not null and isnull(a.dashboardWidget,0)=0 and isnull(a.remoteMethod,0)=0 and isnull(a.content,0)=0 and isnull(a.template,0)=0 and isnull(a.onBodyStart,0)=0 and isnull(a.onBodyEnd,0)=0 and isnull(a.onPageStartEvent,0)=0 and isnull(a.onPageEndEvent,0)=0))
-                            and (sub.addonId is null or sub.addonId=0 or (suba.id is not null and isnull(suba.dashboardWidget,0)=0 and isnull(suba.remoteMethod,0)=0 and isnull(suba.content,0)=0 and isnull(suba.template,0)=0 and isnull(suba.onBodyStart,0)=0 and isnull(suba.onBodyEnd,0)=0 and isnull(suba.onPageStartEvent,0)=0 and isnull(suba.onPageEndEvent,0)=0))
                         order by
                             ISNULL(f.sortorder, f.name),sub.name";
                     using (CPCSBaseClass csFeature = CP.CSNew()) {
@@ -86,10 +82,12 @@ namespace Contensive.Processor.Addons.PortalFramework.Models.Domain {
                                 if (lastFeatureId != csFeature.GetInteger("id")) {
                                     //
                                     // -- new feature, load the feature
+                                    string featureHeading = csFeature.GetText("heading");
                                     feature = new PortalDataFeatureModel {
                                         id = csFeature.GetInteger("id"),
                                         name = csFeature.GetText("name"),
-                                        heading = string.IsNullOrEmpty(csFeature.GetText("heading")) ? csFeature.GetText("name") : csFeature.GetText("heading"),
+                                        hasHeading = !string.IsNullOrEmpty(featureHeading),
+                                        heading = string.IsNullOrEmpty(featureHeading) ? csFeature.GetText("name") : featureHeading,
                                         sortOrder = csFeature.GetText("sortOrder"),
                                         addPadding = csFeature.GetBoolean("addPadding"),
                                         guid = csFeature.GetText("ccguid"),
@@ -119,10 +117,12 @@ namespace Contensive.Processor.Addons.PortalFramework.Models.Domain {
                                 // -- load subfeatures
                                 int subFeatureId = csFeature.GetInteger("subid");
                                 if (subFeatureId > 0) {
+                                    string subHeading = csFeature.GetText("subheading");
                                     PortalDataFeatureModel subFeature = new PortalDataFeatureModel {
                                         id = subFeatureId,
                                         name = csFeature.GetText("subname"),
-                                        heading = string.IsNullOrEmpty(csFeature.GetText("subheading")) ? csFeature.GetText("subname") : csFeature.GetText("subheading"),
+                                        hasHeading = !string.IsNullOrEmpty(subHeading),
+                                        heading = string.IsNullOrEmpty(subHeading) ? csFeature.GetText("subname") : subHeading,
                                         sortOrder = csFeature.GetText("subsortOrder"),
                                         addPadding = csFeature.GetBoolean("subaddPadding"),
                                         guid = csFeature.GetText("subccguid"),
@@ -207,6 +207,7 @@ namespace Contensive.Processor.Addons.PortalFramework.Models.Domain {
                 feature.id = csFeature.GetInteger("id");
                 feature.name = csFeature.GetText("name");
                 feature.heading = csFeature.GetText("heading");
+                feature.hasHeading = !string.IsNullOrEmpty(feature.heading);
                 feature.sortOrder = csFeature.GetText("sortOrder");
                 feature.addPadding = csFeature.GetBoolean("addPadding");
                 if (string.IsNullOrEmpty(feature.heading)) {

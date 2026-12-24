@@ -187,6 +187,67 @@ The addon record is stored in the `ccaggregatefunctions` table. The following fi
 | `otherHeadTags` | string | Additional HTML tags injected into the `<head>` element. |
 | `robotsTxt` | string | Robots.txt directives associated with the addon. |
 
+### Dependency Configuration
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `jsDefer` | bool | When true, the addon's JavaScript assets (`jsFilename`, `jsHeadScriptSrc`) are rendered with the `defer` attribute. This improves page load performance by allowing HTML to parse before scripts execute. Inline scripts that depend on deferred libraries must use a `DOMContentLoaded` wrapper. See [Best Practices](best-practices-pattern.md). |
+
+## Addon Dependencies and Asset Deduplication
+
+### How Dependencies Work
+
+Addons declare dependencies on other addons using `<IncludeAddon>` in the collection XML. At page render time, before an addon executes, the platform checks each of its `<IncludeAddon>` entries and executes any that have not already run during the current page request. If the dependency addon has already executed on this page, it is skipped.
+
+This mechanism is the platform's primary tool for managing shared JavaScript and CSS libraries. Library addons (jQuery, Bootstrap, Owl Carousel, Font Awesome, etc.) are packaged as their own addon collections. Each library addon's record contains the JS and CSS assets in its `jsHeadScriptSrc`, `stylesLinkHref`, or file fields. When a page widget declares an `<IncludeAddon>` on a library addon, the platform ensures the library's assets are injected into the page — but only once, regardless of how many addons on the page depend on it.
+
+### Why This Matters
+
+Consider a page with three design block widgets that all depend on jQuery:
+
+1. Widget A renders — platform sees jQuery dependency, jQuery has not run yet, so jQuery's `<script>` tag is injected.
+2. Widget B renders — platform sees jQuery dependency, jQuery has already run, so it is skipped.
+3. Widget C renders — same as Widget B, jQuery is skipped.
+
+The result is a single jQuery `<script>` tag in the page output, not three. This deduplication works across addon collections — if Widget A is from the Design Blocks collection, Widget B is from a Blog collection, and both declare jQuery as an `<IncludeAddon>`, jQuery still loads only once.
+
+### Why Bundling Libraries Breaks Deduplication
+
+If a collection bundles third-party libraries (jQuery, Bootstrap, etc.) into a single combined JavaScript file instead of using `<IncludeAddon>` dependencies, the platform cannot deduplicate those libraries. If another addon collection on the same page also needs jQuery and loads it through the standard jQuery addon dependency, the page would end up with jQuery loaded twice — once from the bundle and once from the jQuery addon. The dependency system only prevents duplicates when both addons reference the same dependency addon by GUID.
+
+### Declaring Dependencies in Collection XML
+
+Dependencies require two parts in the collection XML:
+
+1. **`<ImportCollection>`** — ensures the dependency collection is installed on the server.
+2. **`<IncludeAddon>`** — on each addon that needs the library, ensures it loads at page render time.
+
+```xml
+<!-- 1. Import the collection that contains the library addon -->
+<ImportCollection Name="Owl Carousel">{e49942ef-c941-4692-941e-475b7750c3a1}</ImportCollection>
+
+<!-- 2. Each addon that uses the library declares the dependency -->
+<Addon Name="Testimonial Widget" Guid="{...}" Type="Widget">
+    <DotNetClass><![CDATA[MyNamespace.TestimonialWidget]]></DotNetClass>
+    <Content>Yes</Content>
+    <IncludeAddon Name="JQuery" Guid="{9C882078-0DAC-48E3-AD4B-CF2AA230DF80}"/>
+    <IncludeAddon Name="Owl Carousel" Guid="{...}"/>
+</Addon>
+```
+
+### Runtime Behavior
+
+When the platform renders a page, the execution flow is:
+
+1. The page template is loaded and scanned for embedded addons.
+2. For each addon placed on the page (widgets, template addons, event addons):
+   a. The platform reads the addon's `<IncludeAddon>` list.
+   b. For each dependency, it checks whether that addon has already executed during this page request.
+   c. If not yet executed, the dependency addon runs — its CSS is added to `<head>`, its JS is added to end-of-body (or `<head>` if `javascriptForceHead` is set).
+   d. If already executed, the dependency is skipped entirely.
+3. The addon itself executes and its HTML output is placed in the page.
+4. After all addons have executed, the platform assembles the final HTML document with all collected `<head>` tags and end-of-body scripts.
+
 ### Scripting (Legacy)
 
 | Field | Type | Description |
