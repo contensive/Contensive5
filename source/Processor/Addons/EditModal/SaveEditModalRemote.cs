@@ -7,7 +7,6 @@ using Contensive.Processor.Models.Domain;
 using NLog;
 using System;
 using System.Collections.Generic;
-using System.Data;
 using Twilio.Base;
 using Twilio.Rest.Api.V2010.Account;
 
@@ -80,9 +79,40 @@ namespace Contensive.Processor.Addons {
                         }
                     case "deleteData": {
                             //
+                            // -- for page content, redirect to parent page (or landing page) instead of the deleted page
+                            string deleteRedirectUrl = cp.Request.Referer;
+                            if (contentMetaData.tableName.Equals("ccpagecontent", StringComparison.OrdinalIgnoreCase)) {
+                                PageContentModel deletedPage = DbBaseModel.create<PageContentModel>(cp, recordGuid);
+                                if (deletedPage is not null) {
+                                    int recordId = deletedPage.id;
+                                    if (deletedPage.parentId > 0) {
+                                        PageContentModel parentPage = DbBaseModel.create<PageContentModel>(cp, deletedPage.parentId);
+                                        if (parentPage is not null) {
+                                            deleteRedirectUrl = LinkAliasController.getLinkAlias(cp.core, parentPage.id, "", parentPage.name);
+                                        }
+                                    }
+                                    if (deleteRedirectUrl == cp.Request.Referer) {
+                                        //
+                                        // -- no parent page found, redirect to landing page
+                                        int landingPageId = cp.core.siteProperties.landingPageID;
+                                        if (landingPageId > 0 && landingPageId != recordId) {
+                                            PageContentModel landingPage = DbBaseModel.create<PageContentModel>(cp, landingPageId);
+                                            if (landingPage is not null) {
+                                                deleteRedirectUrl = LinkAliasController.getLinkAlias(cp.core, landingPage.id, "", landingPage.name);
+                                            }
+                                        }
+                                    }
+                                    if (deleteRedirectUrl == cp.Request.Referer) {
+                                        //
+                                        // -- fallback to site root
+                                        deleteRedirectUrl = "/";
+                                    }
+                                }
+                            }
+                            //
                             // -- delete the record
                             cp.Content.Delete(contentMetaData.name, $"ccguid={cp.Db.EncodeSQLText(recordGuid)}");
-                            cp.Response.Redirect(cp.Request.Referer, "edit modal save redirect to referer");
+                            cp.Response.Redirect(deleteRedirectUrl, "edit modal delete redirect");
                             return result;
                         }
                     case "saveChanges": {
@@ -104,12 +134,9 @@ namespace Contensive.Processor.Addons {
                                     }
                                 }
                                 //
-                                string recordName = "";
-                                int parentId = 0;
+                                bool isNewRecord = string.IsNullOrWhiteSpace(recordGuid);
                                 foreach (var fieldKvp in contentMetaData.fields) {
                                     ContentFieldMetadataModel field = fieldKvp.Value;
-                                    if (field.nameLc == "name") { recordName = cs.GetText("name"); }
-                                    if (field.nameLc == "parentid") { parentId = cs.GetInteger("parentid"); }
                                     string requestFieldName = $"field{field.id}";
                                     // -- check for fields in modal, plus those added as hiddens for preset values during add-record
                                     // -- alternative is to send a field list with the edit-form in a hidden, then use that to qualify fields during save
@@ -133,15 +160,19 @@ namespace Contensive.Processor.Addons {
                                 logger.Debug($"SaveEditModalRemote, save record");
                                 cs.Save();
                                 //
-                                // -- call admin aftersave
-                                int recordId = 0;
-                                if (!string.IsNullOrEmpty(recordGuid)) {
-                                    using (DataTable dt = cp.Db.ExecuteQuery($"select id from {contentMetaData.tableName} where ccguid={DbController.encodeSQLText(recordGuid)}")) {
-                                        if (dt?.Rows != null && dt.Rows.Count > 0) {
-                                            recordId = cp.Utils.EncodeInteger(dt.Rows[0][0]);
-                                        }
+                                // -- read recordId, recordName, parentId after save so values reflect the form input
+                                int recordId = cs.GetInteger("id");
+                                string recordName = cs.GetText("name");
+                                int parentId = cs.GetInteger("parentid");
+                                //
+                                // -- for page content, create link alias on new records (matches admin site behavior)
+                                if (isNewRecord && contentMetaData.tableName.Equals("ccpagecontent", StringComparison.OrdinalIgnoreCase)) {
+                                    if (!string.IsNullOrEmpty(recordName)) {
+                                        LinkAliasController.addLinkAlias(cp.core, recordName, recordId, "", true, false);
                                     }
                                 }
+                                //
+                                // -- call admin aftersave
                                 ContentController.processAfterSave(cp.core, false, contentMetaData.name, recordId, recordName, parentId);
                             }
                             //
