@@ -506,11 +506,12 @@ namespace Contensive.Processor.LayoutBuilder {
                 warningMessage += userErrors;
             }
             //
-            // -- populate fieldset open/close html on rows before Mustache rendering
+            // -- populate fieldset open/close html on rows before Mustache rendering.
+            // These are rendered by the template via {{{fieldSetOpenHtml}}} and {{{fieldSetCloseHtml}}}.
             if (fieldSetMax >= 0) {
                 for (int i = 0; i <= fieldSetMax; i++) {
                     int fsRowStart = fieldSets[i].rowOpen - 1; // convert to 0-based
-                    int fsRowEnd = fieldSets[i].rowClose; // already 0-based last index
+                    int fsRowEnd = fieldSets[i].rowClose - 1; // convert to 0-based last index (closeFieldSet records rowList.Count)
                     if (fsRowEnd < fsRowStart) { continue; }
                     if (fsRowStart < 0 || fsRowEnd >= rowList.Count) { continue; }
                     string caption = fieldSets[i].caption ?? "";
@@ -522,11 +523,6 @@ namespace Contensive.Processor.LayoutBuilder {
             //
             // -- create body from layout
             string layout = cp.Layout.GetLayout(Constants.layoutAdminUILayoutBuilderNameValueBodyGuid, Constants.layoutAdminUILayoutBuilderNameValueBodyName, Constants.layoutAdminUILayoutBuilderNameValueBodyCdnPathFilename);
-            if (fieldSetMax >= 0 && !layout.Contains("fieldSetOpenHtml")) {
-                // -- cached layout predates fieldset support, force update from file
-                cp.Layout.updateLayout(Constants.layoutAdminUILayoutBuilderNameValueBodyGuid, Constants.layoutAdminUILayoutBuilderNameValueBodyName, Constants.layoutAdminUILayoutBuilderNameValueBodyCdnPathFilename);
-                layout = cp.Layout.GetLayout(Constants.layoutAdminUILayoutBuilderNameValueBodyGuid, Constants.layoutAdminUILayoutBuilderNameValueBodyName, Constants.layoutAdminUILayoutBuilderNameValueBodyCdnPathFilename);
-            }
             string bodyHtml = cp.Mustache.Render(layout, this);
             //
             // -- construct report
