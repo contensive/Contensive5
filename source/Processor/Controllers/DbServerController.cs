@@ -159,9 +159,7 @@ namespace Contensive.Processor.Controllers {
                 };
                 cmdSQL.ExecuteNonQuery();
             } catch (Exception ex) {
-                var newEx = new GenericException($"Exception [{ex.Message}] executing master sql [{sql}]", ex);
-                logger.Error($"{core.logCommonMessage}", newEx);
-                throw;
+                throw new GenericException($"Exception [{ex.Message}] executing master sql [{sql}]", ex);
             }
         }
         //
@@ -201,6 +199,28 @@ namespace Contensive.Processor.Controllers {
                 logger.Error($"{core.logCommonMessage}", newEx);
             }
             return returnData;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Execute a query against the server (master database connection) and return the first column
+        /// of the first row as the specified type. Returns defaultValue if the result set is empty or null.
+        /// </summary>
+        public T executeScalar<T>(string sql, T defaultValue) {
+            try {
+                using SqlConnection connSQL = new SqlConnection(getConnectionStringADONET());
+                connSQL.Open();
+                using SqlCommand cmdSQL = new SqlCommand {
+                    CommandType = CommandType.Text,
+                    CommandText = sql,
+                    Connection = connSQL
+                };
+                object result = cmdSQL.ExecuteScalar();
+                if (result == null || result == DBNull.Value) { return defaultValue; }
+                return (T)Convert.ChangeType(result, typeof(T));
+            } catch (Exception ex) {
+                throw new GenericException($"Exception [{ex.Message}] executing master sql [{sql}]", ex);
+            }
         }
         //
         //====================================================================================================

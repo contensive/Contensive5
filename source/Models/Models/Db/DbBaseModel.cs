@@ -1101,17 +1101,29 @@ namespace Contensive.Models.Db {
                 if (row == null) { return; }
 
                 //
-                // -- get derived class tablename and data ssource
+                // -- get derived class tablename and data source
                 Type instanceType = this.GetType();
                 string tableName = derivedTableName(instanceType);
                 string datasourceName = derivedDataSourceName(instanceType);
+                //
+                // -- get the cached set of columns that exist in the database table.
+                // Properties not backed by a database column are silently skipped.
+                HashSet<string> existingColumns = cp.Db.GetTableColumnNames(tableName);
 
                 foreach (PropertyInfo instanceProperty in GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public)) {
                     string propertyName = instanceProperty.Name;
+                    if (existingColumns.Count > 0 && !existingColumns.Contains(propertyName)) {
+                        //
+                        // -- property has no corresponding database column, skip silently.
+                        // This handles deprecated fields removed from new installs and
+                        // model properties added before the database is upgraded.
+                        continue;
+                    }
                     if (!row.Table.Columns.Contains(propertyName)) {
                         //
-                        // -- if field is missing from table, log error, leave property default and skip to next field. Error, but not fatal. Do not let a missing field stop the site.
-                        cp.Site.ErrorReport("Database missing field [" + propertyName + "] in table [" + tableName + "] for content [" + derivedContentName(instanceType) + "]. Field skipped.");
+                        // -- column exists in the database but is missing from this DataRow.
+                        // This is unexpected and may indicate a query that omitted the field.
+                        cp.Site.ErrorReport($"Database missing field [{propertyName}] in table [{tableName}] for content [{derivedContentName(instanceType)}]. Field skipped.");
                         continue;
                     }
                     string propertyValue = row[propertyName].ToString();

@@ -8,9 +8,24 @@
 </head>
 <body>
 <style>
+	.afwFieldSet {
+		border: 1px solid #dee2e6;
+		border-radius: 0.375rem;
+		padding: 1rem 1.25rem 0.5rem;
+		margin-bottom: 1rem;
+	}
+	.afwFieldSet > legend {
+		float: none;
+		width: auto;
+		font-size: 1rem;
+		font-weight: 600;
+		padding: 0 0.5rem;
+		margin-bottom: 0;
+	}
 </style>
 <div class="container-fluid px-0">
 	{{#rowList}}
+		{{{fieldSetOpenHtml}}}
 		{{#rowHeading}}
 		<h4>{{rowHeading}}</h4>
 		{{#instructions}}<p>{{instructions}}</p>{{/instructions}}
@@ -25,7 +40,7 @@
 					{{#columnHelp}}
 					<p class="form-text text-muted small mt-1 mb-0">{{{columnHelp}}}</p>
 					{{/columnHelp}}
-				</div>	
+				</div>
 			{{/rowColumnList}}
 		{{/rowHas1Column}}
 		{{#rowHas2Columns}}
@@ -39,10 +54,11 @@
 						{{#columnHelp}}
 						<p class="form-text text-muted small mt-1 mb-0">{{{columnHelp}}}</p>
 						{{/columnHelp}}
-					</div>	
+					</div>
 				{{/rowColumnList}}
 			</div>
 		{{/rowHas2Columns}}
+		{{{fieldSetCloseHtml}}}
 	{{/rowList}}
 </div>
 <script>

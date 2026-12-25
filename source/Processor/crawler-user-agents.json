@@ -12440,6 +12440,21 @@
     ]
   },
   {
+    "pattern": "Parsebot\\/",
+    "addition_date": "2026/12/22",
+    "url": "https://parseapi.com/bot",
+    "instances": [
+      "Parsebot/1.0 (+https://parseapi.com/bot; hello@parseapi.com)"
+    ],
+    "description": "Parsebot is ParseAPI’s web crawler. It identifies website technologies and helps keep ParseAPI’s data up to date.",
+    "verification": [
+      {
+        "type": "web-bot-auth",
+        "directory": "https://parseapi.com/.well-known/http-message-signatures-directory"
+      }
+    ]
+  },
+  {
     "pattern": "ParselySharesBot",
     "url": "https://docs.parse.ly/",
     "instances": [
@@ -14760,6 +14775,25 @@
     "description": "Contextual advertising and semantic content analysis crawler bot",
     "tags": [
       "advertising"
+    ]
+  },
+  {
+    "pattern": "site-monitor(-scan)?\\/",
+    "addition_date": "2026/12/22",
+    "url": "https://sitesinthewoods.com/scanner",
+    "instances": [
+      "site-monitor/1.0 (+https://sitesinthewoods.com/scanner#monitor)",
+      "site-monitor-scan/1.0 (+https://sitesinthewoods.com/scanner)"
+    ],
+    "description": "Website monitor and API scanner run by Sites in the Woods",
+    "tags": [
+      "monitoring"
+    ],
+    "verification": [
+      {
+        "type": "web-bot-auth",
+        "directory": "https://sitesinthewoods.com/.well-known/http-message-signatures-directory"
+      }
     ]
   },
   {

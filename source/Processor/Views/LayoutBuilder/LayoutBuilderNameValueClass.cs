@@ -506,8 +506,27 @@ namespace Contensive.Processor.LayoutBuilder {
                 warningMessage += userErrors;
             }
             //
+            // -- populate fieldset open/close html on rows before Mustache rendering
+            if (fieldSetMax >= 0) {
+                for (int i = 0; i <= fieldSetMax; i++) {
+                    int fsRowStart = fieldSets[i].rowOpen - 1; // convert to 0-based
+                    int fsRowEnd = fieldSets[i].rowClose; // already 0-based last index
+                    if (fsRowEnd < fsRowStart) { continue; }
+                    if (fsRowStart < 0 || fsRowEnd >= rowList.Count) { continue; }
+                    string caption = fieldSets[i].caption ?? "";
+                    string legendHtml = string.IsNullOrEmpty(caption) ? "" : $"<legend>{cp.Utils.EncodeHTML(caption)}</legend>";
+                    rowList[fsRowStart].fieldSetOpenHtml = $"<fieldset class=\"afwFieldSet\">{legendHtml}";
+                    rowList[fsRowEnd].fieldSetCloseHtml = "</fieldset>";
+                }
+            }
+            //
             // -- create body from layout
             string layout = cp.Layout.GetLayout(Constants.layoutAdminUILayoutBuilderNameValueBodyGuid, Constants.layoutAdminUILayoutBuilderNameValueBodyName, Constants.layoutAdminUILayoutBuilderNameValueBodyCdnPathFilename);
+            if (fieldSetMax >= 0 && !layout.Contains("fieldSetOpenHtml")) {
+                // -- cached layout predates fieldset support, force update from file
+                cp.Layout.updateLayout(Constants.layoutAdminUILayoutBuilderNameValueBodyGuid, Constants.layoutAdminUILayoutBuilderNameValueBodyName, Constants.layoutAdminUILayoutBuilderNameValueBodyCdnPathFilename);
+                layout = cp.Layout.GetLayout(Constants.layoutAdminUILayoutBuilderNameValueBodyGuid, Constants.layoutAdminUILayoutBuilderNameValueBodyName, Constants.layoutAdminUILayoutBuilderNameValueBodyCdnPathFilename);
+            }
             string bodyHtml = cp.Mustache.Render(layout, this);
             //
             // -- construct report
@@ -661,6 +680,14 @@ namespace Contensive.Processor.LayoutBuilder {
         public bool rowHas2Columns { get; set; } = false;
         public bool rowHas4Columns { get; set; } = false;
         public List<LayoutBuilderNameValueClass_RowClass_ColumnClass> rowColumnList { get; set; } = [];
+        /// <summary>
+        /// Html injected before this row to open a fieldset element. Set by getHtml() before Mustache rendering.
+        /// </summary>
+        public string fieldSetOpenHtml { get; set; } = "";
+        /// <summary>
+        /// Html injected after this row to close a fieldset element. Set by getHtml() before Mustache rendering.
+        /// </summary>
+        public string fieldSetCloseHtml { get; set; } = "";
 
     }
     //
