@@ -759,7 +759,7 @@ Examples of this layoutbuilder
 
 Creates an instance of LayoutBuilderNameValueBaseClass for forms with lists of input boxes.
 
-**When to use:** Choose this layout when building a form or settings tool that collects a series of user inputs as labeled name/value pairs. This is the right choice for configuration screens, settings panels, data entry forms, or any tool where the user fills in a series of fields (text boxes, dropdowns, checkboxes) each with a caption label on the left and an input control on the right. Examples include site settings, user profile editors, import configuration tools, and API key entry forms.
+**When to use:** Choose this layout when building a form or settings tool that collects a series of user inputs as labeled name/value pairs. This is the right choice for configuration screens, settings panels, data entry forms, or any tool where the user fills in a series of fields (text boxes, dropdowns, checkboxes) each with a caption label on the left and an input control on the right. Use `openFieldSet(caption)` / `closeFieldSet()` to group related rows into bordered sections with optional legends. Examples include site settings, user profile editors, import configuration tools, and API key entry forms. See the [LayoutBuilder API Reference](api-layoutbuilder-reference.md) for full details on fieldsets and all NameValue methods.
 
 Examples of this layoutbuilder
 - \examples\LayoutBuilderNameValueExample\README.md

@@ -1,5 +1,7 @@
 
+using Newtonsoft.Json;
 using System;
+using System.Net;
 
 namespace Contensive.Processor.Controllers {
     /// <summary>
@@ -37,7 +39,44 @@ namespace Contensive.Processor.Controllers {
             if (dataSet is null) {
                 return template;
             }
-            return stubble.Render(template, dataSet);
+            string result = stubble.Render(template, dataSet);
+            if (cp.User.IsDebugging) {
+                try {
+                    string json = serializeDataSetForDebug(dataSet);
+                    string encodedJson = WebUtility.HtmlEncode(json);
+                    string modalId = $"afwDebug_{Guid.NewGuid().ToString("N").Substring(0, 8)}";
+                    result += $"<div class=\"afwMustacheDebug\">"
+                        + $"<a href=\"#\" class=\"text-muted small\" data-bs-toggle=\"modal\" data-bs-target=\"#{modalId}\">{{ }}</a>"
+                        + $"</div>"
+                        + $"<div class=\"modal fade\" id=\"{modalId}\" tabindex=\"-1\">"
+                        + $"<div class=\"modal-dialog modal-lg modal-dialog-scrollable\">"
+                        + $"<div class=\"modal-content\">"
+                        + $"<div class=\"modal-header\">"
+                        + $"<h5 class=\"modal-title\">Mustache Data</h5>"
+                        + $"<button type=\"button\" class=\"btn-close\" data-bs-dismiss=\"modal\"></button>"
+                        + $"</div>"
+                        + $"<div class=\"modal-body\">"
+                        + $"<pre style=\"max-height:70vh;overflow:auto;font-size:12px;\">{encodedJson}</pre>"
+                        + $"</div>"
+                        + $"</div>"
+                        + $"</div>"
+                        + $"</div>";
+                } catch (Exception ex) {
+                    logger.Warn(ex, $"{cp.core.logCommonMessage},MustacheController.renderStringToString, debug serialization failed");
+                }
+            }
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Serialize the data object to indented JSON for debug display.
+        /// Uses ReferenceLoopHandling.Ignore to handle circular references.
+        /// </summary>
+        private static string serializeDataSetForDebug(object dataSet) {
+            return JsonConvert.SerializeObject(dataSet, Formatting.Indented, new JsonSerializerSettings {
+                ReferenceLoopHandling = ReferenceLoopHandling.Ignore
+            });
         }
         //
         //====================================================================================================

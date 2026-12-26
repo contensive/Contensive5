@@ -333,6 +333,59 @@ void openFieldSet(string caption)                // start a bordered group with 
 void closeFieldSet()                             // end the fieldset
 ```
 
+### Fieldsets
+
+Fieldsets group related rows inside a bordered `<fieldset>` element with an optional `<legend>` caption. Use them to visually separate sections within a form — for example, grouping "Tracking" fields apart from primary editable fields.
+
+#### Usage
+
+Call `openFieldSet(caption)` before the first row of the group, and `closeFieldSet()` after the last row. All rows added between these calls are rendered inside the fieldset.
+
+```csharp
+form.openFieldSet("Tracking");
+
+form.addRow();
+form.rowName = "Created";
+form.rowValue = $"<input type=\"text\" value=\"{createdDate}\" class=\"form-control\" disabled>";
+form.rowHelp = "The date this record was created.";
+
+form.addRow();
+form.rowName = "Modified";
+form.rowValue = $"<input type=\"text\" value=\"{modifiedDate}\" class=\"form-control\" disabled>";
+form.rowHelp = "The date this record was last modified.";
+
+form.closeFieldSet();
+```
+
+#### Rules
+
+- **At least one row required** — a fieldset must contain at least one `addRow()` call between `openFieldSet()` and `closeFieldSet()`. An empty fieldset (no rows between open and close) is silently ignored.
+- **Caption is optional** — pass an empty string to `openFieldSet("")` for a bordered group with no legend.
+- **Multiple fieldsets** — you can use multiple fieldset groups in the same form. Rows outside any fieldset render normally without a border.
+- **Mixed layout** — fieldset and non-fieldset rows can coexist. Rows added before the first `openFieldSet()` or after the last `closeFieldSet()` render outside any fieldset.
+- **No nesting** — fieldsets cannot be nested. Calling `openFieldSet()` while another is open will close the previous one first.
+
+#### Rendering
+
+The fieldset renders as a bordered box with rounded corners. If a caption is provided, it appears as a `<legend>` element at the top of the box. The CSS class `afwFieldSet` controls the styling:
+
+```css
+.afwFieldSet {
+    border: 1px solid #dee2e6;
+    border-radius: 0.375rem;
+    padding: 1rem 1.25rem 0.5rem;
+    margin-bottom: 1rem;
+}
+.afwFieldSet > legend {
+    float: none;
+    width: auto;
+    font-size: 1rem;
+    font-weight: 600;
+    padding: 0 0.5rem;
+    margin-bottom: 0;
+}
+```
+
 ### Example
 
 ```csharp
@@ -341,8 +394,7 @@ form.title = "Site Settings";
 form.isOuterContainer = true;
 form.addFormButton("Save");
 
-form.openFieldSet("General");
-
+// -- rows outside a fieldset render normally
 form.addRow();
 form.rowName = "Site Name";
 form.rowValue = cp.Html.InputText("siteName", cp.Site.GetText("siteName"));
@@ -351,6 +403,18 @@ form.rowHelp = "The display name for this site";
 form.addRow();
 form.rowName = "Enable Feature X";
 form.rowValue = cp.Html.CheckBox("featureX", cp.Site.GetBoolean("featureX"));
+
+// -- rows inside a fieldset are grouped in a bordered box
+form.openFieldSet("Advanced");
+
+form.addRow();
+form.rowName = "Cache Duration";
+form.rowValue = cp.Html.InputText("cacheDuration", cp.Site.GetText("cacheDuration"));
+form.rowHelp = "Cache duration in minutes.";
+
+form.addRow();
+form.rowName = "Debug Mode";
+form.rowValue = cp.Html.CheckBox("debugMode", cp.Site.GetBoolean("debugMode"));
 
 form.closeFieldSet();
 
