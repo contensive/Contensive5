@@ -40,14 +40,8 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 //
                 env.log("Housekeep, userproperites");
                 //
+                env.log("Deleting user properties with no member record.");
                 string sql = "delete from ccProperties from ccProperties p left join ccmembers m on m.id=p.KeyID where (p.TypeID=" + (int)PropertyModelClass.PropertyTypeEnum.user + ") and (m.ID is null)";
-                env.core.db.sqlCommandTimeout = 180;
-                env.core.db.executeNonQuery(sql);
-                //
-                // Member Properties with no member
-                //
-                env.log("Deleting member properties with no member record.");
-                sql = "delete ccproperties from ccproperties left join ccmembers on ccmembers.id=ccproperties.keyid where (ccproperties.typeid=0) and (ccmembers.id is null)";
                 env.core.db.sqlCommandTimeout = 180;
                 env.core.db.executeNonQuery(sql);
 

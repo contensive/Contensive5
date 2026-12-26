@@ -90,7 +90,9 @@ namespace Contensive.Processor.Addons.Housekeeping {
         /// <summary>
         /// Drop indexes that have zero reads since SQL Server started, but only if the instance
         /// has been running at least 7 days. Skips primary keys, unique constraints, clustered indexes,
-        /// and auto-created indexes (IX_auto_ prefix) to avoid drop/create loops.
+        /// and protected indexes (IX_auto_ and IX_cdef_ prefixes) to avoid drop/create loops.
+        /// IX_auto_ = created by SQL Server DMV recommendations (createMissingIndexes)
+        /// IX_cdef_ = created by collection XML SQLIndex elements (collection install)
         /// </summary>
         private static void dropUnusedIndexes(HouseKeepEnvironmentModel env, HashSet<string> managedTables) {
             env.log("SqlMaintenance.dropUnusedIndexes, start");
@@ -108,7 +110,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
             }
             env.log($"SqlMaintenance.dropUnusedIndexes, SQL Server uptime {uptimeDays} days, proceeding");
             //
-            // -- query for unused indexes
+            // -- query for unused indexes, excluding protected prefixes
             string sql = @"
                 select
                     o.name as table_name,
@@ -128,6 +130,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
                     and s.user_lookups = 0
                     and i.name is not null
                     and i.name not like 'IX_auto_%'
+                    and i.name not like 'IX_cdef_%'
                 order by s.user_updates desc";
             int dropCount = 0;
             using (DataTable dt = env.core.db.executeQuery(sql)) {

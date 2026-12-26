@@ -66,6 +66,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 VisitClass.executeDailyTasks(env);
                 VisitorClass.executeDailyTasks(env);
                 ViewingsClass.executeDailyTasks(env);
+                ViewingSummaryClass.executeDailyTasks(env);
                 //
                 // -- verify filenames are valid, a bad filename can block the edit screen
                 FilenameTestClass.executeDailyTasks(env);

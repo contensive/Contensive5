@@ -60,22 +60,8 @@ namespace Contensive.Processor.Addons.Housekeeping {
         public static void executeDailyTasks(HouseKeepEnvironmentModel env) {
             try {
                 //
-                env.log("executeDailyTasks, visitproperites");
+                env.log("executeDailyTasks, visitproperites (handled by hourly tasks)");
                 //
-                {
-                    //
-                    // Visit Properties with no visits
-                    string sql = "delete ccproperties from ccproperties left join ccvisits on ccvisits.id=ccproperties.keyid where (ccproperties.typeid=1) and (ccvisits.id is null)";
-                    env.core.db.sqlCommandTimeout = 180;
-                    env.core.db.executeNonQuery(sql);
-                }
-                {
-                    //
-                    // delete all visit properties over 24 hours old
-                    string sql = "delete from ccProperties where (TypeID=1)and(dateAdded<dateadd(hour, -24, getdate()))";
-                    env.core.db.sqlCommandTimeout = 180;
-                    env.core.db.executeNonQuery(sql);
-                }
             } catch (Exception ex) {
                 logger.Error(ex, $"{env.core.logCommonMessage}");
                 LogController.logAlarm(env.core, "Housekeep, exception, ex [" + ex + "]");

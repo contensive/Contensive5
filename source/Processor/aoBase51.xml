@@ -402,6 +402,9 @@
     <Field Name="Fingerprint" Active="true" AdminOnly="0" Authorable="1" Caption="Fingerprint" DeveloperOnly="0" EditSortPriority="1030" FieldType="Text" TextLength="512" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="10" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
       <HelpDefault><![CDATA[Hash of IP+UserAgent used to group cookie-less requests into a single visitor.]]></HelpDefault>
     </Field>
+    <Field Name="LastVisitTime" Active="true" AdminOnly="0" Authorable="1" Caption="Last Visit Time" DeveloperOnly="0" EditSortPriority="1040" FieldType="Date" HtmlContent="0" IndexColumn="99" IndexSortDirection="1" IndexSortOrder="0" IndexWidth="10" LookupContent="" NotEditable="0" Password="0" ReadOnly="1" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField="">
+      <HelpDefault><![CDATA[The date and time of the most recent visit by this visitor. Updated on every page hit. Used by housekeeping to determine when inactive visitors can be archived.]]></HelpDefault>
+    </Field>
     <!-- deprecated -->
     <Field Name="ForceBrowserMobile" Active="true" AdminOnly="0" Authorable="0" Caption="(deprecated) Mobile Browser Override" DeveloperOnly="0" EditSortPriority="9999" FieldType="Lookup" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="0" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="Force Mobile,Force Non-Mobile" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField=""></Field>
 	  <Field Name="OrderID" Active="true" AdminOnly="0" Authorable="0" Caption="(deprecated) OrderID" DeveloperOnly="0" EditSortPriority="9999" FieldType="Integer" HtmlContent="0" IndexColumn="99" IndexSortDirection="0" IndexSortOrder="0" IndexWidth="0" LookupContent="" NotEditable="0" Password="0" ReadOnly="0" RedirectContent="" RedirectId="" RedirectPath="" Required="0" TextBuffered="0" UniqueName="0" DefaultValue="" RSSTitle="" RSSDescription="" MemberSelectGroup="" EditGroup="" EditTab="" Scramble="0" LookupList="" ManyToManyContent="" ManyToManyRuleContent="" ManyToManyRulePrimaryField="" ManyToManyRuleSecondaryField=""><HelpDefault><![CDATA[]]></HelpDefault></Field>
@@ -3845,6 +3848,7 @@
 			<Tab Name="Tracking" heading="Activity Tracking" description="Settings that affect how the site tracks user and visitor activity">
 				<SiteProperty Caption="Disable Session Cookies" Name="DisableSessionCookies" ReadOnly="0" Type="boolean" Selector="" Description="When enabled, internal visit and visitor session cookies are not read or written. Does not affect addon API cookie methods (cp.Response.SetCookie, cp.Request.Cookie).">false</SiteProperty>
 				<SiteProperty Caption="How many days to keep visit archives" Name="ArchiveRecordAgeDays" ReadOnly="0" Type="Integer" Selector="" Description="Set the number of days you wish to keep old visit records. These records are used in reporting to detail the activity of every page hit. The default is 2.">2</SiteProperty>
+				<SiteProperty Caption="How many days to keep visitor archives" Name="ArchiveVisitorAgeDays" ReadOnly="0" Type="Integer" Selector="" Description="Set the number of days you wish to keep old visitor records. Visitors are identified by browser cookies and are used to recognize returning users across sessions. Visitor records with no visit activity within this period are deleted. Longer retention improves CRM tracking of returning prospects. The default is 730 (2 years).">730</SiteProperty>
 				<SiteProperty Caption="How many days to keep guest archives" Name="ArchivePeopleAgeDays" ReadOnly="0" Type="Integer" Selector="" Description="Set the number of days you wish to keep old guest records. Guests are people records that were created on the site, have no email address, have no username, and have only visited once. These records are used to recognize returning guests, but they can contribute to poor site performance by filling your 'people' content with unnecessary records. The default is 2.">2</SiteProperty>
 				<SiteProperty Caption="Delete visit records that do not support cookies" Name="ArchiveDeleteNoCookie" ReadOnly="0" Type="Boolean" Selector="" Description="Internet cookies are short text strings that your browser uses to recognize websites. Very few legitimate visitors do not support cookies. Search engine robots/spiders, however, typically do not support cookies. Deleting visit information for visitors that do not support cookies is an effective way of removing search engine robot information from your reports">1</SiteProperty>
 				<SiteProperty Caption="Archive Time-of-Day" Name="ArchiveTimeOfDay" ReadOnly="0" Type="text" Selector="" Description="Small housekeeping activity occurs every minute and every hour, but longer running work is done onece a day at this time. Change this time to avoid server activity or other maintenance tasks like backup.">2:00:00 AM</SiteProperty>
@@ -4340,42 +4344,42 @@
     <RemoteMethod>No</RemoteMethod>
 	</Addon>
 
-  <SQLIndex IndexName="ccContentContentTableID" DataSourceName="Default" TableName="ccContent" FieldNameList="ContentTableID" />
-  <SQLIndex IndexName="ccGroupRulesGroupID" DataSourceName="Default" TableName="ccGroupRules" FieldNameList="GroupID" />
-  <SQLIndex IndexName="ccGroupRulesContentID" DataSourceName="Default" TableName="ccGroupRules" FieldNameList="ContentID" />
-  <SQLIndex IndexName="ccMembersUsernameName" DataSourceName="Default" TableName="ccMembers" FieldNameList="Username,Name" />
-  <SQLIndex IndexName="ccMembersLanguageID" DataSourceName="Default" TableName="ccMembers" FieldNameList="LanguageID" />
-  <SQLIndex IndexName="ccMembersOrganizationID" DataSourceName="Default" TableName="ccMembers" FieldNameList="OrganizationID" />
-  <SQLIndex IndexName="ccMemberRulesGroupID" DataSourceName="Default" TableName="ccMemberRules" FieldNameList="GroupID" />
-  <SQLIndex IndexName="ccMemberRulesMemberID" DataSourceName="Default" TableName="ccMemberRules" FieldNameList="MemberID" />
-  <SQLIndex IndexName="ccMemberRulesDateExpires" DataSourceName="Default" TableName="ccMemberRules" FieldNameList="DateExpires" />
-  <SQLIndex IndexName="ccTopicRulesTopicID" DataSourceName="Default" TableName="ccTopicRules" FieldNameList="TopicID" />
-  <SQLIndex IndexName="ccTopicRulesContentRecordKey" DataSourceName="Default" TableName="ccTopicRules" FieldNameList="ContentRecordKey" />
-  <SQLIndex IndexName="ccVisitsVisitorID" DataSourceName="Default" TableName="ccVisits" FieldNameList="VisitorID" />
-  <SQLIndex IndexName="ccVisitsStartTime" DataSourceName="Default" TableName="ccVisits" FieldNameList="StartTime" />
-  <SQLIndex IndexName="ccVisitsREMOTE_ADDR" DataSourceName="Default" TableName="ccVisits" FieldNameList="REMOTE_ADDR" />
-  <SQLIndex IndexName="ccVisitsLastVisitTime" DataSourceName="Default" TableName="ccVisits" FieldNameList="LastVisitTime" />
-  <SQLIndex IndexName="ccVisitsStartDateValue" DataSourceName="Default" TableName="ccVisits" FieldNameList="StartDateValue" />
-  <SQLIndex IndexName="ccVisitsBrowser" DataSourceName="Default" TableName="ccVisits" FieldNameList="Browser" />
-  <SQLIndex IndexName="ccVisitsMemberID" DataSourceName="Default" TableName="ccVisits" FieldNameList="MemberID" />
-  <SQLIndex IndexName="ccViewingsVisitID" DataSourceName="Default" TableName="ccViewings" FieldNameList="VisitID" />
-  <SQLIndex IndexName="ccViewingsRecordId" DataSourceName="Default" TableName="ccViewings" FieldNameList="recordId" />
-  <SQLIndex IndexName="ccViewingsExcludeFromAnalytics" DataSourceName="Default" TableName="ccViewings" FieldNameList="ExcludeFromAnalytics" />
-  <SQLIndex IndexName="ccEmailLogMemberID" DataSourceName="Default" TableName="ccEmailLog" FieldNameList="MemberID" />
-  <SQLIndex IndexName="ccMembersAllowBulkEmail" DataSourceName="Default" TableName="ccMembers" FieldNameList="AllowBulkEmail" />
-  <SQLIndex IndexName="ccGroupsAllowBulkEmail" DataSourceName="Default" TableName="ccGroups" FieldNameList="AllowBulkEmail" />
-  <SQLIndex IndexName="ccEmailConditionExpireDate" DataSourceName="Default" TableName="ccEmail" FieldNameList="ConditionExpireDate" />
-  <SQLIndex IndexName="ccEmailScheduleDate" DataSourceName="Default" TableName="ccEmail" FieldNameList="ScheduleDate" />
-  <SQLIndex IndexName="ccEmailSubmitted" DataSourceName="Default" TableName="ccEmail" FieldNameList="Submitted" />
-  <SQLIndex IndexName="ccVisitSummaryDateTimeDuration" DataSourceName="Default" TableName="ccVisitSummary" FieldNameList="DateNumber,TimeNumber,TimeDuration" />
-  <SQLIndex IndexName="ccPropertiesTypeidKeyIdActive" DataSourceName="Default" TableName="ccProperties" FieldNameList="typeid,keyid,active" />
-  <SQLIndex IndexName="ccFieldHelpFieldIdAcive" DataSourceName="Default" TableName="ccFieldHelp" FieldNameList="FieldID,active" />
-  <SQLIndex IndexName="ccTextMessageLogProviderMessageId" DataSourceName="Default" TableName="ccTextMessageLog" FieldNameList="providerMessageId" />
-  <SQLIndex IndexName="ccTextMessageLogToPhone" DataSourceName="Default" TableName="ccTextMessageLog" FieldNameList="toPhone" />
-  <SQLIndex IndexName="ccTextMessageLogFromPhone" DataSourceName="Default" TableName="ccTextMessageLog" FieldNameList="fromPhone" />
-  <SQLIndex IndexName="ccTextMessageBlockListPhone" DataSourceName="Default" TableName="ccTextMessageBlockList" FieldNameList="phone" />
-  <SQLIndex IndexName="ccTextMessageLinksToken" DataSourceName="Default" TableName="ccTextMessageLinks" FieldNameList="token" />
-  <SQLIndex IndexName="ccVisitorsFingerprint" DataSourceName="Default" TableName="ccvisitors" FieldNameList="fingerprint" />
+  <SQLIndex IndexName="IX_cdef_ccContentContentTableID" DataSourceName="Default" TableName="ccContent" FieldNameList="ContentTableID" />
+  <SQLIndex IndexName="IX_cdef_ccGroupRulesGroupID" DataSourceName="Default" TableName="ccGroupRules" FieldNameList="GroupID" />
+  <SQLIndex IndexName="IX_cdef_ccGroupRulesContentID" DataSourceName="Default" TableName="ccGroupRules" FieldNameList="ContentID" />
+  <SQLIndex IndexName="IX_cdef_ccMembersUsernameName" DataSourceName="Default" TableName="ccMembers" FieldNameList="Username,Name" />
+  <SQLIndex IndexName="IX_cdef_ccMembersLanguageID" DataSourceName="Default" TableName="ccMembers" FieldNameList="LanguageID" />
+  <SQLIndex IndexName="IX_cdef_ccMembersOrganizationID" DataSourceName="Default" TableName="ccMembers" FieldNameList="OrganizationID" />
+  <SQLIndex IndexName="IX_cdef_ccMemberRulesGroupID" DataSourceName="Default" TableName="ccMemberRules" FieldNameList="GroupID" />
+  <SQLIndex IndexName="IX_cdef_ccMemberRulesMemberID" DataSourceName="Default" TableName="ccMemberRules" FieldNameList="MemberID" />
+  <SQLIndex IndexName="IX_cdef_ccMemberRulesDateExpires" DataSourceName="Default" TableName="ccMemberRules" FieldNameList="DateExpires" />
+  <SQLIndex IndexName="IX_cdef_ccTopicRulesTopicID" DataSourceName="Default" TableName="ccTopicRules" FieldNameList="TopicID" />
+  <SQLIndex IndexName="IX_cdef_ccTopicRulesContentRecordKey" DataSourceName="Default" TableName="ccTopicRules" FieldNameList="ContentRecordKey" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsVisitorID" DataSourceName="Default" TableName="ccVisits" FieldNameList="VisitorID" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsStartTime" DataSourceName="Default" TableName="ccVisits" FieldNameList="StartTime" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsREMOTE_ADDR" DataSourceName="Default" TableName="ccVisits" FieldNameList="REMOTE_ADDR" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsLastVisitTime" DataSourceName="Default" TableName="ccVisits" FieldNameList="LastVisitTime" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsStartDateValue" DataSourceName="Default" TableName="ccVisits" FieldNameList="StartDateValue" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsBrowser" DataSourceName="Default" TableName="ccVisits" FieldNameList="Browser" />
+  <SQLIndex IndexName="IX_cdef_ccVisitsMemberID" DataSourceName="Default" TableName="ccVisits" FieldNameList="MemberID" />
+  <SQLIndex IndexName="IX_cdef_ccViewingsVisitID" DataSourceName="Default" TableName="ccViewings" FieldNameList="VisitID" />
+  <SQLIndex IndexName="IX_cdef_ccViewingsRecordId" DataSourceName="Default" TableName="ccViewings" FieldNameList="recordId" />
+  <SQLIndex IndexName="IX_cdef_ccViewingsExcludeFromAnalytics" DataSourceName="Default" TableName="ccViewings" FieldNameList="ExcludeFromAnalytics" />
+  <SQLIndex IndexName="IX_cdef_ccEmailLogMemberID" DataSourceName="Default" TableName="ccEmailLog" FieldNameList="MemberID" />
+  <SQLIndex IndexName="IX_cdef_ccMembersAllowBulkEmail" DataSourceName="Default" TableName="ccMembers" FieldNameList="AllowBulkEmail" />
+  <SQLIndex IndexName="IX_cdef_ccGroupsAllowBulkEmail" DataSourceName="Default" TableName="ccGroups" FieldNameList="AllowBulkEmail" />
+  <SQLIndex IndexName="IX_cdef_ccEmailConditionExpireDate" DataSourceName="Default" TableName="ccEmail" FieldNameList="ConditionExpireDate" />
+  <SQLIndex IndexName="IX_cdef_ccEmailScheduleDate" DataSourceName="Default" TableName="ccEmail" FieldNameList="ScheduleDate" />
+  <SQLIndex IndexName="IX_cdef_ccEmailSubmitted" DataSourceName="Default" TableName="ccEmail" FieldNameList="Submitted" />
+  <SQLIndex IndexName="IX_cdef_ccVisitSummaryDateTimeDuration" DataSourceName="Default" TableName="ccVisitSummary" FieldNameList="DateNumber,TimeNumber,TimeDuration" />
+  <SQLIndex IndexName="IX_cdef_ccPropertiesTypeidKeyIdActive" DataSourceName="Default" TableName="ccProperties" FieldNameList="typeid,keyid,active" />
+  <SQLIndex IndexName="IX_cdef_ccFieldHelpFieldIdAcive" DataSourceName="Default" TableName="ccFieldHelp" FieldNameList="FieldID,active" />
+  <SQLIndex IndexName="IX_cdef_ccTextMessageLogProviderMessageId" DataSourceName="Default" TableName="ccTextMessageLog" FieldNameList="providerMessageId" />
+  <SQLIndex IndexName="IX_cdef_ccTextMessageLogToPhone" DataSourceName="Default" TableName="ccTextMessageLog" FieldNameList="toPhone" />
+  <SQLIndex IndexName="IX_cdef_ccTextMessageLogFromPhone" DataSourceName="Default" TableName="ccTextMessageLog" FieldNameList="fromPhone" />
+  <SQLIndex IndexName="IX_cdef_ccTextMessageBlockListPhone" DataSourceName="Default" TableName="ccTextMessageBlockList" FieldNameList="phone" />
+  <SQLIndex IndexName="IX_cdef_ccTextMessageLinksToken" DataSourceName="Default" TableName="ccTextMessageLinks" FieldNameList="token" />
+  <SQLIndex IndexName="IX_cdef_ccVisitorsFingerprint" DataSourceName="Default" TableName="ccvisitors" FieldNameList="fingerprint" />
 
   <!-- Manage Add-ons -->
   <NavigatorEntry Name="Manage Add-ons" NameSpace="" NavIconTitle="" NavIconType="Addon" LinkPage="" ContentName="" AdminOnly="0" DeveloperOnly="0" NewWindow="0" Active="true" AddonGuid="" Guid="{DBA354AB-5D3E-4882-8718-CF23CAAB7927}" />

@@ -606,6 +606,13 @@ namespace Contensive.Processor.Controllers {
                         user.save(core.cpParent, 0, true);
                     }
                     //
+                    // -- update visitor.lastVisitTime on every visit via direct SQL.
+                    //    Runs unconditionally (not gated by resultSessionContect_visitor_changes)
+                    //    because every page hit means the visitor is active.
+                    //    Uses IF COL_LENGTH/EXEC to handle upgrades where the column doesn't exist yet.
+                    //
+                    core.db.executeNonQuery($"IF COL_LENGTH('ccvisitors','lastVisitTime') IS NOT NULL EXEC('update ccvisitors set lastVisitTime=GETDATE() where id={visitor.id}')");
+                    //
                     // -- save fingerprint to visitor record via direct SQL.
                     //    This runs separately from visitor.save() because the fingerprint column
                     //    may not yet exist during the upgrade process (cc -u). Dynamic SQL via

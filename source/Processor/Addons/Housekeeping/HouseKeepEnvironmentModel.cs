@@ -126,6 +126,31 @@ namespace Contensive.Processor.Addons.Housekeeping {
         //
         //====================================================================================================
         /// <summary>
+        /// how long we keep visitor records (days since last visit activity)
+        /// </summary>
+        public int visitorArchiveAgeDays {
+            get {
+                int result = core.siteProperties.getInteger("ArchiveVisitorAgeDays", 730);
+                if (result < 2) {
+                    result = 2;
+                    core.siteProperties.setProperty("ArchiveVisitorAgeDays", result);
+                }
+                return result;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The date before which we delete visitor records
+        /// </summary>
+        public DateTime visitorArchiveDate {
+            get {
+                return core.dateTimeNowMockable.AddDays(-visitorArchiveAgeDays).Date;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// how long we keep guest records
         /// </summary>
         public int guestArchiveAgeDays {
@@ -167,6 +192,31 @@ namespace Contensive.Processor.Addons.Housekeeping {
         /// How many days the email log stores the email body (large data)
         /// </summary>
         public int emailLogBodyRetainDays { get { return GenericController.getInteger(core.siteProperties.getText("EmailLogBodyRetainDays", "7")); } }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// how long we keep viewing summary records (days). Default 730 (2 years).
+        /// </summary>
+        public int viewingSummaryArchiveAgeDays {
+            get {
+                int result = core.siteProperties.getInteger("ArchiveViewingSummaryAgeDays", 730);
+                if (result < 2) {
+                    result = 2;
+                    core.siteProperties.setProperty("ArchiveViewingSummaryAgeDays", result);
+                }
+                return result;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The date before which we delete viewing summary records
+        /// </summary>
+        public DateTime viewingSummaryArchiveDate {
+            get {
+                return core.dateTimeNowMockable.AddDays(-viewingSummaryArchiveAgeDays).Date;
+            }
+        }
         //
         //====================================================================================================
         /// <summary>

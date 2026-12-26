@@ -30,5 +30,10 @@ namespace Contensive.Models.Db {
         /// Hash of IP+UserAgent used to group cookie-less requests into a single visitor
         /// </summary>
         public string fingerprint { get; set; }
+        /// <summary>
+        /// The date and time of the most recent visit by this visitor. Updated on every page hit via direct SQL.
+        /// Used by housekeeping to archive inactive visitors without requiring a join to ccvisits.
+        /// </summary>
+        public DateTime? lastVisitTime { get; set; }
     }
 }

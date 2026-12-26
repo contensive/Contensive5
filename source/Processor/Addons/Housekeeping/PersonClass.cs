@@ -125,7 +125,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
                     int cnt = 0;
                     do {
                         env.core.db.sqlCommandTimeout = 180;
-                        env.core.db.executeNonQuery($"delete top (10000) from ccmembers from ccmembers m where (m.personTypeId={(int)PersonTypeEnum.Guest})and(m.lastvisit<DATEADD(day, -{localGuestArchiveDays}, GETDATE())){accountIdSuffix}");
+                        env.core.db.executeNonQuery($"delete top (10000) from ccmembers from ccmembers m where (m.personTypeId={(int)PersonTypeEnum.Guest})and((m.lastvisit is null)or(m.lastvisit<DATEADD(day, -{localGuestArchiveDays}, GETDATE()))){accountIdSuffix}", ref recordsAffected);
                         cnt++;
                     } while ((recordsAffected != 0) && (cnt < 100));
                 }
@@ -138,7 +138,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
                     int cnt = 0;
                     do {
                         env.core.db.sqlCommandTimeout = 180;
-                        env.core.db.executeNonQuery($"delete top (10000) from ccmembers from ccmembers m where (m.createdbyvisit=1) and(m.username is null) and(m.email is null) and (m.name='Guest') and (m.firstname='Guest') and(m.lastvisit<DATEADD(day, -{localGuestArchiveDays}, GETDATE())){accountIdSuffix}");
+                        env.core.db.executeNonQuery($"delete top (10000) from ccmembers from ccmembers m where (m.createdbyvisit=1) and(m.username is null) and(m.email is null) and (m.name='Guest') and (m.firstname='Guest') and((m.lastvisit is null)or(m.lastvisit<DATEADD(day, -{localGuestArchiveDays}, GETDATE()))){accountIdSuffix}", ref recordsAffected);
                         cnt++;
                     } while ((recordsAffected != 0) && (cnt < 100));
                 }

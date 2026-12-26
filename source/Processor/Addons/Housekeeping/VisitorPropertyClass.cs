@@ -40,14 +40,8 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 //
                 env.log("Housekeep, visitorproperties");
                 //
-                string sql = "delete from ccProperties from ccProperties p left join ccvisitors m on m.id=p.KeyID where (p.TypeID=" + (int)PropertyModelClass.PropertyTypeEnum.visitor + ") and (m.ID is null)";
-                env.core.db.sqlCommandTimeout = 180;
-                env.core.db.executeNonQuery(sql);
-                //
-                // Visitor Properties with no visitor
-                //
                 env.log("Deleting visitor properties with no visitor record.");
-                sql = "delete ccProperties from ccProperties LEFT JOIN ccvisitors on ccvisitors.ID=ccProperties.KeyID where ccproperties.typeid=2 and ccvisitors.id is null";
+                string sql = "delete from ccProperties from ccProperties p left join ccvisitors m on m.id=p.KeyID where (p.TypeID=" + (int)PropertyModelClass.PropertyTypeEnum.visitor + ") and (m.ID is null)";
                 env.core.db.sqlCommandTimeout = 180;
                 env.core.db.executeNonQuery(sql);
             } catch (Exception ex) {

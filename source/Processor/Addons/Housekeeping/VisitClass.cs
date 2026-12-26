@@ -99,28 +99,18 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 {
                     //
                     env.log("Housekeep, visits over 2 days old");
-                    // 
-                    int recordsAffected = 0;
-                    int cnt = 0;
-                    do {
-                        env.core.db.sqlCommandTimeout = 180;
-                        env.core.db.executeNonQuery("delete top (1000) from ccvisits where (LastVisitTime is null)or(LastVisitTime<DATEADD(day,-2,CAST(GETDATE() AS DATE)))");
-                        cnt++;
-                    } while ((recordsAffected != 0) && (cnt < 100));
-                }
-                {
                     //
-                    env.log("Housekeep, visits from bots");
-                    // 
                     int recordsAffected = 0;
                     int cnt = 0;
                     do {
                         env.core.db.sqlCommandTimeout = 180;
-                        env.core.db.executeNonQuery("delete top (1000) from ccvisits from ccvisits v where (v.bot = 1)");
+                        env.core.db.executeNonQuery("delete top (1000) from ccvisits where (LastVisitTime is null)or(LastVisitTime<DATEADD(day,-2,CAST(GETDATE() AS DATE)))", ref recordsAffected);
                         cnt++;
                     } while ((recordsAffected != 0) && (cnt < 100));
                 }
-
+                //
+                // -- delete visits and viewings older than the archive age setting
+                houseKeep_App_Daily_RemoveVisitRecords(env, env.visitArchiveDate);
                 //
 
             } catch (Exception ex) {
