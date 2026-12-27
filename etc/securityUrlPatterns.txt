@@ -22,7 +22,6 @@ allowpath	/new
 # --- Tier 1: Known malicious URL (query string) patterns ---
 #
 # --- Tier 1: Known malicious user-agent patterns ---
-path	.php
 path	/.aws
 path	/.azure/accesstokens.json
 path	/.azure/credentials
@@ -113,9 +112,7 @@ path	/aws.yml
 path	/azure-pipelines.yaml
 path	/azure-pipelines.yml
 path	/backup
-path	/bc
 path	/bitbucket-pipelines.yml
-path	/bk
 path	/buildspec.yaml
 path	/buildspec.yml
 path	/ceshi.asmx
@@ -220,7 +217,6 @@ path	/karma.conf.json
 path	/key.json
 path	/keyfile.json
 path	/kubernetes/deployment.yaml
-path	/license.txt
 path	/login
 path	/logs/
 path	/magento_version
@@ -238,8 +234,6 @@ path	/nginx_status
 path	/node_modules
 path	/now.json
 path	/nuget.config
-path	/old
-path	/old/
 path	/oldsite
 path	/openapi.json
 path	/owa
@@ -253,7 +247,6 @@ path	/post
 path	/private_key.json
 path	/proc/self/environ
 path	/properties/launchsettings.json
-path	/readme.md
 path	/redis
 path	/remote
 path	/reportserver
@@ -360,12 +353,10 @@ url	/wp-json/acf/v3/options/a?id=active&field=plugins
 url	/wp-json/gravitysmtp/v1/tests/mock-data?page=gravitysmtp-settings
 url	/wp-json/wp/v2/media?media_type=application&per_page=100
 url	/___proxy_subdomain_whm/login/?login_only=1
-url	1=1
 url	; cat
 url	; drop
 url	; ls
 url	<script
-url	alert(
 url	information_schema
 url	javascript:
 url	onerror=
