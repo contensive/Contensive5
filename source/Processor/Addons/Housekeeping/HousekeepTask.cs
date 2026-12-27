@@ -39,7 +39,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 // -- daily tasks
                 env.log("Housekeep, check for daily trigger -- forceHousekeep [" + env.forceHousekeep + "], dateTimeNowMockable.Date [" + core.dateTimeNowMockable.Date + "], baseHousekeepDailyLastRunTime.Date [" + env.baseHousekeepDailyLastRunTime.Date + "], baseHousekeepRunHour [" + env.baseHousekeepRunHour + "], dateTimeNowMockable.Hour [" + core.dateTimeNowMockable.Hour + "]");
                 bool hasNotRunToday = core.dateTimeNowMockable.Date > env.baseHousekeepDailyLastRunTime.Date;
-                bool isAfterAlarmHour = env.baseHousekeepRunHour < core.dateTimeNowMockable.Hour;
+                bool isAfterAlarmHour = env.baseHousekeepRunHour <= core.dateTimeNowMockable.Hour;
                 bool runDailyTasks = hasNotRunToday && isAfterAlarmHour;
                 if (env.forceHousekeep || runDailyTasks) {
                     env.log("Housekeep, run daily housekeep");
@@ -48,6 +48,9 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 }
                 //
                 env.log("Housekeep, done");
+                //
+                // -- save progress log to site property for admin review
+                core.siteProperties.setProperty("base housekeep, last run log", env.getProgressLog());
                 return "";
             } catch (Exception ex) {
                 cp.Site.ErrorReport(ex);

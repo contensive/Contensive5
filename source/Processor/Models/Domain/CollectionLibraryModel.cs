@@ -37,9 +37,12 @@ namespace Contensive.Processor.Models.Domain {
         public static List<CollectionLibraryModel> getCollectionLibraryList(CoreController core) {
             var result = new List<CollectionLibraryModel>();
             try {
+                //
+                // -- ensure TLS 1.2 is available before any HTTPS request
+                HttpController.ensureTls12();
                 var LibCollections = new XmlDocument() { XmlResolver = null };
                 try {
-                    LibCollections.Load("http://support.contensive.com/GetCollectionList?iv=" + CoreController.codeVersion() + "&includeSystem=1&includeNonPublic=1");
+                    LibCollections.Load("https://support.contensive.com/GetCollectionList?iv=" + CoreController.codeVersion() + "&includeSystem=1&includeNonPublic=1");
                 } catch (Exception) {
                     string UserError = "There was an error reading the Collection Library. The site may be unavailable.";
                     logger.Info($"{core.logCommonMessage},{UserError}");

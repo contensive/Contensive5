@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Net.Http;
 using Contensive.Processor;
+using Contensive.Processor.Controllers;
 
 namespace Contensive.CLI {
     static class ImportSecurityPatternsCmd {
@@ -29,6 +30,7 @@ namespace Contensive.CLI {
                 //
                 // -- fetch master list from GitHub
                 Console.WriteLine($"Fetching master pattern list from {MasterListUrl}");
+                HttpController.ensureTls12();
                 string masterListContent;
                 using (var httpClient = new HttpClient()) {
                     httpClient.Timeout = TimeSpan.FromSeconds(30);

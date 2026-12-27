@@ -106,6 +106,7 @@ namespace Contensive.Processor.Addons.TextMessage {
                                 cp.Response.SetStatus(WebServerController.httpResponseStatus.Forbidden);
                                 return "forbidden";
                             }
+                            HttpController.ensureTls12();
                             using (HttpResponseMessage response = subscribeClient.GetAsync(envelope.SubscribeURL).waitSynchronously()) {
                                 if (!response.IsSuccessStatusCode) {
                                     logger.Warn($"{core.logCommonMessage},SMS SNS subscription confirmation failed, status [{(int)response.StatusCode}], topic [{envelope.TopicArn}]");

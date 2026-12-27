@@ -2,6 +2,7 @@
 using Contensive.Processor.Controllers;
 using NLog;
 using System;
+using System.Text;
 //
 namespace Contensive.Processor.Addons.Housekeeping {
     //
@@ -16,6 +17,12 @@ namespace Contensive.Processor.Addons.Housekeeping {
         //
         public readonly CoreController core;
         //
+        /// <summary>
+        /// Accumulated progress log written to the "base housekeep, last run log" site property
+        /// at the end of each housekeep run so admins can verify what executed.
+        /// </summary>
+        private readonly StringBuilder progressLog = new StringBuilder();
+        //
         //====================================================================================================
         /// <summary>
         /// append the temp housekeep log
@@ -25,6 +32,17 @@ namespace Contensive.Processor.Addons.Housekeeping {
             //
             // -- add to the info log
             logger.Info($"{core.logCommonMessage},{message}");
+            //
+            // -- accumulate progress for site property review
+            progressLog.AppendLine($"{core.dateTimeNowMockable:HH:mm:ss} {message}");
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return the accumulated progress log text
+        /// </summary>
+        public string getProgressLog() {
+            return progressLog.ToString();
         }
         //
         //====================================================================================================

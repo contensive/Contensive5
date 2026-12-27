@@ -141,6 +141,7 @@ namespace Contensive.Processor.Controllers {
         /// GET the url, return the body or null if not 200 or larger than the cap
         /// </summary>
         private static byte[] fetch(string url) {
+            HttpController.ensureTls12();
             using (HttpResponseMessage response = httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).waitSynchronously()) {
                 if (!response.IsSuccessStatusCode) { return null; }
                 long? contentLength = response.Content.Headers.ContentLength;

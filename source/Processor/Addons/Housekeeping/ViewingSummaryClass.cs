@@ -43,16 +43,37 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 //
                 env.log("Housekeep, executeDailyTasks, ViewingSummary");
                 //
+                // -- delete old records by DateNumber (OADate encoding, used by current code)
                 int archiveDateNumber = getInteger(env.viewingSummaryArchiveDate.ToOADate());
                 env.log($"Deleting viewing summary records with DateNumber < {archiveDateNumber} (older than {env.viewingSummaryArchiveAgeDays} days)");
+                {
+                    int recordsAffected = 0;
+                    int totalDeleted = 0;
+                    int cnt = 0;
+                    do {
+                        env.core.db.sqlCommandTimeout = 180;
+                        env.core.db.executeNonQuery($"delete top (1000) from ccViewingSummary where DateNumber<{archiveDateNumber}", ref recordsAffected);
+                        totalDeleted += recordsAffected;
+                        cnt++;
+                    } while ((recordsAffected != 0) && (cnt < 100));
+                    env.log($"ViewingSummary DateNumber delete complete, {totalDeleted} records deleted in {cnt} batches");
+                }
                 //
-                int recordsAffected = 0;
-                int cnt = 0;
-                do {
-                    env.core.db.sqlCommandTimeout = 180;
-                    env.core.db.executeNonQuery($"delete top (1000) from ccViewingSummary where DateNumber<{archiveDateNumber}", ref recordsAffected);
-                    cnt++;
-                } while ((recordsAffected != 0) && (cnt < 100));
+                // -- delete old records by dateAdded (catches legacy records that used a different DateNumber encoding)
+                string archiveDateSql = DbController.encodeSQLDate(env.viewingSummaryArchiveDate);
+                env.log($"Deleting viewing summary records with dateAdded < {archiveDateSql}");
+                {
+                    int recordsAffected = 0;
+                    int totalDeleted = 0;
+                    int cnt = 0;
+                    do {
+                        env.core.db.sqlCommandTimeout = 180;
+                        env.core.db.executeNonQuery($"delete top (1000) from ccViewingSummary where dateAdded<{archiveDateSql}", ref recordsAffected);
+                        totalDeleted += recordsAffected;
+                        cnt++;
+                    } while ((recordsAffected != 0) && (cnt < 100));
+                    env.log($"ViewingSummary dateAdded delete complete, {totalDeleted} records deleted in {cnt} batches");
+                }
             } catch (Exception ex) {
                 logger.Error(ex, $"{env.core.logCommonMessage}");
                 LogController.logAlarm(env.core, $"Housekeep, exception, ex [{ex}]");

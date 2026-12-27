@@ -16,6 +16,29 @@ using System.Collections.Specialized;
 namespace Contensive.Processor.Controllers {
     //
     public class HttpController : IDisposable {
+        //
+        //======================================================================================
+        /// <summary>
+        /// Ensure TLS 1.2 is enabled process-wide for all outbound HTTPS connections.
+        /// .NET Framework defaults may not include TLS 1.2, causing handshake failures
+        /// against servers that require it. This runs once per process via the static constructor.
+        /// </summary>
+        //======================================================================================
+        //
+        static HttpController() {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        }
+        //
+        //======================================================================================
+        /// <summary>
+        /// Call from code that makes HTTPS requests without going through an HttpController instance.
+        /// This triggers the static constructor which sets the process-wide TLS 1.2 protocol.
+        /// Safe to call multiple times; the static constructor only executes once.
+        /// </summary>
+        //======================================================================================
+        //
+        public static void ensureTls12() { }
+        //
         private string _password;
         private string _username;
         private string _setCookie;

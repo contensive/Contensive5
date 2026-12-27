@@ -47,6 +47,9 @@ namespace Contensive.Processor.Controllers {
             bool result = false;
             try {
                 //
+                // -- ensure TLS 1.2 is available before any HTTPS request
+                HttpController.ensureTls12();
+                //
                 logger.Info($"{core.logCommonMessage}, downloading collection [" + collectionGuid + "]");
                 //
                 // Request the Download file for this collection

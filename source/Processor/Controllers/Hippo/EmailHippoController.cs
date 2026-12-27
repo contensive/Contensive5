@@ -57,6 +57,7 @@ namespace Contensive.Processor.Controllers {
         private static string ValidateEmail(CoreController core, string emailAddress) {
             var requestUrl = string.Format(QueryFormatString, ApiUrl, YourAPIKey, emailAddress);
             try {
+                HttpController.ensureTls12();
                 using (var httpClient = new HttpClient()) {
                     return httpClient.GetStringAsync(requestUrl).Result;
                 }
