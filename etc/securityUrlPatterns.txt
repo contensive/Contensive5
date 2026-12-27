@@ -108,7 +108,6 @@ path	/aspera/faspex/
 path	/attachment.asmx
 path	/auth.json
 path	/authorized_keys
-path	/autodiscover
 path	/aws.env
 path	/aws.yml
 path	/azure-pipelines.yaml
