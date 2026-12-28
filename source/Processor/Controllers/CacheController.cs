@@ -592,11 +592,24 @@ namespace Contensive.Processor.Controllers {
         /// To make this object invalidate when any record in a table is updated in the admin site, add a tableDependencyKey for that table
         /// </param>
         public void storeObject(CacheKeyHashClass keyHash, object content, DateTime invalidationDate, List<CacheKeyHashClass> dependentKeyHashList) {
+            storeObject(keyHash, content, invalidationDate, dependentKeyHashList, core.dateTimeNowMonotonic);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Store an object with the save date the caller read (core.dateTimeNowMonotonic) before it read the data.
+        /// A dependency invalidated while the data was being read is then newer than the object, so the object is not used.
+        /// </summary>
+        public void storeObject(string key, object content, List<CacheKeyHashClass> dependentKeyHashList, DateTime saveDate) {
+            storeObject(createKeyHash(key), content, core.dateTimeNowMockable.AddDays(invalidationDaysDefault), dependentKeyHashList, saveDate);
+        }
+        //
+        private void storeObject(CacheKeyHashClass keyHash, object content, DateTime invalidationDate, List<CacheKeyHashClass> dependentKeyHashList, DateTime saveDate) {
             try {
                 if (!allowCache) { return; }
                 var cacheDocument = new CacheDocumentClass(core.dateTimeNowMockable) {
                     content = content,
-                    saveDate = core.dateTimeNowMonotonic,
+                    saveDate = saveDate,
                     invalidationDate = invalidationDate,
                     dependentKeyHashList = dependentKeyHashList
                 };
@@ -1001,6 +1014,18 @@ namespace Contensive.Processor.Controllers {
                 logger.Warn(ex, $"{core.logCommonMessage},global invalidation date could not be read");
                 return false;
             }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The global invalidation date as a number, for process-wide caches that must follow invalidateAll in every process that shares the remote cache.
+        /// Returns false if it cannot be read; the caller must then not use its cached data.
+        /// </summary>
+        internal bool tryGetGlobalInvalidationStamp(out long stamp) {
+            stamp = 0;
+            if (!tryReadGlobalInvalidationDate()) { return false; }
+            stamp = globalInvalidationDate.Ticks;
+            return true;
         }
         //
         //====================================================================================================

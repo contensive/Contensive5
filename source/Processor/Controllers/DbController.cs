@@ -258,6 +258,7 @@ namespace Contensive.Processor.Controllers {
                 throw;
             } finally {
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
             return returnValue;
         }
@@ -328,6 +329,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
             return returnData;
         }
@@ -380,6 +382,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                foreach (string sql in sqlStatements) { clearColumnNamesOnSchemaChange(sql); }
             }
         }
         //
@@ -435,6 +438,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
         }
         //
@@ -491,6 +495,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
         }
         //
@@ -581,6 +586,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
             return returnData;
         }
@@ -628,6 +634,7 @@ namespace Contensive.Processor.Controllers {
                 throw;
             } finally {
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
             return returnValue;
         }
@@ -692,6 +699,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
         }
         //
@@ -748,6 +756,7 @@ namespace Contensive.Processor.Controllers {
             } finally {
                 // -- in finally so a statement that fails after its retries is counted too (same as executeScalar)
                 if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
+                clearColumnNamesOnSchemaChange(sql);
             }
         }
         //
@@ -1020,19 +1029,35 @@ namespace Contensive.Processor.Controllers {
         //========================================================================
         /// <summary>
         /// Return a set of column names (lower-cased) that exist in the specified database table.
-        /// Uses cached TableSchemaModel so repeated calls for the same table are fast.
+        /// Uses the process-wide TableColumnNameCache, so only the first request after a schema change (or after the entry expires) reads the database.
+        /// Reads only the column names. Use TableSchemaModel when data types, lengths or indexes are needed.
         /// </summary>
         /// <param name="tableName"></param>
         /// <returns></returns>
         public HashSet<string> getTableColumnNames(string tableName) {
             try {
-                TableSchemaModel tableSchema = TableSchemaModel.getTableSchema(core, tableName, dataSourceName);
-                if (tableSchema == null) { return new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
-                return new HashSet<string>(tableSchema.columns.Select(c => c.COLUMN_NAME), StringComparer.OrdinalIgnoreCase);
+                if (string.IsNullOrWhiteSpace(tableName)) { return new HashSet<string>(StringComparer.OrdinalIgnoreCase); }
+                if (!string.IsNullOrEmpty(dataSourceName) && (dataSourceName != "-1") && !dataSourceName.Equals("default", StringComparison.OrdinalIgnoreCase)) {
+                    throw new NotImplementedException("alternate datasources not supported yet");
+                }
+                IEnumerable<string> load() => getColumnSchemaData(tableName).Rows.Cast<DataRow>().Select(row => GenericController.getText(row["COLUMN_NAME"]).ToLowerInvariant()).ToList();
+                //
+                // -- if the invalidation date cannot be read, the cached columns cannot be trusted
+                if (!core.cache.tryGetGlobalInvalidationStamp(out long stamp)) { return new HashSet<string>(load(), StringComparer.OrdinalIgnoreCase); }
+                return TableColumnNameCache.shared.get(core.appConfig.name, tableName, stamp, load);
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
             }
+        }
+        //
+        //========================================================================
+        /// <summary>
+        /// After a statement that may change table columns, forget the cached column names of this application.
+        /// Called when the statement has finished, also when it failed, because part of it may have run.
+        /// </summary>
+        private void clearColumnNamesOnSchemaChange(string sql) {
+            if (TableColumnNameCache.isSchemaChange(sql)) { TableColumnNameCache.shared.clearApp(core.appConfig?.name); }
         }
         //
         //========================================================================
@@ -1945,6 +1970,7 @@ namespace Contensive.Processor.Controllers {
         /// <returns></returns>
         //
         public DataTable getTableSchemaData(string tableName) {
+            long profileStart = core.profiler == null ? 0 : Stopwatch.GetTimestamp();
             try {
                 string connString = getConnectionStringADONET(core.appConfig.name);
                 using SqlConnection connSQL = new(connString);
@@ -1953,6 +1979,8 @@ namespace Contensive.Processor.Controllers {
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
+            } finally {
+                if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
             }
         }
         //
@@ -1964,6 +1992,7 @@ namespace Contensive.Processor.Controllers {
         /// <returns></returns>
         //
         public DataTable getColumnSchemaData(string tableName) {
+            long profileStart = core.profiler == null ? 0 : Stopwatch.GetTimestamp();
             try {
                 if (string.IsNullOrEmpty(tableName.Trim())) { throw new ArgumentException("tablename cannot be blank"); }
                 using SqlConnection connSQL = new(getConnectionStringADONET(core.appConfig.name));
@@ -1972,6 +2001,8 @@ namespace Contensive.Processor.Controllers {
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
+            } finally {
+                if (profileStart != 0) { core.profiler?.recordSql(Stopwatch.GetTimestamp() - profileStart); }
             }
         }
         //
