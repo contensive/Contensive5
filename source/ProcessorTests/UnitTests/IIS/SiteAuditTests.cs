@@ -1,0 +1,141 @@
+using Contensive.Addons.Status;
+using Contensive.IisUtil;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace Contensive.Processor.Tests.UnitTests.IIS;
+
+[TestClass]
+//
+// ------- compares sample appcmd output, no iis and no server configuration needed
+//
+public class SiteAuditTests {
+    //
+    private static SiteAuditInput goodSite() => new() {
+        siteName = "site1",
+        isFramework = true,
+        appPath = @"D:\inetpub\site1\www\",
+        filesUrl = "/site1/files/",
+        filesPath = @"D:\inetpub\site1\files\",
+        appPoolXml = "<appcmd><APPPOOL APPPOOL.NAME=\"site1\" state=\"Started\"><add name=\"site1\" autoStart=\"true\" enable32BitAppOnWin64=\"true\" managedRuntimeVersion=\"v4.0\" managedPipelineMode=\"Integrated\" startMode=\"AlwaysRunning\"><processModel identityType=\"ApplicationPoolIdentity\" idleTimeout=\"00:00:00\" /></add></APPPOOL></appcmd>",
+        siteXml = "<appcmd><SITE SITE.NAME=\"site1\" state=\"Started\"><site name=\"site1\"><bindings><binding protocol=\"http\" bindingInformation=\"*:80:www.site1.com\" /><binding protocol=\"https\" bindingInformation=\"*:443:www.site1.com\" /></bindings><application path=\"/\" applicationPool=\"site1\" preloadEnabled=\"true\"><virtualDirectory path=\"/\" physicalPath=\"D:\\inetpub\\site1\\www\" /><virtualDirectory path=\"/site1/files\" physicalPath=\"D:\\inetpub\\site1\\files\" /></application></site></SITE></appcmd>",
+        preloadXml = "<system.webServer><applicationInitialization doAppInitAfterRestart=\"true\"><add initializationPage=\"/\" hostName=\"www.site1.com\" /></applicationInitialization></system.webServer>",
+        dynamicIpXml = "<system.webServer><security><dynamicIpSecurity denyAction=\"AbortRequest\"><denyByConcurrentRequests enabled=\"true\" /><denyByRequestRate enabled=\"true\" /></dynamicIpSecurity></security></system.webServer>",
+        directoryBrowseXml = "<system.webServer><directoryBrowse enabled=\"false\" /></system.webServer>",
+        rewriteXml = "<system.webServer><rewrite><rules><rule name=\"BlockPathTraversal\" stopProcessing=\"true\" /><rule name=\"forward http to https\" enabled=\"true\"><conditions><add input=\"{HTTP_USER_AGENT}\" pattern=\"^IIS Application Initialization (Preload|Warmup)$\" negate=\"true\" /></conditions></rule></rules></rewrite></system.webServer>"
+    };
+    //
+    private static void assertOnly(SiteAuditInput input, string prefix, string text) {
+        List<string> result = SiteAudit.audit(input);
+        Assert.AreEqual(1, result.Count, string.Join("; ", result));
+        StringAssert.StartsWith(result[0], prefix);
+        StringAssert.Contains(result[0], text);
+    }
+    //
+    [TestMethod]
+    public void correctSite_hasNoFindings() {
+        List<string> result = SiteAudit.audit(goodSite());
+        Assert.AreEqual(0, result.Count, string.Join("; ", result));
+    }
+    //
+    [TestMethod]
+    [DataRow("state=\"Started\"", "state=\"Stopped\"", "error|", "app pool state")]
+    [DataRow("v4.0", "", "error|", "CLR version")]
+    [DataRow("enable32BitAppOnWin64=\"true\"", "enable32BitAppOnWin64=\"false\"", "error|", "32-Bit")]
+    [DataRow("Integrated", "Classic", "error|", "pipeline")]
+    [DataRow("AlwaysRunning", "OnDemand", "warning|", "start mode")]
+    [DataRow("00:00:00", "00:20:00", "warning|", "idle time-out is [00:20:00], expected [00:00:00]")]
+    [DataRow("ApplicationPoolIdentity", "LocalSystem", "warning|", "LocalSystem")]
+    public void appPool_wrongSetting_isReported(string find, string replace, string prefix, string text) {
+        SiteAuditInput input = goodSite();
+        input.appPoolXml = input.appPoolXml.Replace(find, replace);
+        assertOnly(input, prefix, text);
+    }
+    //
+    [TestMethod]
+    [DataRow("state=\"Started\"", "state=\"Stopped\"", "error|", "site state")]
+    [DataRow("applicationPool=\"site1\"", "applicationPool=\"other\"", "warning|", "site app pool")]
+    [DataRow("path=\"/site1/files\"", "path=\"/x\"", "error|", "[/site1/files] was not found")]
+    [DataRow("site1\\www", "site1\\old", "warning|", "site folder")]
+    [DataRow("protocol=\"https\"", "protocol=\"ftp\"", "warning|", "no https binding")]
+    [DataRow("preloadEnabled=\"true\"", "preloadEnabled=\"false\"", "warning|", "Preload Enabled")]
+    [DataRow("*:80:www.site1.com", "*:80:new.site1.com", "warning|", "has no http binding")]
+    public void site_wrongSetting_isReported(string find, string replace, string prefix, string text) {
+        SiteAuditInput input = goodSite();
+        input.siteXml = input.siteXml.Replace(find, replace);
+        assertOnly(input, prefix, text);
+    }
+    //
+    [TestMethod]
+    public void filesOnS3_needNoVirtualDirectory() {
+        SiteAuditInput input = goodSite();
+        input.filesUrl = "";
+        input.siteXml = input.siteXml.Replace("path=\"/site1/files\"", "path=\"/x\"");
+        Assert.AreEqual(0, SiteAudit.audit(input).Count);
+    }
+    //
+    [TestMethod]
+    public void missingPoolAndSite_areErrors() {
+        List<string> result = SiteAudit.audit(new SiteAuditInput { siteName = "site1", isFramework = true, appPoolXml = "<appcmd></appcmd>", siteXml = "not xml" });
+        CollectionAssert.Contains(result, "error|IIS app pool [site1] was not found");
+        CollectionAssert.Contains(result, "error|IIS site [site1] was not found");
+        Assert.AreEqual(2, result.Count, string.Join("; ", result));
+    }
+    //
+    [TestMethod]
+    public void preload_missingFeatureOrPage_isWarning() {
+        SiteAuditInput input = goodSite();
+        input.preloadXml = "";
+        assertOnly(input, "warning|", "could not be read");
+        input.preloadXml = "<system.webServer><applicationInitialization doAppInitAfterRestart=\"true\" /></system.webServer>";
+        assertOnly(input, "warning|", "home page is not set");
+    }
+    //
+    [TestMethod]
+    public void security_offOrUnreadable_isWarning() {
+        SiteAuditInput input = goodSite();
+        input.dynamicIpXml = input.dynamicIpXml.Replace("denyByRequestRate enabled=\"true\"", "denyByRequestRate enabled=\"false\"");
+        assertOnly(input, "warning|", "request rate");
+        input = goodSite();
+        input.dynamicIpXml = "";
+        assertOnly(input, "warning|", "could not be read");
+        input = goodSite();
+        input.directoryBrowseXml = input.directoryBrowseXml.Replace("false", "true");
+        assertOnly(input, "warning|", "directory browsing");
+    }
+    //
+    [TestMethod]
+    public void rewrite_problems_areWarnings() {
+        SiteAuditInput input = goodSite();
+        input.rewriteXml = input.rewriteXml.Replace("BlockPathTraversal", "other");
+        assertOnly(input, "warning|", "BlockPathTraversal");
+        input = goodSite();
+        input.rewriteXml = input.rewriteXml.Replace("enabled=\"true\"", "enabled=\"false\"");
+        assertOnly(input, "warning|", "[forward http to https] is missing or off");
+        input = goodSite();
+        input.rewriteXml = input.rewriteXml.Replace("IIS Application Initialization", "other");
+        assertOnly(input, "warning|", "redirects the IIS preload request");
+        input = goodSite();
+        input.rewriteXml = "";
+        assertOnly(input, "warning|", "rewrite rules could not be read");
+    }
+    //
+    [TestMethod]
+    public void coreSite_usesCoreSettings() {
+        SiteAuditInput input = goodSite();
+        input.isFramework = false;
+        input.appPoolXml = input.appPoolXml.Replace("v4.0", "").Replace("enable32BitAppOnWin64=\"true\"", "enable32BitAppOnWin64=\"false\"").Replace("AlwaysRunning", "OnDemand");
+        input.preloadXml = "";
+        input.rewriteXml = "";
+        List<string> result = SiteAudit.audit(input);
+        Assert.AreEqual(0, result.Count, string.Join("; ", result));
+    }
+    //
+    [TestMethod]
+    public void serverDiagnosticsAge_reportsOldResults() {
+        var now = new DateTime(2026, 12, 28, 12, 0, 0);
+        Assert.AreEqual("", ServerDiagnosticsAge.getError(now.AddMinutes(-15), now));
+        Assert.AreEqual("", ServerDiagnosticsAge.getError(now.AddHours(-2), now));
+        StringAssert.Contains(ServerDiagnosticsAge.getError(now.AddHours(-3), now), "2026-12-28 09:00");
+        StringAssert.Contains(ServerDiagnosticsAge.getError(DateTime.MinValue, now), "never");
+    }
+}

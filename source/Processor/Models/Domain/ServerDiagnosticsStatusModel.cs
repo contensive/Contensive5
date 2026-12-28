@@ -36,6 +36,12 @@ namespace Contensive.Processor.Models.Domain {
         public bool tlsValid { get; set; }
         public string tlsErrorMessage { get; set; }
         //
+        // -- IIS configuration of this site only, compared to patterns/iis-configuration.md
+        // -- valid by default, so a result saved before this check was added is not reported as a failure
+        public bool iisValid { get; set; } = true;
+        public string iisErrorMessage { get; set; } = "";
+        public List<string> iisWarnings { get; set; } = new List<string>();
+        //
         // -- Overall status
         public bool allChecksSuccessful { get; set; }
     }

@@ -84,10 +84,10 @@ namespace Contensive.Addons.Status {
                 //
                 // -- include the server diagnostic summary,
                 // which is collected by cc.exe --serverdiagnostic and stored in the site property "ServerDiagnosticsStatus".
-                // This includes drive space, log file size, domain bindings, alarms, TLS, and windows update status.
+                // This includes drive space, log file size, domain bindings, alarms, TLS, IIS configuration, and windows update status.
                 //
                 string diagnosticDetail = "";
-                if (!GetServerDiagnosticsSummary(cp, ref diagnosticDetail)) {
+                if (!GetServerDiagnosticsSummary(cp, warningsList, genericWarningsList, ref diagnosticDetail)) {
                     string errorMsg = showDetail
                         ? $"ERROR, {diagnosticDetail}."
                         : "ERROR, server diagnostics failed.";
@@ -350,16 +350,23 @@ namespace Contensive.Addons.Status {
         /// Read the ServerDiagnosticsStatus site property and return a summary of all failed checks.
         /// Returns empty string if there are no fails
         /// </summary>
-        private static bool GetServerDiagnosticsSummary(CPBaseClass cp, ref string diagnosticDetail) {
+        private static bool GetServerDiagnosticsSummary(CPBaseClass cp, List<string> warningsList, List<string> genericWarningsList, ref string diagnosticDetail) {
             try {
                 string json = cp.Site.GetText("ServerDiagnosticsStatus");
                 if (string.IsNullOrEmpty(json)) {
-                    diagnosticDetail = "ERROR: Server diagnostic status is unavailable. Verify the server task scheduler is running [cc.exe --serverDiagnostics] as administrator every hour.";
+                    diagnosticDetail = "ERROR: Server diagnostic status is unavailable. Verify the server task scheduler is running [cc.exe --serverDiagnostics] as administrator every 15 minutes.";
                     return false;
                 }
                 var status = JsonConvert.DeserializeObject<ServerDiagnosticsStatusModel>(json);
                 if (status == null) {
                     diagnosticDetail = "ERROR: Server diagnostic status is not valid (deserialization returned null).";
+                    return false;
+                }
+                //
+                // -- an old result means the scheduled task has stopped, so the checks below cannot be trusted
+                string ageError = ServerDiagnosticsAge.getError(status.lastCheckDate, DateTime.Now);
+                if (!string.IsNullOrEmpty(ageError)) {
+                    diagnosticDetail = ageError;
                     return false;
                 }
                 if (status.driveSpaceValid) {
@@ -385,6 +392,19 @@ namespace Contensive.Addons.Status {
                 } else {
                     diagnosticDetail += $"{Environment.NewLine}{status.domainBindingsErrorMessage}";
                     return false;
+                }
+                if (status.iisValid) {
+                    diagnosticDetail += $"{Environment.NewLine}ok, IIS configuration check passed.";
+                } else {
+                    diagnosticDetail += $"{Environment.NewLine}IIS configuration: {status.iisErrorMessage}";
+                    return false;
+                }
+                if (status.iisWarnings?.Count > 0) {
+                    foreach (string iisWarning in status.iisWarnings) {
+                        diagnosticDetail += $"{Environment.NewLine}warning, IIS configuration: {iisWarning}";
+                        warningsList.Add($"IIS configuration: {iisWarning}");
+                    }
+                    genericWarningsList.Add("IIS configuration could be improved.");
                 }
                 if (!status.windowsUpdateCheckSuccessful) {
                     diagnosticDetail += $"{Environment.NewLine}warning, Windows update check failed: {status.windowsUpdateErrorMessage}";

@@ -57,6 +57,8 @@ namespace Contensive.IisUtil {
                         return CmdVerifyCdnVdir(args);
                     case "verify-preload":
                         return CmdVerifyPreload(args);
+                    case "audit-site":
+                        return CmdAuditSite(args);
                     case "is-preload-installed":
                         return CmdIsPreloadInstalled();
                     case "install-preload":
@@ -91,6 +93,7 @@ namespace Contensive.IisUtil {
             Console.WriteLine("  is-valid-binding --name <appName> --domain <domain>");
             Console.WriteLine("  verify-cdn-vdir --name <appName> --cdn-prefix <prefix> --physical-path <path>");
             Console.WriteLine("  verify-preload --name <appName> --domain <domain>");
+            Console.WriteLine("  audit-site --name <appName> --path <appPath> [--files-url <url> --files-path <path>] [--framework]");
             Console.WriteLine("  is-preload-installed");
             Console.WriteLine("  install-preload");
             Console.WriteLine("  sync-ip-blocks --name <siteName> --ip <addr> [--ip <addr> ...]");
@@ -431,6 +434,47 @@ namespace Contensive.IisUtil {
             RunAppCmdOrThrow(PreloadSettings.getSectionArguments(appName, domain, currentSection));
             Console.WriteLine($"Verified preload of [{domain}] on site [{appName}]");
             return 0;
+        }
+        //
+        // ====================================================================================================
+        // audit-site --name <appName> --path <appPath> [--files-url <url> --files-path <path>] [--framework]
+        // Read only. Writes one line per problem, starting with error| or warning|. Exit code 0 even if there are problems.
+        // ====================================================================================================
+        //
+        static int CmdAuditSite(string[] args) {
+            string appName = GetArg(args, "--name");
+            string path = GetArg(args, "--path");
+            if (string.IsNullOrEmpty(appName) || string.IsNullOrEmpty(path)) {
+                Console.Error.WriteLine("audit-site requires --name, --path");
+                return 1;
+            }
+            // fail if the iis configuration cannot be read at all, so it is not reported as a missing site
+            RunAppCmdOrThrow("list config -section:system.webServer/globalModules");
+            var input = new SiteAuditInput {
+                siteName = appName,
+                isFramework = HasFlag(args, "--framework"),
+                appPath = path,
+                filesUrl = GetArg(args, "--files-url") ?? "",
+                filesPath = GetArg(args, "--files-path") ?? "",
+                appPoolXml = ReadAppCmdXml($"list apppool /name:\"{appName}\" /xml /config:*"),
+                siteXml = ReadAppCmdXml($"list site /name:\"{appName}\" /xml /config:*"),
+                preloadXml = ReadAppCmdXml(PreloadSettings.getListSectionArguments(appName)),
+                dynamicIpXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/security/dynamicIpSecurity"),
+                directoryBrowseXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/directoryBrowse"),
+                rewriteXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/rewrite/rules")
+            };
+            foreach (string line in SiteAudit.audit(input)) {
+                Console.WriteLine(line);
+            }
+            return 0;
+        }
+        //
+        /// <summary>
+        /// Return the output of a read command, or empty if it fails. SiteAudit reports what is missing.
+        /// </summary>
+        static string ReadAppCmdXml(string arguments) {
+            var (exitCode, stdout, _) = RunAppCmd(arguments);
+            return exitCode == 0 ? stdout : "";
         }
         //
         // ====================================================================================================

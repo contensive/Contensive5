@@ -1211,6 +1211,35 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Compare this application's IIS site to the expected configuration in patterns/iis-configuration.md.
+        /// Read only. Requires admin privileges, so it cannot run in the website process.
+        /// </summary>
+        /// <param name="errors">problems that stop the site, or are likely to</param>
+        /// <param name="warnings">settings that are not as expected</param>
+        public void auditSite(out List<string> errors, out List<string> warnings) {
+            const string errorPrefix = "error|";
+            const string warningPrefix = "warning|";
+            errors = new List<string>();
+            warnings = new List<string>();
+            if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows)) { return; }
+            string appPath = core.appConfig.effectiveAppPath;
+            // -- detect framework vs core the same way the build does
+            string arguments = $"audit-site --name \"{core.appConfig.name}\" --path \"{appPath.TrimEnd('\\')}\"";
+            if (System.IO.File.Exists(System.IO.Path.Combine(appPath, "default.aspx"))) { arguments += " --framework"; }
+            string filesUrl = core.appConfig.cdnFileUrl;
+            if (!string.IsNullOrEmpty(filesUrl) && filesUrl.IndexOf("://", StringComparison.InvariantCulture) < 0) {
+                arguments += $" --files-url \"{filesUrl}\" --files-path \"{core.appConfig.localFilesPath.TrimEnd('\\')}\"";
+            }
+            var (exitCode, stdout, stderr) = startIisUtil(arguments);
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            foreach (string line in stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+                if (line.StartsWith(errorPrefix, StringComparison.Ordinal)) { errors.Add(line.Substring(errorPrefix.Length)); }
+                if (line.StartsWith(warningPrefix, StringComparison.Ordinal)) { warnings.Add(line.Substring(warningPrefix.Length)); }
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Install the IIS Application Initialization feature (Web-AppInit). Requires admin privileges.
         /// IIS may restart its worker processes. Returns a message for the user.
         /// </summary>
