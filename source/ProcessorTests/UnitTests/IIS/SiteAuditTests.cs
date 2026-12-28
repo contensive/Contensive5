@@ -21,7 +21,10 @@ public class SiteAuditTests {
         preloadXml = "<system.webServer><applicationInitialization doAppInitAfterRestart=\"true\"><add initializationPage=\"/\" hostName=\"www.site1.com\" /></applicationInitialization></system.webServer>",
         dynamicIpXml = "<system.webServer><security><dynamicIpSecurity denyAction=\"AbortRequest\"><denyByConcurrentRequests enabled=\"true\" /><denyByRequestRate enabled=\"true\" /></dynamicIpSecurity></security></system.webServer>",
         directoryBrowseXml = "<system.webServer><directoryBrowse enabled=\"false\" /></system.webServer>",
-        rewriteXml = "<system.webServer><rewrite><rules><rule name=\"BlockPathTraversal\" stopProcessing=\"true\" /><rule name=\"forward http to https\" enabled=\"true\"><conditions><add input=\"{HTTP_USER_AGENT}\" pattern=\"^IIS Application Initialization (Preload|Warmup)$\" negate=\"true\" /></conditions></rule></rules></rewrite></system.webServer>"
+        rewriteXml = "<system.webServer><rewrite><rules><rule name=\"BlockPathTraversal\" stopProcessing=\"true\" /><rule name=\"forward http to https\" enabled=\"true\"><conditions><add input=\"{HTTP_USER_AGENT}\" pattern=\"^IIS Application Initialization (Preload|Warmup)$\" negate=\"true\" /></conditions></rule></rules></rewrite></system.webServer>",
+        compilationXml = "<system.web><compilation debug=\"false\" batch=\"false\" /></system.web>",
+        customErrorsXml = "<system.web><customErrors mode=\"RemoteOnly\"></customErrors></system.web>",
+        httpErrorsXml = "<system.webServer><httpErrors errorMode=\"DetailedLocalOnly\"><error statusCode=\"404\" path=\"404.htm\" /></httpErrors></system.webServer>"
     };
     //
     private static void assertOnly(SiteAuditInput input, string prefix, string text) {
@@ -117,6 +120,31 @@ public class SiteAuditTests {
         input = goodSite();
         input.rewriteXml = "";
         assertOnly(input, "warning|", "rewrite rules could not be read");
+    }
+    //
+    [TestMethod]
+    public void webConfig_problems_areWarnings() {
+        SiteAuditInput input = goodSite();
+        input.compilationXml = input.compilationXml.Replace("debug=\"false\"", "debug=\"true\"");
+        assertOnly(input, "warning|", "compilation debug is [true]");
+        input = goodSite();
+        input.customErrorsXml = input.customErrorsXml.Replace("RemoteOnly", "Off");
+        assertOnly(input, "warning|", "customErrors mode is [Off]");
+        input = goodSite();
+        input.httpErrorsXml = input.httpErrorsXml.Replace("DetailedLocalOnly", "Detailed");
+        assertOnly(input, "warning|", "errorMode is [Detailed]");
+        input = goodSite();
+        input.httpErrorsXml = "";
+        assertOnly(input, "warning|", "could not be read");
+    }
+    //
+    [TestMethod]
+    public void webConfig_missingValues_areTheCorrectDefaults() {
+        SiteAuditInput input = goodSite();
+        input.compilationXml = "<system.web><compilation /></system.web>";
+        input.customErrorsXml = "<system.web><customErrors /></system.web>";
+        input.httpErrorsXml = "<system.webServer><httpErrors /></system.webServer>";
+        Assert.AreEqual(0, SiteAudit.audit(input).Count);
     }
     //
     [TestMethod]

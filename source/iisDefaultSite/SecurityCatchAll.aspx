@@ -6,6 +6,9 @@
     // and returns 403 for blocked IPs or 404 for clean unmatched requests.
     //
     void Page_Load() {
+        //
+        // -- keep the content created here for 401, 403, 404, etc. Without this, IIS replaces it with its own error page
+        Response.TrySkipIisCustomErrors = true;
         try {
             //
             // -- skip root path (let default.aspx handle it).

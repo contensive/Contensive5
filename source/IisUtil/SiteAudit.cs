@@ -25,6 +25,9 @@ namespace Contensive.IisUtil {
         public string dynamicIpXml { get; set; } = "";
         public string directoryBrowseXml { get; set; } = "";
         public string rewriteXml { get; set; } = "";
+        public string compilationXml { get; set; } = "";
+        public string customErrorsXml { get; set; } = "";
+        public string httpErrorsXml { get; set; } = "";
     }
     //
     /// <summary>
@@ -51,7 +54,10 @@ namespace Contensive.IisUtil {
             // nothing else can be read if the site does not exist
             if (find(input.siteXml, "SITE") == null) { return result; }
             auditSecurity(input, result);
-            if (input.isFramework) { auditRewrite(input, result); }
+            if (input.isFramework) {
+                auditRewrite(input, result);
+                auditWebConfig(input, result);
+            }
             return result;
         }
         //
@@ -192,6 +198,28 @@ namespace Contensive.IisUtil {
             bool skipsPreload = https.Descendants("add").Any(x => attr(x, "pattern").IndexOf("IIS Application Initialization", StringComparison.OrdinalIgnoreCase) >= 0);
             if (preloadUsed && !skipsPreload) {
                 result.Add($"{warningPrefix}WebRewrite.config rule [forward http to https] redirects the IIS preload request, so the home page is not loaded at startup. Copy the condition from WebRewrite-Sample.config");
+            }
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Settings from the site's Web.config. appcmd leaves out a value that is the IIS default, and these defaults are all correct.
+        /// </summary>
+        private static void auditWebConfig(SiteAuditInput input, List<string> result) {
+            XElement compilation = find(input.compilationXml, "compilation");
+            XElement customErrors = find(input.customErrorsXml, "customErrors");
+            XElement httpErrors = find(input.httpErrorsXml, "httpErrors");
+            if (compilation == null || customErrors == null || httpErrors == null) {
+                result.Add($"{warningPrefix}Web.config settings (compilation, customErrors, httpErrors) could not be read");
+            }
+            if (attr(compilation, "debug").Equals("true", StringComparison.OrdinalIgnoreCase)) {
+                result.Add($"{warningPrefix}Web.config compilation debug is [true], expected [false]");
+            }
+            if (attr(customErrors, "mode").Equals("Off", StringComparison.OrdinalIgnoreCase)) {
+                result.Add($"{warningPrefix}Web.config customErrors mode is [Off], so visitors can see error details, expected [RemoteOnly]");
+            }
+            if (attr(httpErrors, "errorMode").Equals("Detailed", StringComparison.OrdinalIgnoreCase)) {
+                result.Add($"{warningPrefix}Web.config httpErrors errorMode is [Detailed], so visitors can see error details, expected [DetailedLocalOnly]");
             }
         }
         //

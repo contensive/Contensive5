@@ -461,7 +461,10 @@ namespace Contensive.IisUtil {
                 preloadXml = ReadAppCmdXml(PreloadSettings.getListSectionArguments(appName)),
                 dynamicIpXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/security/dynamicIpSecurity"),
                 directoryBrowseXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/directoryBrowse"),
-                rewriteXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/rewrite/rules")
+                rewriteXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/rewrite/rules"),
+                compilationXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/compilation"),
+                customErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/customErrors"),
+                httpErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/httpErrors")
             };
             foreach (string line in SiteAudit.audit(input)) {
                 Console.WriteLine(line);

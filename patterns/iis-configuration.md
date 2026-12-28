@@ -93,32 +93,24 @@ See [IIS Dynamic IP Restrictions](../plans/implemented/security-iis-dynamic-ip-r
 
 ## Web.config (framework sites)
 
-`Web.config` is replaced on every upgrade, so local changes are lost. Site settings go in `WebAppSettings.config` and `WebRewrite.config`. These values are not checked, because the upgrade resets them.
+`Web.config` is replaced on every upgrade, so local changes are lost. Site settings go in `WebAppSettings.config` and `WebRewrite.config`.
 
-| Setting | Shipped value |
-|---|---|
-| Default document | default.aspx |
-| Request filtering | Only listed file extensions are served, `Server` header removed, uploads up to 1 GB |
-| Response headers | `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` 1 year with subdomains, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Powered-By` removed |
-| Compression | Static and dynamic on |
+| Setting | Shipped value | Checked |
+|---|---|---|
+| `compilation debug` | false. `true` is for developers: pages run without optimization, and a stuck request is never stopped | Warning |
+| `compilation batch` | false, so the first request compiles only the page it needs | No |
+| `customErrors mode` | RemoteOnly. Visitors get a general page, details show only when browsing on the server itself | Warning if Off |
+| `httpErrors errorMode` | DetailedLocalOnly, for the same reason | Warning if Detailed |
+| Default document | default.aspx | No |
+| Request filtering | Only listed file extensions are served, `Server` header removed, uploads up to 1 GB | No |
+| Response headers | `X-Content-Type-Options: nosniff`, `Strict-Transport-Security` 1 year with subdomains, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Powered-By` removed | No |
+| Compression | Static and dynamic on | No |
+
+`default.aspx` and `SecurityCatchAll.aspx` set `Response.TrySkipIisCustomErrors`. Without it, IIS replaces Contensive's own 401, 403 and 404 content with the general IIS page. Any other page that returns its own error content has to set it too.
 
 ## Defaults to change
 
 These are set today, but are not what we want. They are recommendations and are not in the automatic check yet. Change the default first and then add the check, or every site will warn about a value that we ship.
-
-### Error details shown to visitors
-
-Shipped: `<customErrors mode="Off" />` and `<httpErrors errorMode="Detailed" />`. A visitor who causes an unhandled error can see the exception, stack trace and file paths.
-
-Recommended: `customErrors mode="RemoteOnly"` and `httpErrors errorMode="DetailedLocalOnly"`. Visitors get a general page. Someone browsing on the server itself still sees the details, and errors are still logged.
-
-Do first: Contensive returns its own "page not found" content with status 404 and does not set `Response.TrySkipIisCustomErrors`. Once `httpErrors` is not `Detailed`, IIS can replace that content with its own 404 page. Set `TrySkipIisCustomErrors` where the status is set, and test the 404, 401 and 403 pages from another computer.
-
-### debug="true"
-
-Shipped: `<compilation debug="true" ...>`. This is a setting for developers. ASP.NET compiles `.aspx` pages without optimization, uses more memory, and ignores `executionTimeout`, so a stuck request is never stopped. It does not affect the Contensive DLLs, which are already compiled.
-
-Recommended: `debug="false"`. The shipped `executionTimeout` of 3600 seconds then takes effect, so a request running over an hour would be stopped.
 
 ### Folder access
 
