@@ -42,7 +42,7 @@ The app pool has the same name as the site and the application.
 | Setting | Framework site | .NET Core site | Set by | Checked |
 |---|---|---|---|---|
 | State | Started | Started | IIS | Error |
-| .NET CLR version | v4.0 | No Managed Code | `cc -nf`, `cc -n` | Error |
+| .NET CLR version | v4.0 | No Managed Code | `cc -nf`, `cc -n` | Error, or warning for .NET Core |
 | Enable 32-Bit Applications | True | False | `cc -nf`, `cc -n` | Error |
 | Managed pipeline mode | Integrated | Integrated | `cc -nf`, `cc -n` | Error |
 | Start Automatically | True | True | IIS default | Warning |
@@ -118,7 +118,7 @@ Checked: warning. `cc -nf` and `cc -n` limit the folders of a new site. Existing
 | Administrators | Full | Full | Full | Full | Full |
 | The site's app pool account, `IIS AppPool\<site>` by default | Modify | Modify | Modify | Modify | Modify |
 | IUSR (IIS, reading static files for visitors) | Read | Read | Read | None | None |
-| Everyone, Users, Authenticated Users, IIS_IUSRS | None | None | None | None | None |
+| Everyone, Users, Authenticated Users, IIS_IUSRS, Domain Users | None | None | None | None | None |
 
 The folders do not inherit access from the drive. Accounts given access by name, like a backup account, are kept. If the Contensive Task Service runs as another account, that account gets Full.
 
@@ -130,7 +130,12 @@ cc -a <site> --folderaccess limit
 cc -a <site> --folderaccess open
 ```
 
-`check` changes nothing. `open` undoes `limit`. `limit` stops before changing anything if another application uses the same folder, or if a folder is on a network share or too close to the root of a drive.
+`check` changes nothing and reads every file. The automatic check reads every folder but not the files inside, because it runs every 15 minutes.
+
+`open` undoes `limit`. Both stop before changing anything if another application uses the same folder, or if a folder is on a network share or too close to the root of a drive. `limit` also stops if:
+
+- the private or temp folder contains www or files, because visitors would lose access
+- an IIS site that runs as another account uses one of the folders, like a separate CDN site. Give that account access to the folder by name, then run `limit` again
 
 Limit one site first, then test it before the others: a page, an image, an upload, saving a page, an addon install, an addon that creates PDFs or runs Chrome, and an upgrade.
 

@@ -47,7 +47,7 @@ namespace Contensive.CLI {
             switch ((option ?? "").ToLowerInvariant()) {
                 case "":
                 case "check":
-                    List<string> problems = audit(cp);
+                    List<string> problems = audit(cp, true);
                     foreach (string problem in problems) { Console.WriteLine($"  {problem}"); }
                     if (problems.Count == 0) { Console.WriteLine("  Folder access is limited to this site."); }
                     return;
@@ -55,7 +55,9 @@ namespace Contensive.CLI {
                     limit(cp);
                     return;
                 case "open":
-                    foreach (SiteFolder folder in getFolders(cp)) {
+                    List<SiteFolder> folders = getFolders(cp);
+                    foreach (SiteFolder folder in folders) { verifySafe(cp, folder); }
+                    foreach (SiteFolder folder in folders) {
                         SiteFolderAccess.open(folder.path);
                         Console.WriteLine($"  {folder.name} [{folder.path}] is open to everyone.");
                     }
@@ -73,7 +75,9 @@ namespace Contensive.CLI {
         internal static void limit(CPClass cp) {
             List<SiteFolder> folders = getFolders(cp);
             foreach (SiteFolder folder in folders) { verifySafe(cp, folder); }
+            verifyVisitorsKeepAccess(folders);
             SecurityIdentifier siteAccount = getSiteAccount(cp);
+            verifyOtherSitesKeepAccess(cp, folders, siteAccount);
             SecurityIdentifier serviceAccount = getTaskServiceAccount();
             foreach (SiteFolder folder in folders) {
                 List<string> failures = SiteFolderAccess.limit(folder.path, siteAccount, serviceAccount, folder.isPublic);
@@ -99,6 +103,20 @@ namespace Contensive.CLI {
         //
         // ====================================================================================================
         /// <summary>
+        /// Limit access for a new site when the command stopped before the site was finished, so its folders are not left open without a message.
+        /// </summary>
+        internal static void limitUnfinishedSite(string appName) {
+            try {
+                using var cp = new CPClass(appName);
+                limit(cp);
+            } catch (Exception ex) {
+                Console.WriteLine($"\nWARNING: the site was not finished, and its folders are open to everyone. {ex.Message}");
+                Console.WriteLine($"When the site is finished, run cc -a {appName} --folderaccess limit. If you do not need the site, delete its folders.");
+            }
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
         /// Return true if the www folder is already limited
         /// </summary>
         internal static bool isLimited(CPClass cp) {
@@ -109,7 +127,9 @@ namespace Contensive.CLI {
         /// <summary>
         /// Return a message for each problem with the folders of this application. Changes nothing.
         /// </summary>
-        internal static List<string> audit(CPClass cp) {
+        /// <param name="cp"></param>
+        /// <param name="includeFiles">true to check every file, false to check only folders because serverdiagnostic runs every 15 minutes</param>
+        internal static List<string> audit(CPClass cp, bool includeFiles) {
             var result = new List<string>();
             var openFolders = new List<string>();
             var openAccounts = new List<string>();
@@ -119,6 +139,15 @@ namespace Contensive.CLI {
                 if (accounts.Count > 0) {
                     openFolders.Add(folder.name);
                     openAccounts.AddRange(accounts);
+                } else {
+                    var failures = new List<string>();
+                    List<string> openChildren = SiteFolderAccess.getOpenChildren(folder.path, folder.isPublic, includeFiles, failures);
+                    if (openChildren.Count > 0) {
+                        result.Add($"{openChildren.Count} item(s) inside the {folder.name} folder have more access than they should. The first is {openChildren[0]}. Run cc -a {cp.core.appConfig.name} --folderaccess limit");
+                    }
+                    if (failures.Count > 0) {
+                        result.Add($"{failures.Count} item(s) inside the {folder.name} folder could not be checked. The first is {failures[0]}");
+                    }
                 }
                 if (!SiteFolderAccess.canModify(folder.path, siteAccount)) {
                     result.Add($"the site's app pool account cannot change files in the {folder.name} folder. Run cc -a {cp.core.appConfig.name} --folderaccess limit");
@@ -161,6 +190,34 @@ namespace Contensive.CLI {
                         throw new InvalidOperationException($"The {folder.name} folder [{folder.path}] was not changed because application [{kvp.Key}] also uses it.");
                     }
                 }
+            }
+        }
+        //
+        /// <summary>
+        /// Throw if a private folder contains a public one, because visitors would lose access to the public one
+        /// </summary>
+        private static void verifyVisitorsKeepAccess(List<SiteFolder> folders) {
+            foreach (SiteFolder folder in folders.Where(x => !x.isPublic)) {
+                SiteFolder inside = folders.FirstOrDefault(x => x.isPublic && SiteFolderPath.contains(folder.path, x.path));
+                if (inside != null) {
+                    throw new InvalidOperationException($"Nothing was changed because the {folder.name} folder [{folder.path}] contains the {inside.name} folder [{inside.path}], which visitors need.");
+                }
+            }
+        }
+        //
+        /// <summary>
+        /// Throw if an IIS site that runs as another account uses one of these folders, like a separate CDN site
+        /// </summary>
+        private static void verifyOtherSitesKeepAccess(CPClass cp, List<SiteFolder> folders, SecurityIdentifier siteAccount) {
+            foreach (var (siteName, account, path) in cp.core.webServer.getIisFolders()) {
+                SiteFolder folder = folders.FirstOrDefault(x => SiteFolderPath.overlaps(x.path, path));
+                if (folder == null || !Directory.Exists(path)) { continue; }
+                SecurityIdentifier otherAccount = getSid(account);
+                if (otherAccount.Equals(siteAccount)) { continue; }
+                // -- the inner folder has the rules of both
+                string innerPath = SiteFolderPath.contains(folder.path, path) ? path : folder.path;
+                if (SiteFolderAccess.hasAccessByName(innerPath, otherAccount)) { continue; }
+                throw new InvalidOperationException($"Nothing was changed because IIS site [{siteName}] also uses the {folder.name} folder [{folder.path}] and runs as [{account}]. Give that account access to the folder by name, then try again.");
             }
         }
         //

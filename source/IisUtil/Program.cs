@@ -61,6 +61,8 @@ namespace Contensive.IisUtil {
                         return CmdAuditSite(args);
                     case "apppool-account":
                         return CmdAppPoolAccount(args);
+                    case "list-folders":
+                        return CmdListFolders();
                     case "is-preload-installed":
                         return CmdIsPreloadInstalled();
                     case "install-preload":
@@ -97,6 +99,7 @@ namespace Contensive.IisUtil {
             Console.WriteLine("  verify-preload --name <appName> --domain <domain>");
             Console.WriteLine("  audit-site --name <appName> --path <appPath> [--files-url <url> --files-path <path>] [--framework]");
             Console.WriteLine("  apppool-account --name <appName>");
+            Console.WriteLine("  list-folders");
             Console.WriteLine("  is-preload-installed");
             Console.WriteLine("  install-preload");
             Console.WriteLine("  sync-ip-blocks --name <siteName> --ip <addr> [--ip <addr> ...]");
@@ -453,14 +456,15 @@ namespace Contensive.IisUtil {
             }
             // fail if the iis configuration cannot be read at all, so it is not reported as a missing site
             RunAppCmdOrThrow("list config -section:system.webServer/globalModules");
+            string siteXml = ReadAppCmdXml($"list site /name:\"{appName}\" /xml /config:*");
             var input = new SiteAuditInput {
                 siteName = appName,
                 isFramework = HasFlag(args, "--framework"),
                 appPath = path,
                 filesUrl = GetArg(args, "--files-url") ?? "",
                 filesPath = GetArg(args, "--files-path") ?? "",
-                appPoolXml = ReadAppCmdXml($"list apppool /name:\"{appName}\" /xml /config:*"),
-                siteXml = ReadAppCmdXml($"list site /name:\"{appName}\" /xml /config:*"),
+                appPoolXml = ReadAppCmdXml($"list apppool /name:\"{SiteAudit.getRootAppPool(siteXml, appName)}\" /xml /config:*"),
+                siteXml = siteXml,
                 preloadXml = ReadAppCmdXml(PreloadSettings.getListSectionArguments(appName)),
                 dynamicIpXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/security/dynamicIpSecurity"),
                 directoryBrowseXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/directoryBrowse"),
@@ -496,26 +500,22 @@ namespace Contensive.IisUtil {
             }
             string poolName = RunAppCmdOrThrow($"list app /app.name:\"{appName}/\" /text:applicationPool");
             string identityType = RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.identityType");
-            switch (identityType.ToLowerInvariant()) {
-                case "applicationpoolidentity":
-                    Console.WriteLine($@"IIS AppPool\{poolName}");
-                    return 0;
-                case "networkservice":
-                    Console.WriteLine(@"NT AUTHORITY\NETWORK SERVICE");
-                    return 0;
-                case "localservice":
-                    Console.WriteLine(@"NT AUTHORITY\LOCAL SERVICE");
-                    return 0;
-                case "localsystem":
-                    Console.WriteLine(@"NT AUTHORITY\SYSTEM");
-                    return 0;
-                case "specificuser":
-                    Console.WriteLine(RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.userName"));
-                    return 0;
-                default:
-                    Console.Error.WriteLine($"App pool [{poolName}] has an unknown identity type [{identityType}]");
-                    return 2;
-            }
+            string userName = identityType.Equals("SpecificUser", StringComparison.OrdinalIgnoreCase)
+                ? RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.userName")
+                : "";
+            Console.WriteLine(IisFolders.getAccount(poolName, identityType, userName));
+            return 0;
+        }
+        //
+        // ====================================================================================================
+        // list-folders
+        // Read only. Writes one line per folder used by any IIS site, site|account|path
+        // ====================================================================================================
+        //
+        static int CmdListFolders() {
+            List<string> folders = IisFolders.list(RunAppCmdOrThrow("list vdir /xml"), RunAppCmdOrThrow("list app /xml"), RunAppCmdOrThrow("list apppool /xml /config:*"));
+            foreach (string line in folders) { Console.WriteLine(line); }
+            return 0;
         }
         //
         // ====================================================================================================

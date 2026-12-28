@@ -97,6 +97,83 @@ public class SiteFolderAccessTests {
     }
     //
     [TestMethod]
+    [DataRow("S-1-5-21-1-2-3-513")]
+    [DataRow("S-1-5-21-1-2-3-514")]
+    [DataRow("S-1-5-21-1-2-3-515")]
+    public void limit_removesDomainGroups(string sid) {
+        SiteFolderAccess.limit(root, siteSid, null!, false);
+        allow(root, new SecurityIdentifier(sid), FileSystemRights.Modify);
+        Assert.AreEqual(1, SiteFolderAccess.getUnwantedAccounts(root, false).Count);
+        SiteFolderAccess.limit(root, siteSid, null!, false);
+        Assert.AreEqual(0, SiteFolderAccess.getUnwantedAccounts(root, false).Count);
+        // -- an app pool account is not in the domain group, but a domain account is
+        allow(root, new SecurityIdentifier(sid), FileSystemRights.Modify);
+        Assert.IsFalse(SiteFolderAccess.canModify(root, serviceSid));
+        Assert.IsTrue(SiteFolderAccess.canModify(root, namedSid));
+    }
+    //
+    [TestMethod]
+    public void limit_publicFolder_removesVisitorWriteAccess() {
+        SiteFolderAccess.limit(root, siteSid, null!, true);
+        allow(root, iusr, FileSystemRights.Modify);
+        Assert.AreEqual(1, SiteFolderAccess.getUnwantedAccounts(root, true).Count);
+        SiteFolderAccess.limit(root, siteSid, null!, true);
+        allow(System.IO.Path.Combine(root, "sub"), iusr, FileSystemRights.Modify, protect: true);
+        Assert.AreEqual(0, SiteFolderAccess.getUnwantedAccounts(root, true).Count);
+        Assert.AreEqual(2, SiteFolderAccess.getOpenChildren(root, true, true, new List<string>()).Count);
+        //
+        SiteFolderAccess.limit(root, siteSid, null!, true);
+        Assert.AreEqual(0, SiteFolderAccess.getOpenChildren(root, true, true, new List<string>()).Count);
+        Assert.IsTrue(rightsOf(fileSecurity(), iusr).HasFlag(FileSystemRights.Read));
+        Assert.IsFalse(rightsOf(fileSecurity(), iusr).HasFlag(FileSystemRights.Write));
+    }
+    //
+    [TestMethod]
+    public void openChildren_areFound() {
+        var failures = new List<string>();
+        SiteFolderAccess.limit(root, siteSid, null!, false);
+        Assert.AreEqual(0, SiteFolderAccess.getOpenChildren(root, false, true, failures).Count);
+        // -- a file open on its own is found only when files are included
+        var file = new System.IO.FileInfo(System.IO.Path.Combine(root, "sub", "a.txt"));
+        FileSecurity security = file.GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(everyone, FileSystemRights.Read, AccessControlType.Allow));
+        file.SetAccessControl(security);
+        Assert.AreEqual(0, SiteFolderAccess.getOpenChildren(root, false, false, failures).Count);
+        CollectionAssert.AreEqual(new List<string> { file.FullName }, SiteFolderAccess.getOpenChildren(root, false, true, failures));
+        // -- an open folder is always found
+        allow(System.IO.Path.Combine(root, "sub"), everyone, FileSystemRights.Read);
+        Assert.AreEqual(1, SiteFolderAccess.getOpenChildren(root, false, false, failures).Count);
+        //
+        SiteFolderAccess.limit(root, siteSid, null!, false);
+        Assert.AreEqual(0, SiteFolderAccess.getOpenChildren(root, false, true, failures).Count);
+        Assert.AreEqual(0, failures.Count, string.Join("; ", failures));
+    }
+    //
+    [TestMethod]
+    public void movedFile_keepsOldAccess_untilLimited() {
+        string openFolder = $"{root}-open";
+        System.IO.Directory.CreateDirectory(openFolder);
+        try {
+            allow(openFolder, everyone, FileSystemRights.FullControl);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(openFolder, "b.txt"), "b");
+            SiteFolderAccess.limit(root, siteSid, null!, false);
+            System.IO.File.Move(System.IO.Path.Combine(openFolder, "b.txt"), System.IO.Path.Combine(root, "b.txt"));
+            Assert.AreEqual(1, SiteFolderAccess.getOpenChildren(root, false, true, new List<string>()).Count);
+            SiteFolderAccess.limit(root, siteSid, null!, false);
+            Assert.AreEqual(0, SiteFolderAccess.getOpenChildren(root, false, true, new List<string>()).Count);
+        } finally {
+            System.IO.Directory.Delete(openFolder, true);
+        }
+    }
+    //
+    [TestMethod]
+    public void hasAccessByName_ignoresGroups() {
+        Assert.IsFalse(SiteFolderAccess.hasAccessByName(root, namedSid));
+        allow(root, namedSid, FileSystemRights.Read);
+        Assert.IsTrue(SiteFolderAccess.hasAccessByName(root, namedSid));
+    }
+    //
+    [TestMethod]
     public void limit_canBeRepeated() {
         SiteFolderAccess.limit(root, siteSid, null!, true);
         int count = folderSecurity().GetAccessRules(true, true, typeof(SecurityIdentifier)).Count;
@@ -120,6 +197,14 @@ public class SiteFolderAccessTests {
     [DataRow(@"C:\Windows\System32\site", false)]
     public void path_isSafe(string path, bool expected) {
         Assert.AreEqual(expected, SiteFolderPath.isSafe(path, out _));
+    }
+    //
+    [TestMethod]
+    [DataRow(@"D:\inetpub\site1\", @"D:\inetpub\site1\files\", true)]
+    [DataRow(@"D:\inetpub\site1\files\", @"D:\inetpub\site1\files", true)]
+    [DataRow(@"D:\inetpub\site1\files\", @"D:\inetpub\site1\", false)]
+    public void path_contains(string outer, string inner, bool expected) {
+        Assert.AreEqual(expected, SiteFolderPath.contains(outer, inner));
     }
     //
     [TestMethod]

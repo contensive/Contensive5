@@ -62,16 +62,26 @@ namespace Contensive.IisUtil {
         }
         //
         // ====================================================================================================
+        /// <summary>
+        /// Return the app pool the site runs in, or defaultName if the site cannot be read
+        /// </summary>
+        internal static string getRootAppPool(string siteXml, string defaultName) {
+            XElement app = find(siteXml, "SITE")?.Element("site")?.Elements("application").FirstOrDefault(x => attr(x, "path") == "/");
+            return defaultTo(attr(app, "applicationPool"), defaultName);
+        }
+        //
+        // ====================================================================================================
         //
         private static void auditAppPool(SiteAuditInput input, List<string> result) {
             XElement poolState = find(input.appPoolXml, "APPPOOL");
             XElement pool = poolState?.Element("add");
             if (pool == null) {
-                result.Add($"{errorPrefix}IIS app pool [{input.siteName}] was not found");
+                result.Add($"{errorPrefix}IIS app pool [{getRootAppPool(input.siteXml, input.siteName)}] was not found");
                 return;
             }
             expect(result, errorPrefix, "app pool state", attr(poolState, "state"), "Started");
-            expect(result, errorPrefix, "app pool .NET CLR version", attr(pool, "managedRuntimeVersion"), input.isFramework ? "v4.0" : "");
+            // .NET Core does not use the CLR version, so a wrong value does not stop the site
+            expect(result, input.isFramework ? errorPrefix : warningPrefix, "app pool .NET CLR version", attr(pool, "managedRuntimeVersion"), input.isFramework ? "v4.0" : "");
             expect(result, errorPrefix, "app pool Enable 32-Bit Applications", attr(pool, "enable32BitAppOnWin64"), input.isFramework ? "true" : "false");
             expect(result, errorPrefix, "app pool pipeline mode", attr(pool, "managedPipelineMode"), "Integrated");
             expect(result, warningPrefix, "app pool Start Automatically", attr(pool, "autoStart"), "true");
@@ -111,8 +121,9 @@ namespace Contensive.IisUtil {
             //
             auditFolder(result, app, "/", input.appPath, "site folder");
             // .NET Core sites serve their files without a virtual directory
-            string filesUrl = input.filesUrl.TrimEnd('/');
-            if (input.isFramework && filesUrl.Length > 0) {
+            // same path that iisutil verify-cdn-vdir creates, however the url is typed
+            string filesUrl = $"/{string.Join("/", input.filesUrl.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))}";
+            if (input.isFramework && filesUrl.Length > 1) {
                 auditFolder(result, app, filesUrl, input.filesPath, "files virtual directory");
             }
             if (input.isFramework) { auditPreload(input, result, app, bindings); }

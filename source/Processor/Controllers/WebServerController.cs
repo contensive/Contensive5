@@ -1250,6 +1250,21 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Return the folders used by every IIS site on this server, and the Windows account that uses each. Requires admin privileges.
+        /// </summary>
+        public List<(string siteName, string account, string path)> getIisFolders() {
+            var (exitCode, stdout, stderr) = startIisUtil("list-folders");
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            var result = new List<(string siteName, string account, string path)>();
+            foreach (string line in stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+                string[] parts = line.Split('|');
+                if (parts.Length == 3) { result.Add((parts[0], parts[1], parts[2])); }
+            }
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Install the IIS Application Initialization feature (Web-AppInit). Requires admin privileges.
         /// IIS may restart its worker processes. Returns a message for the user.
         /// </summary>

@@ -180,7 +180,7 @@ namespace Contensive.CLI {
                         //
                         // -- check the permissions of this site's folders, reported with the IIS warnings
                         try {
-                            status.iisWarnings.AddRange(FolderAccessCmd.audit(cp));
+                            status.iisWarnings.AddRange(FolderAccessCmd.audit(cp, false));
                         } catch (Exception ex) {
                             status.iisWarnings.Add($"Failed to check folder access: {ex.Message}");
                             log(logWriter, $"  ERROR in folder access check: {ex.Message}");

@@ -35,6 +35,9 @@ namespace Contensive.CLI.Controllers {
         private const InheritanceFlags inheritToAll = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
         private const int genericAll = 0x10000000;
         //
+        /// <summary>all a visitor needs. The last two are generic read and generic execute</summary>
+        private const int visitorRights = (int)(FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize) | unchecked((int)0x80000000) | 0x20000000;
+        //
         // ====================================================================================================
         /// <summary>
         /// Limit the folder to SYSTEM, Administrators, the site's own account, and any account given access by name.
@@ -54,7 +57,7 @@ namespace Contensive.CLI.Controllers {
             // -- keep accounts given access by name, like a backup or deployment account
             foreach (FileSystemAccessRule rule in current.GetAccessRules(true, true, typeof(SecurityIdentifier))) {
                 var sid = (SecurityIdentifier)rule.IdentityReference;
-                if (isUnwanted(sid, isPublic)) { continue; }
+                if (isUnwanted(rule, isPublic)) { continue; }
                 // -- the factory accepts generic rights, the FileSystemAccessRule constructor does not
                 security.AddAccessRule((FileSystemAccessRule)security.AccessRuleFactory(sid, getMask(rule), false, rule.InheritanceFlags, rule.PropagationFlags, rule.AccessControlType));
             }
@@ -86,15 +89,68 @@ namespace Contensive.CLI.Controllers {
         //
         // ====================================================================================================
         /// <summary>
-        /// Return the names of broad groups that can use this folder. Empty if access is limited.
+        /// Return the names of accounts with more access to this folder than they should have. Empty if access is limited.
+        /// Checks the folder itself, see getOpenChildren for the items inside.
         /// </summary>
         internal static List<string> getUnwantedAccounts(string path, bool isPublic) {
             return getAllowRules(path)
+                .Where(rule => isUnwanted(rule, isPublic))
                 .Select(rule => (SecurityIdentifier)rule.IdentityReference)
-                .Where(sid => isUnwanted(sid, isPublic))
                 .Distinct()
                 .Select(getAccountName)
                 .ToList();
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Return the items inside a limited folder that are still open, because they have their own permissions or were moved here.
+        /// </summary>
+        /// <param name="path"></param>
+        /// <param name="isPublic"></param>
+        /// <param name="includeFiles">false to check only the subfolders, which is much faster on a large site</param>
+        /// <param name="failures">items that could not be read</param>
+        internal static List<string> getOpenChildren(string path, bool isPublic, bool includeFiles, List<string> failures) {
+            var result = new List<string>();
+            var pending = new Stack<DirectoryInfo>();
+            pending.Push(new DirectoryInfo(path));
+            while (pending.Count > 0) {
+                DirectoryInfo folder = pending.Pop();
+                FileSystemInfo[] children;
+                try {
+                    children = includeFiles ? folder.GetFileSystemInfos() : folder.GetDirectories();
+                } catch (Exception ex) {
+                    failures.Add($"{folder.FullName}: {ex.Message}");
+                    continue;
+                }
+                foreach (FileSystemInfo child in children) {
+                    // -- a link can point outside the site
+                    if ((child.Attributes & FileAttributes.ReparsePoint) != 0) { continue; }
+                    try {
+                        FileSystemSecurity security = child is DirectoryInfo childFolder
+                            ? childFolder.GetAccessControl(AccessControlSections.Access)
+                            : (FileSystemSecurity)((FileInfo)child).GetAccessControl(AccessControlSections.Access);
+                        // -- include inherited rules, a file moved here keeps the ones from its old folder
+                        if (getAllowRules(security).Any(rule => isUnwanted(rule, isPublic))) { result.Add(child.FullName); }
+                    } catch (FileNotFoundException) {
+                        // -- deleted since the list was read, normal in temp
+                        continue;
+                    } catch (DirectoryNotFoundException) {
+                        continue;
+                    } catch (Exception ex) {
+                        failures.Add($"{child.FullName}: {ex.Message}");
+                    }
+                    if (child is DirectoryInfo nextFolder) { pending.Push(nextFolder); }
+                }
+            }
+            return result;
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Return true if limit would leave this account its access, because it was given by name
+        /// </summary>
+        internal static bool hasAccessByName(string path, SecurityIdentifier account) {
+            return account.Equals(systemSid) || getAllowRules(path).Any(rule => rule.IdentityReference.Equals(account));
         }
         //
         // ====================================================================================================
@@ -105,7 +161,9 @@ namespace Contensive.CLI.Controllers {
             int mask = 0;
             foreach (FileSystemAccessRule rule in getAllowRules(path)) {
                 var sid = (SecurityIdentifier)rule.IdentityReference;
-                if (sid.Equals(siteAccount) || broadSids.Contains(sid)) { mask |= getMask(rule); }
+                // -- a domain group includes only the accounts of that domain, not an app pool account
+                bool isMember = isBroad(sid) && (sid.AccountDomainSid == null || sid.AccountDomainSid.Equals(siteAccount.AccountDomainSid));
+                if (sid.Equals(siteAccount) || isMember) { mask |= getMask(rule); }
             }
             return (mask & genericAll) != 0 || (mask & (int)FileSystemRights.Modify) == (int)FileSystemRights.Modify;
         }
@@ -115,8 +173,11 @@ namespace Contensive.CLI.Controllers {
         // ====================================================================================================
         //
         private static List<FileSystemAccessRule> getAllowRules(string path) {
-            return new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access)
-                .GetAccessRules(true, true, typeof(SecurityIdentifier))
+            return getAllowRules(new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access));
+        }
+        //
+        private static List<FileSystemAccessRule> getAllowRules(FileSystemSecurity security) {
+            return security.GetAccessRules(true, true, typeof(SecurityIdentifier))
                 .Cast<FileSystemAccessRule>()
                 .Where(rule => rule.AccessControlType == AccessControlType.Allow)
                 .ToList();
@@ -126,8 +187,22 @@ namespace Contensive.CLI.Controllers {
             return (int)rule.FileSystemRights;
         }
         //
-        private static bool isUnwanted(SecurityIdentifier sid, bool isPublic) {
-            return broadSids.Contains(sid) || (!isPublic && sid.Equals(anonymousVisitorSid));
+        /// <summary>
+        /// Return true for a group that includes accounts with no reason to use the site's folders
+        /// </summary>
+        private static bool isBroad(SecurityIdentifier sid) {
+            if (broadSids.Contains(sid)) { return true; }
+            // -- Domain Users, Domain Guests, Domain Computers of any domain
+            return sid.IsAccountSid() && (sid.Value.EndsWith("-513", StringComparison.Ordinal) || sid.Value.EndsWith("-514", StringComparison.Ordinal) || sid.Value.EndsWith("-515", StringComparison.Ordinal));
+        }
+        //
+        private static bool isUnwanted(FileSystemAccessRule rule, bool isPublic) {
+            var sid = (SecurityIdentifier)rule.IdentityReference;
+            if (isBroad(sid)) { return true; }
+            if (!sid.Equals(anonymousVisitorSid)) { return false; }
+            if (!isPublic) { return true; }
+            // -- visitors can read a public folder but not change it. Keep a rule that blocks them
+            return rule.AccessControlType == AccessControlType.Allow && (getMask(rule) | visitorRights) != visitorRights;
         }
         //
         private static void set(DirectorySecurity security, SecurityIdentifier sid, FileSystemRights rights) {
@@ -136,7 +211,7 @@ namespace Contensive.CLI.Controllers {
         }
         //
         /// <summary>
-        /// Files and folders inside can have their own permissions. Remove only the broad groups from those.
+        /// Files and folders inside can have their own permissions. Remove only the unwanted ones.
         /// </summary>
         private static void limitChildren(DirectoryInfo folder, bool isPublic, List<string> failures) {
             FileSystemInfo[] children;
@@ -168,15 +243,13 @@ namespace Contensive.CLI.Controllers {
         /// Return true if something was removed
         /// </summary>
         private static bool removeUnwanted(FileSystemSecurity security, bool isPublic) {
-            List<SecurityIdentifier> unwanted = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
+            List<FileSystemAccessRule> unwanted = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
                 .Cast<FileSystemAccessRule>()
-                .Select(rule => (SecurityIdentifier)rule.IdentityReference)
-                .Where(sid => isUnwanted(sid, isPublic))
-                .Distinct()
+                .Where(rule => isUnwanted(rule, isPublic))
                 .ToList();
             if (unwanted.Count == 0) { return false; }
-            foreach (SecurityIdentifier sid in unwanted) { security.PurgeAccessRules(sid); }
-            // -- the site may have used the group that was removed, so let it inherit access from the site folder
+            foreach (FileSystemAccessRule rule in unwanted) { security.RemoveAccessRuleSpecific(rule); }
+            // -- the site may have used the access that was removed, so let it inherit access from the site folder
             security.SetAccessRuleProtection(false, false);
             return true;
         }

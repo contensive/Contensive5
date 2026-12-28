@@ -38,9 +38,14 @@ namespace Contensive.CLI.Controllers {
         /// </summary>
         internal static bool overlaps(string pathA, string pathB) {
             if (string.IsNullOrEmpty(pathA) || string.IsNullOrEmpty(pathB)) { return false; }
-            string a = normalize(pathA);
-            string b = normalize(pathB);
-            return a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase);
+            return contains(pathA, pathB) || contains(pathB, pathA);
+        }
+        //
+        /// <summary>
+        /// Return true if the folders are the same, or inner is inside outer
+        /// </summary>
+        internal static bool contains(string outer, string inner) {
+            return normalize(inner).StartsWith(normalize(outer), StringComparison.OrdinalIgnoreCase);
         }
         //
         private static string normalize(string path) {

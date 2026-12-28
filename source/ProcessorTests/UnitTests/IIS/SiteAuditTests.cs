@@ -69,6 +69,38 @@ public class SiteAuditTests {
     }
     //
     [TestMethod]
+    [DataRow("site1/files/")]
+    [DataRow("site1/files")]
+    [DataRow("//site1//files//")]
+    public void filesUrl_typedDifferently_isFound(string filesUrl) {
+        SiteAuditInput input = goodSite();
+        input.filesUrl = filesUrl;
+        List<string> result = SiteAudit.audit(input);
+        Assert.AreEqual(0, result.Count, string.Join("; ", result));
+    }
+    //
+    [TestMethod]
+    public void rootAppPool_isTheOneTheSiteUses() {
+        SiteAuditInput input = goodSite();
+        Assert.AreEqual("site1", SiteAudit.getRootAppPool(input.siteXml, "x"));
+        Assert.AreEqual("x", SiteAudit.getRootAppPool("", "x"));
+        input.siteXml = input.siteXml.Replace("applicationPool=\"site1\"", "applicationPool=\"SharedPool\"");
+        Assert.AreEqual("SharedPool", SiteAudit.getRootAppPool(input.siteXml, "x"));
+        // -- the pool the site uses is missing
+        input.appPoolXml = "";
+        CollectionAssert.Contains(SiteAudit.audit(input), "error|IIS app pool [SharedPool] was not found");
+    }
+    //
+    [TestMethod]
+    public void iisFolders_listsSiteAccountAndPath() {
+        List<string> result = IisFolders.list(
+            "<appcmd><VDIR physicalPath=\"D:\\inetpub\\site1\\www\\\" path=\"/\" APP.NAME=\"site1/\" VDIR.NAME=\"site1/\" /><VDIR physicalPath=\"%SystemDrive%\\cdn\" path=\"/\" APP.NAME=\"cdn/\" VDIR.NAME=\"cdn/\" /><VDIR physicalPath=\"D:\\x\" path=\"/\" APP.NAME=\"broken/\" VDIR.NAME=\"broken/\" /></appcmd>",
+            "<appcmd><APP path=\"/\" APP.NAME=\"site1/\" APPPOOL.NAME=\"site1\" SITE.NAME=\"site1\" /><APP path=\"/\" APP.NAME=\"cdn/\" APPPOOL.NAME=\"cdnPool\" SITE.NAME=\"cdn\" /><APP path=\"/\" APP.NAME=\"broken/\" APPPOOL.NAME=\"missing\" SITE.NAME=\"broken\" /></appcmd>",
+            "<appcmd><APPPOOL APPPOOL.NAME=\"site1\"><add name=\"site1\"><processModel identityType=\"ApplicationPoolIdentity\" /></add></APPPOOL><APPPOOL APPPOOL.NAME=\"cdnPool\"><add name=\"cdnPool\"><processModel identityType=\"SpecificUser\" userName=\"server1\\cdn\" /></add></APPPOOL></appcmd>");
+        CollectionAssert.AreEqual(new List<string> { @"site1|IIS AppPool\site1|D:\inetpub\site1\www\", $@"cdn|server1\cdn|{Environment.ExpandEnvironmentVariables("%SystemDrive%")}\cdn" }, result);
+    }
+    //
+    [TestMethod]
     public void filesOnS3_needNoVirtualDirectory() {
         SiteAuditInput input = goodSite();
         input.filesUrl = "";
@@ -156,6 +188,9 @@ public class SiteAuditTests {
         input.rewriteXml = "";
         List<string> result = SiteAudit.audit(input);
         Assert.AreEqual(0, result.Count, string.Join("; ", result));
+        // -- left from before the site was converted to .NET Core, harmless
+        input.appPoolXml = input.appPoolXml.Replace("managedRuntimeVersion=\"\"", "managedRuntimeVersion=\"v4.0\"");
+        assertOnly(input, "warning|", "CLR version");
     }
     //
     [TestMethod]
