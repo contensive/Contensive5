@@ -40,7 +40,9 @@ namespace Contensive.Processor.Controllers {
                 return template;
             }
             string result = stubble.Render(template, dataSet);
-            if (cp.User.IsDebugging) {
+            //
+            // -- ask the session, not cp.User. cp.User creates a guest user when there is none (tasks, cli, no app)
+            if (cp.core?.session?.isDebugging() == true) {
                 try {
                     string json = serializeDataSetForDebug(dataSet);
                     string encodedJson = WebUtility.HtmlEncode(json);
