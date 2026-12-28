@@ -83,6 +83,9 @@ namespace Contensive.CLI {
             // -- check for orphan collections in Collections.xml with no matching database record
             checkOrphanCollections(cp, appName);
             //
+            // -- check WebRewrite.config for missing path traversal block rule
+            checkWebRewritePathTraversalRule(cp, appName);
+            //
             // -- suggest local Redis if using in-process memory cache
             if (cp.core.serverConfig.enableLocalMemoryCache && !cp.core.serverConfig.enableRemoteCache) {
                 Console.WriteLine();
@@ -189,6 +192,51 @@ namespace Contensive.CLI {
             } catch (Exception ex) {
                 Console.WriteLine($"  NOTE: Could not recycle IIS app pool for [{upgradeApp.GetAppConfig().name}]: {ex.Message}");
                 Console.WriteLine("  You may need to manually recycle the app pool or run iisreset.");
+            }
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Check if WebRewrite.config is missing the BlockPathTraversal rewrite rule.
+        /// The sample file is updated on each upgrade but WebRewrite.config is only created from
+        /// the sample on first install. Existing sites need a manual update.
+        /// </summary>
+        private static void checkWebRewritePathTraversalRule(CPClass cp, string appName) {
+            void checkApp(string name) {
+                try {
+                    if (!cp.core.serverConfig.apps.ContainsKey(name)) { return; }
+                    var appConfig = (AppConfigModel)cp.core.serverConfig.apps[name];
+                    if (!appConfig.enabled) { return; }
+                    string webRewritePath = Path.Combine(appConfig.localWwwPath, "WebRewrite.config");
+                    if (!File.Exists(webRewritePath)) { return; }
+                    string content = File.ReadAllText(webRewritePath);
+                    if (content.Contains("BlockPathTraversal")) { return; }
+                    Console.WriteLine();
+                    Console.ForegroundColor = ConsoleColor.Yellow;
+                    Console.WriteLine($"  TIP [{name}]: WebRewrite.config is missing the BlockPathTraversal rule.");
+                    Console.ResetColor();
+                    Console.WriteLine("  Bots sending URLs with \"..\" cause ASP.NET routing errors.");
+                    Console.WriteLine("  Add this rule to WebRewrite.config (inside <rules>, before other rules):");
+                    Console.WriteLine();
+                    Console.WriteLine("    <rule name=\"BlockPathTraversal\" stopProcessing=\"true\">");
+                    Console.WriteLine("      <match url=\".*\" />");
+                    Console.WriteLine("      <conditions>");
+                    Console.WriteLine("        <add input=\"{REQUEST_URI}\" pattern=\"\\.\\.\" />");
+                    Console.WriteLine("      </conditions>");
+                    Console.WriteLine("      <action type=\"AbortRequest\" />");
+                    Console.WriteLine("    </rule>");
+                    Console.WriteLine();
+                    Console.WriteLine($"  See WebRewrite-Sample.config in [{appConfig.localWwwPath}] for reference.");
+                } catch (Exception ex) {
+                    Console.WriteLine($"  Error checking WebRewrite.config for [{name}]: {ex.Message}");
+                }
+            }
+            if (!string.IsNullOrEmpty(appName)) {
+                checkApp(appName);
+            } else {
+                foreach (var kvp in cp.core.serverConfig.apps) {
+                    checkApp(kvp.Key);
+                }
             }
         }
         //

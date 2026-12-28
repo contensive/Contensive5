@@ -104,6 +104,13 @@ public class Global_asax : HttpApplication {
                 if (isMaxUrlLengthException(exception) || exception.InnerException is not null && isMaxUrlLengthException(exception.InnerException)) {
                     return;
                 }
+                //
+                // -- dont log path traversal exceptions (bots/scanners sending URLs with ".." sequences)
+                // -- feed the request into the security block mechanism so repeat offenders get IP-blocked
+                if (isPathTraversalException(exception) || exception.InnerException is not null && isPathTraversalException(exception.InnerException)) {
+                    feedSecurityFilter();
+                    return;
+                }
                 LogController.logShortLine("Global.asax, Application_Error, exception message [" + exception.Message + "], toString [" + exception.ToString() + "]", CPLogBaseClass.LogLevel.Error);
                 var innerException = exception.InnerException;
                 if (innerException is not null) {
@@ -270,6 +277,57 @@ public class Global_asax : HttpApplication {
         if (string.IsNullOrEmpty(msg))
             return false;
         return msg.Contains("maxUrlLength");
+    }
+    //
+    // ====================================================================================================
+    /// <summary>
+    /// Feed the current request into PreRouteSecurityFilter so the suspicious-hit counter
+    /// accumulates and auto-blocks the IP after the configured threshold.
+    /// Used for exceptions that fire before routing completes (e.g. path traversal),
+    /// where SecurityCatchAll.aspx never executes.
+    /// </summary>
+    private void feedSecurityFilter() {
+        try {
+            var request = HttpContext.Current?.Request;
+            if (request is null) { return; }
+            string ip = request.ServerVariables["REMOTE_ADDR"] ?? "";
+            string forwardedFor = request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? "";
+            if (!string.IsNullOrEmpty(forwardedFor)) {
+                ip = forwardedFor.Split(',')[0].Trim();
+            }
+            if (string.IsNullOrEmpty(ip)) { return; }
+            //
+            // -- use RawUrl because Request.Path may throw when routing failed.
+            // -- split off the query string so Check() receives path and qs separately.
+            string rawUrl = request.RawUrl ?? "";
+            string requestPath;
+            string queryString;
+            int qsIndex = rawUrl.IndexOf('?');
+            if (qsIndex >= 0) {
+                requestPath = rawUrl.Substring(0, qsIndex);
+                queryString = rawUrl.Substring(qsIndex + 1);
+            } else {
+                requestPath = rawUrl;
+                queryString = "";
+            }
+            string userAgent = request.UserAgent ?? "";
+            PreRouteSecurityFilter.Check(ip, requestPath, queryString, userAgent);
+        } catch (Exception) {
+            // -- never let security filter failures propagate from the error handler
+        }
+    }
+    //
+    // ====================================================================================================
+    /// <summary>
+    /// Returns true if the exception is a path traversal attempt (bots/scanners sending URLs with ".." sequences)
+    /// </summary>
+    private bool isPathTraversalException(Exception ex) {
+        if (ex is null)
+            return false;
+        string msg = ex.Message;
+        if (string.IsNullOrEmpty(msg))
+            return false;
+        return msg.Contains("Cannot use a leading .. to exit above the top directory");
     }
 
 }
