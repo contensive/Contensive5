@@ -54,6 +54,19 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// The template rules of a domain, read once per document. getPageLink needs them for every link on the page.
+        /// </summary>
+        private List<TemplateDomainRuleModel> getTemplateDomainRuleList(CoreController core, int domainId) {
+            if (!templateDomainRulesByDomainId.TryGetValue(domainId, out List<TemplateDomainRuleModel> ruleList)) {
+                ruleList = DbBaseModel.createList<TemplateDomainRuleModel>(core.cpParent, $"(domainId={domainId})");
+                templateDomainRulesByDomainId.Add(domainId, ruleList);
+            }
+            return ruleList;
+        }
+        private readonly Dictionary<int, List<TemplateDomainRuleModel>> templateDomainRulesByDomainId = new();
+        //
+        //====================================================================================================
+        /// <summary>
         /// Process the content of the body tag. Adds required head tags
         /// </summary>
         /// <param name="core"></param>
@@ -1679,7 +1692,7 @@ namespace Contensive.Processor.Controllers {
                 bool templateAllowed = true;
                 List<TemplateDomainRuleModel> allowTemplateRuleList = new();
                 if (core.domain.id > 0) {
-                    allowTemplateRuleList = DbBaseModel.createList<TemplateDomainRuleModel>(core.cpParent, $"(domainId={core.domain.id})");
+                    allowTemplateRuleList = core.doc.pageController.getTemplateDomainRuleList(core, core.domain.id);
                     templateAllowed = false;
                     foreach (TemplateDomainRuleModel rule in allowTemplateRuleList) {
                         if (rule.templateId == core.doc.pageController.template.id) {
