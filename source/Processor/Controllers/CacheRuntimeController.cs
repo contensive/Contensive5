@@ -66,6 +66,7 @@ namespace Contensive.Processor.Controllers {
             if (_dataSourceDictionary != null) { _dataSourceDictionary = null; }
             metaDataDictionary.Clear();
             tableSchemaDictionary.Clear();
+            TableColumnNameCache.shared.clearApp(core.appConfig?.name);
             contentNameIdDictionary_Clear();
             assemblyFileDict.Clear();
             domainDictionary = new();
