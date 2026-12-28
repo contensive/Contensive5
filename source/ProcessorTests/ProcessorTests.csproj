@@ -88,6 +88,8 @@
     <Compile Include="..\IisUtil\PreloadSettings.cs" Link="Linked\PreloadSettings.cs" />
     <Compile Include="..\IisUtil\SiteAudit.cs" Link="Linked\SiteAudit.cs" />
     <Compile Include="..\..\addons\aoStatus\server\Status\ServerDiagnosticsAge.cs" Link="Linked\ServerDiagnosticsAge.cs" />
+    <Compile Include="..\Cli\Controllers\SiteFolderAccess.cs" Link="Linked\SiteFolderAccess.cs" />
+    <Compile Include="..\Cli\Controllers\SiteFolderPath.cs" Link="Linked\SiteFolderPath.cs" />
     <Compile Include="..\iisDefaultSite\PreRouteSecurityFilter.cs" Link="Linked\PreRouteSecurityFilter.cs" />
   </ItemGroup>
 </Project>

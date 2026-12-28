@@ -178,6 +178,14 @@ namespace Contensive.CLI {
                             log(logWriter, $"  ERROR in IIS check: {ex.Message}");
                         }
                         //
+                        // -- check the permissions of this site's folders, reported with the IIS warnings
+                        try {
+                            status.iisWarnings.AddRange(FolderAccessCmd.audit(cp));
+                        } catch (Exception ex) {
+                            status.iisWarnings.Add($"Failed to check folder access: {ex.Message}");
+                            log(logWriter, $"  ERROR in folder access check: {ex.Message}");
+                        }
+                        //
                         // -- set overall status
                         status.allChecksSuccessful = status.windowsUpdateCheckSuccessful
                             && status.domainBindingsValid

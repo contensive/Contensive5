@@ -137,6 +137,9 @@ namespace Contensive.CLI {
             using (CPClass appCp = new CPClass(appName)) {
                 string primaryDomain = appConfig.domainList.Count > 0 ? appConfig.domainList[0] : appName;
                 appCp.core.webServer.verifySite(appName, primaryDomain, newAppPath);
+                //
+                // -- the new folder is open to everyone. If this site is limited, limit it too
+                if (FolderAccessCmd.isLimited(appCp)) { FolderAccessCmd.limitNewSite(appCp); }
             }
             //
             Console.ForegroundColor = ConsoleColor.Green;

@@ -1240,6 +1240,16 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Return the Windows account the site runs as, like IIS AppPool\appName. Requires admin privileges.
+        /// </summary>
+        public string getAppPoolAccount(string appName) {
+            var (exitCode, stdout, stderr) = startIisUtil($"apppool-account --name \"{appName}\"");
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            return stdout;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Install the IIS Application Initialization feature (Web-AppInit). Requires admin privileges.
         /// IIS may restart its worker processes. Returns a message for the user.
         /// </summary>

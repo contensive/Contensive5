@@ -437,6 +437,19 @@ namespace Contensive.CLI {
                                 writeCommandLine("--migratewebroot", appName);
                                 MigrateWebrootCmd.execute(cpServer, appName);
                                 break;
+                            case "--folderaccess":
+                                //
+                                // -- require elevated permissions
+                                if (!Controllers.GenericController.isElevated()) {
+                                    Console.WriteLine("The --folderaccess command requires elevated permissions (run as administrator).");
+                                    return;
+                                }
+                                //
+                                // -- check or change the permissions of the site's folders
+                                string folderAccessOption = getNextCmdArg(args, ref argPtr);
+                                writeCommandLine("--folderaccess", appName);
+                                FolderAccessCmd.execute(cpServer, appName, folderAccessOption);
+                                break;
 
                             case "":
                                 //

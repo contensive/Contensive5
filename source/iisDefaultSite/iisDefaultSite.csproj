@@ -16,6 +16,8 @@
     <VisualStudioVersion Condition="'$(VisualStudioVersion)' == ''">17.0</VisualStudioVersion>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <PackageFileName>$(MSBuildProjectDirectory)\..\..\WebDeploymentPackage\DefaultAspxSite.zip</PackageFileName>
+    <!-- the package must not set folder permissions. It would reduce the app pool access to www from modify to read on every upgrade -->
+    <IncludeSetAclProviderOnDestination>False</IncludeSetAclProviderOnDestination>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <DebugSymbols>true</DebugSymbols>

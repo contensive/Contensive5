@@ -29,6 +29,7 @@ namespace Contensive.CLI {
             Console.Write(FileUploadCmd.helpText);
             Console.Write(FixTableFolderCaseCmd.helpText);
             Console.Write(FlushCacheCmd.helpText);
+            Console.Write(FolderAccessCmd.helpText);
             Console.Write(GetCacheCmd.helpText);
             Console.Write(HousekeepCmd.helpText);
             Console.Write(IisRecycleCmd.helpText);

@@ -108,28 +108,39 @@ See [IIS Dynamic IP Restrictions](../plans/implemented/security-iis-dynamic-ip-r
 
 `default.aspx` and `SecurityCatchAll.aspx` set `Response.TrySkipIisCustomErrors`. Without it, IIS replaces Contensive's own 401, 403 and 404 content with the general IIS page. Any other page that returns its own error content has to set it too.
 
+## Folder access
+
+Checked: warning. `cc -nf` and `cc -n` limit the folders of a new site. Existing sites are not changed until you run the command below.
+
+| Account | www | files | app (.NET Core) | private | temp |
+|---|---|---|---|---|---|
+| SYSTEM (Task Service, scheduled task) | Full | Full | Full | Full | Full |
+| Administrators | Full | Full | Full | Full | Full |
+| The site's app pool account, `IIS AppPool\<site>` by default | Modify | Modify | Modify | Modify | Modify |
+| IUSR (IIS, reading static files for visitors) | Read | Read | Read | None | None |
+| Everyone, Users, Authenticated Users, IIS_IUSRS | None | None | None | None | None |
+
+The folders do not inherit access from the drive. Accounts given access by name, like a backup account, are kept. If the Contensive Task Service runs as another account, that account gets Full.
+
+Run as administrator:
+
+```
+cc -a <site> --folderaccess check
+cc -a <site> --folderaccess limit
+cc -a <site> --folderaccess open
+```
+
+`check` changes nothing. `open` undoes `limit`. `limit` stops before changing anything if another application uses the same folder, or if a folder is on a network share or too close to the root of a drive.
+
+Limit one site first, then test it before the others: a page, an image, an upload, saving a page, an addon install, an addon that creates PDFs or runs Chrome, and an upgrade.
+
+- Only a program run as administrator can open or edit these files. Start the editor with "Run as administrator". If Windows Explorer offers to give you permanent access, it adds your account to the folder.
+- A file moved from private or temp into files with Windows keeps its old permissions, so visitors may not be able to open it. Copy it instead, or run `limit` again.
+- The Web Deploy package must not set permissions. It would reduce the app pool to read access on www. The project file turns this off, and `upgrade-full-core.ps1` skips it for older packages. If you import an older package in IIS Manager, run `limit` again.
+
 ## Defaults to change
 
 These are set today, but are not what we want. They are recommendations and are not in the automatic check yet. Change the default first and then add the check, or every site will warn about a value that we ship.
-
-### Folder access
-
-Set by `NewAppCmd.setupDirectory`: Everyone has full control of the www, files, private and temp folders. Any account on the server, including the app pool of another site, can read and change them. The private folder is included.
-
-Recommended access:
-
-| Account | www | files | private | temp |
-|---|---|---|---|---|
-| SYSTEM (Task Service, scheduled task) | Full | Full | Full | Full |
-| Administrators | Full | Full | Full | Full |
-| `IIS AppPool\<appName>` | Modify | Modify | Modify | Modify |
-| IUSR (anonymous requests for static files) | Read | Read | None | None |
-| Everyone, Users, Authenticated Users | None | None | None | None |
-
-- Removing Everyone is not enough. A data drive usually also gives Authenticated Users modify access and Users read access, which the folders inherit. Stop inheritance on each folder and then add only the accounts above.
-- The app pool must exist before its account can be given access, so this has to run after the site is created.
-- If the Task Service or the scheduled task runs as another account, give that account Full instead of relying on SYSTEM.
-- Test on one site first: a page, an image, an upload, an addon install and an upgrade.
 
 ### Compression types listed twice
 

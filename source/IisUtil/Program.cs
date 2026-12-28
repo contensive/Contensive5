@@ -59,6 +59,8 @@ namespace Contensive.IisUtil {
                         return CmdVerifyPreload(args);
                     case "audit-site":
                         return CmdAuditSite(args);
+                    case "apppool-account":
+                        return CmdAppPoolAccount(args);
                     case "is-preload-installed":
                         return CmdIsPreloadInstalled();
                     case "install-preload":
@@ -94,6 +96,7 @@ namespace Contensive.IisUtil {
             Console.WriteLine("  verify-cdn-vdir --name <appName> --cdn-prefix <prefix> --physical-path <path>");
             Console.WriteLine("  verify-preload --name <appName> --domain <domain>");
             Console.WriteLine("  audit-site --name <appName> --path <appPath> [--files-url <url> --files-path <path>] [--framework]");
+            Console.WriteLine("  apppool-account --name <appName>");
             Console.WriteLine("  is-preload-installed");
             Console.WriteLine("  install-preload");
             Console.WriteLine("  sync-ip-blocks --name <siteName> --ip <addr> [--ip <addr> ...]");
@@ -478,6 +481,41 @@ namespace Contensive.IisUtil {
         static string ReadAppCmdXml(string arguments) {
             var (exitCode, stdout, _) = RunAppCmd(arguments);
             return exitCode == 0 ? stdout : "";
+        }
+        //
+        // ====================================================================================================
+        // apppool-account --name <appName>
+        // Read only. Writes the Windows account the site runs as.
+        // ====================================================================================================
+        //
+        static int CmdAppPoolAccount(string[] args) {
+            string appName = GetArg(args, "--name");
+            if (string.IsNullOrEmpty(appName)) {
+                Console.Error.WriteLine("apppool-account requires --name");
+                return 1;
+            }
+            string poolName = RunAppCmdOrThrow($"list app /app.name:\"{appName}/\" /text:applicationPool");
+            string identityType = RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.identityType");
+            switch (identityType.ToLowerInvariant()) {
+                case "applicationpoolidentity":
+                    Console.WriteLine($@"IIS AppPool\{poolName}");
+                    return 0;
+                case "networkservice":
+                    Console.WriteLine(@"NT AUTHORITY\NETWORK SERVICE");
+                    return 0;
+                case "localservice":
+                    Console.WriteLine(@"NT AUTHORITY\LOCAL SERVICE");
+                    return 0;
+                case "localsystem":
+                    Console.WriteLine(@"NT AUTHORITY\SYSTEM");
+                    return 0;
+                case "specificuser":
+                    Console.WriteLine(RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.userName"));
+                    return 0;
+                default:
+                    Console.Error.WriteLine($"App pool [{poolName}] has an unknown identity type [{identityType}]");
+                    return 2;
+            }
         }
         //
         // ====================================================================================================

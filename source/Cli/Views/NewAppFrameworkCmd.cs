@@ -393,6 +393,10 @@ namespace Contensive.CLI {
                     // -- display any installation errors that occurred during upgrade
                     UpgradeCmd.displayInstallationErrors(installationErrors);
                     //
+                    // -- limit the site folders to this site. After the site is created, because it needs the app pool account
+                    logger.Info($"{cp.core.logCommonMessage},Limit folder access.");
+                    FolderAccessCmd.limitNewSite(cp);
+                    //
                     // -- keep the site loaded. Last, because this starts the site
                     try {
                         logger.Info($"{cp.core.logCommonMessage},Verify iis preload.");

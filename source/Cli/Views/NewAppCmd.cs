@@ -427,6 +427,10 @@ namespace Contensive.CLI {
                     //
                     // -- display any installation errors that occurred during upgrade
                     UpgradeCmd.displayInstallationErrors(installationErrors);
+                    //
+                    // -- limit the site folders to this site. After the site is created, because it needs the app pool account
+                    logger.Info($"{cp.core.logCommonMessage},Limit folder access.");
+                    FolderAccessCmd.limitNewSite(cp);
                     if (webApiInstalled) {
                         logger.Info($"{cp.core.logCommonMessage},WebApi deployed to IIS site [{appName}].");
                     } else {
@@ -459,7 +463,7 @@ namespace Contensive.CLI {
         //
         //====================================================================================================
         /// <summary>
-        /// create a folder and make it full access for everyone
+        /// create a folder and make it full access for everyone. FolderAccessCmd.limitNewSite limits it once the site exists
         /// </summary>
         /// <param name="folderPathPage"></param>
         public static void setupDirectory(string folderPathPage) {
