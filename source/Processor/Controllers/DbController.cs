@@ -1040,8 +1040,11 @@ namespace Contensive.Processor.Controllers {
                 if (!string.IsNullOrEmpty(dataSourceName) && (dataSourceName != "-1") && !dataSourceName.Equals("default", StringComparison.OrdinalIgnoreCase)) {
                     throw new NotImplementedException("alternate datasources not supported yet");
                 }
-                return TableColumnNameCache.shared.get(core.appConfig.name, tableName, () =>
-                    getColumnSchemaData(tableName).Rows.Cast<DataRow>().Select(row => GenericController.getText(row["COLUMN_NAME"]).ToLowerInvariant()).ToList());
+                IEnumerable<string> load() => getColumnSchemaData(tableName).Rows.Cast<DataRow>().Select(row => GenericController.getText(row["COLUMN_NAME"]).ToLowerInvariant()).ToList();
+                //
+                // -- if the invalidation date cannot be read, the cached columns cannot be trusted
+                if (!core.cache.tryGetGlobalInvalidationStamp(out long stamp)) { return new HashSet<string>(load(), StringComparer.OrdinalIgnoreCase); }
+                return TableColumnNameCache.shared.get(core.appConfig.name, tableName, stamp, load);
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;

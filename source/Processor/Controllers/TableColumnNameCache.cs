@@ -14,7 +14,8 @@ namespace Contensive.Processor.Controllers {
     /// <remarks>
     /// Consistency rules:
     /// 1. A schema change made through DbController in this process clears the application's entries after the statement runs.
-    /// 2. A schema change made by another process (task service, cli) is seen when the entry expires, so entries live a short time.
+    /// 2. A schema change made by another process (task service, cli) is seen when the cache-wide invalidation stamp changes. Installs and metadata changes call invalidateAll,
+    ///    which moves the stamp for every process that shares the remote cache. Without a shared cache it is seen when the entry expires, so entries live a short time.
     /// 3. A read that started before a clear is returned to its caller but is not stored, so it cannot bring back old columns.
     /// 4. A table with no columns (a missing table) is never stored, so a new table is seen at once.
     /// 5. Callers always get their own copy, so a caller that changes its set cannot change the cache.
@@ -29,6 +30,7 @@ namespace Contensive.Processor.Controllers {
         private sealed class TableEntry {
             public HashSet<string> columnNames;
             public TimeSpan loadedAt;
+            public long stamp;
         }
         //
         private sealed class AppEntry {
@@ -41,7 +43,7 @@ namespace Contensive.Processor.Controllers {
         private readonly TimeSpan lifetime;
         private readonly Func<TimeSpan> clock;
         //
-        private static readonly Regex schemaChange = new(@"\b(?:create|alter|drop)\s+table\b|\bsp_rename\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex schemaChange = new(@"\b(?:create|create\s+or\s+alter|alter|drop)\s+(?:table|view)\b|\bsp_rename\b", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         //
         //====================================================================================================
         /// <summary>
@@ -61,19 +63,23 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Return the column names of a table. Calls load if they are not cached. load runs outside the lock.
         /// </summary>
-        internal HashSet<string> get(string appName, string tableName, Func<IEnumerable<string>> load) {
+        /// <param name="appName"></param>
+        /// <param name="tableName"></param>
+        /// <param name="stamp">the current cache-wide invalidation stamp, read before the call. An entry stored with another stamp is not used</param>
+        /// <param name="load">reads the column names from the database</param>
+        internal HashSet<string> get(string appName, string tableName, long stamp, Func<IEnumerable<string>> load) {
             AppEntry app;
             long version;
             TimeSpan now = clock();
             lock (appsLock) {
                 app = getApp(appName);
-                if (app.tables.TryGetValue(tableName, out TableEntry entry) && (now - entry.loadedAt < lifetime)) { return copy(entry.columnNames); }
+                if (app.tables.TryGetValue(tableName, out TableEntry entry) && (entry.stamp == stamp) && (now - entry.loadedAt < lifetime)) { return copy(entry.columnNames); }
                 version = app.version;
             }
             HashSet<string> columnNames = copy(load());
             if (columnNames.Count == 0) { return columnNames; }
             lock (appsLock) {
-                if (app.version == version) { app.tables[tableName] = new TableEntry { columnNames = copy(columnNames), loadedAt = now }; }
+                if (app.version == version) { app.tables[tableName] = new TableEntry { columnNames = copy(columnNames), loadedAt = now, stamp = stamp }; }
             }
             return columnNames;
         }
@@ -93,7 +99,7 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// True if the sql may change the columns of a table. A false positive (the words inside a text value) only costs a reload.
+        /// True if the sql may change the columns of a table or view. A false positive (the words inside a text value) only costs a reload.
         /// </summary>
         internal static bool isSchemaChange(string sql) => !string.IsNullOrEmpty(sql) && schemaChange.IsMatch(sql);
         //

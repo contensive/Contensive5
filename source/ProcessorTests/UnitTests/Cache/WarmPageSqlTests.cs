@@ -1,5 +1,6 @@
 using Contensive.Models.Db;
 using Contensive.Processor.Controllers;
+using Contensive.Processor.Models.Domain;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using static Contensive.Processor.Tests.TestConstants;
@@ -103,5 +104,66 @@ public class WarmPageSqlTests {
         }
         using CPClass cpAfter = new(testAppName);
         Assert.IsNull(cpAfter.core.cacheRuntime.getAddonCollectionForExecution(collection.id));
+    }
+    //
+    // -- A: columns changed outside DbController (another process) are seen after invalidateAll
+    [TestMethod]
+    public void columnNames_followInvalidateAll() {
+        string tableName = $"zzColumnTest{Guid.NewGuid():N}";
+        using CPClass cp = new(testAppName);
+        cp.Db.ExecuteNonQuery($"create table {tableName}(id int)");
+        try {
+            Assert.IsFalse(cp.Db.GetTableColumnNames(tableName).Contains("added"));
+            //
+            // -- the statement text hides the change from DbController, as if another process made it
+            cp.Db.ExecuteNonQuery($"exec('alter ta'+'ble {tableName} add added int')");
+            Assert.IsFalse(cp.Db.GetTableColumnNames(tableName).Contains("added"));
+            cp.core.cache.invalidateAll();
+            using CPClass cpAfter = new(testAppName);
+            Assert.IsTrue(cpAfter.Db.GetTableColumnNames(tableName).Contains("added"));
+        } finally {
+            cp.Db.ExecuteNonQuery($"drop table {tableName}");
+        }
+    }
+    //
+    // -- C: a collection deleted through cp.Content or a content set is not executed from the cached list
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void addonCollection_deletedByContentApi_isNotFound(bool useContentDelete) {
+        using CPClass cp = new(testAppName);
+        AddonCollectionModel collection = DbBaseModel.addDefault<AddonCollectionModel>(cp);
+        try {
+            collection.name = $"warm page delete test {collection.id}";
+            collection.save(cp);
+            using (CPClass cpRead = new(testAppName)) {
+                Assert.IsNotNull(cpRead.core.cacheRuntime.getAddonCollectionForExecution(collection.id));
+            }
+            if (useContentDelete) {
+                cp.Content.Delete("Add-on Collections", $"id={collection.id}");
+            } else {
+                using var cs = cp.CSNew();
+                Assert.IsTrue(cs.Open("Add-on Collections", $"id={collection.id}"));
+                cs.Delete();
+            }
+            using CPClass cpAfter = new(testAppName);
+            Assert.IsNull(cpAfter.core.cacheRuntime.getAddonCollectionForExecution(collection.id));
+        } finally {
+            DbBaseModel.delete<AddonCollectionModel>(cp, collection.id);
+        }
+    }
+    //
+    // -- C: a collection list that was read before a change is not used, even if it is stored after the change
+    [TestMethod]
+    public void storeObject_dependencyChangedDuringRead_isNotUsed() {
+        using CPClass cp = new(testAppName);
+        string key = $"warmPageTest{Guid.NewGuid():N}";
+        string table = $"zzTable{Guid.NewGuid():N}";
+        DateTime saveDate = cp.core.dateTimeNowMonotonic;
+        cp.core.cache.invalidateTableDependencyKey(table);
+        cp.core.cache.storeObject(key, "old", new List<CacheKeyHashClass> { cp.core.cache.createTableDependencyKeyHash(table) }, saveDate);
+        Assert.IsNull(cp.core.cache.getObject<string>(key));
+        cp.core.cache.storeObject(key, "new", new List<CacheKeyHashClass> { cp.core.cache.createTableDependencyKeyHash(table) }, cp.core.dateTimeNowMonotonic);
+        Assert.AreEqual("new", cp.core.cache.getObject<string>(key));
     }
 }

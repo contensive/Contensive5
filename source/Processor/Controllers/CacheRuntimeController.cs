@@ -198,6 +198,9 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- rebuild cache
                 core.profiler?.markRebuild("addonCollectionIdentity");
+                //
+                // -- save date is read before the data, so a collection saved during the read invalidates this entry
+                DateTime saveDate = core.dateTimeNowMonotonic;
                 var result = new Dictionary<int, AddonCollectionIdentity>();
                 using (DataTable dt = core.db.executeQuery($"select id,name,ccguid from {AddonCollectionModel.tableMetadata.tableNameLower} where (active>0)")) {
                     foreach (DataRow row in dt.Rows) {
@@ -208,7 +211,7 @@ namespace Contensive.Processor.Controllers {
                     }
                 }
                 List<CacheKeyHashClass> dependencyList = [core.cache.createTableDependencyKeyHash(AddonCollectionModel.tableMetadata.tableNameLower)];
-                core.cache.storeObject(cacheName_addonCollectionIdentity, result, dependencyList);
+                core.cache.storeObject(cacheName_addonCollectionIdentity, result, dependencyList, saveDate);
                 _addonCollectionIdentityDict = result;
                 return result;
             }
@@ -222,6 +225,14 @@ namespace Contensive.Processor.Controllers {
         public void clearAddonCollectionIdentity() {
             core.cache.invalidate(cacheName_addonCollectionIdentity);
             _addonCollectionIdentityDict = null;
+        }
+        //
+        /// <summary>
+        /// Call after a collection record is saved or deleted outside DbBaseModel, so no process keeps the old collection list
+        /// </summary>
+        internal void invalidateAddonCollections() {
+            core.cache.invalidateTableDependencyKey(AddonCollectionModel.tableMetadata.tableNameLower);
+            clearAddonCollectionIdentity();
         }
         //
         /// <summary>
