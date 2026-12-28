@@ -1180,6 +1180,48 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Keep a site loaded so visitors do not wait for a cold start. The app pool always runs with no idle timeout,
+        /// and IIS requests the home page when the application starts and after each recycle.
+        /// Call after the site is built, because it starts the site.
+        /// Not part of verifySite, so existing sites are not changed.
+        /// Throws if the IIS Application Initialization feature is not installed.
+        /// </summary>
+        /// <param name="appName"></param>
+        /// <param name="domainName">The domain used for the home page request. It must have a binding on the site.</param>
+        public void verifyPreload(string appName, string domainName) {
+            try {
+                runIisUtil($"verify-preload --name \"{appName}\" --domain \"{domainName}\"");
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage},verifyPreload");
+                throw;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return true if the IIS Application Initialization feature (Web-AppInit) is installed. verifyPreload requires it.
+        /// Throws if IIS is not installed.
+        /// </summary>
+        public bool isPreloadInstalled() {
+            var (exitCode, _, stderr) = startIisUtil("is-preload-installed");
+            if (exitCode == 0) { return true; }
+            if (exitCode == 3) { return false; }
+            throw new GenericException($"iisutil exited with code {exitCode}: {stderr}");
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Install the IIS Application Initialization feature (Web-AppInit). Requires admin privileges.
+        /// IIS may restart its worker processes. Returns a message for the user.
+        /// </summary>
+        public string installPreload() {
+            var (exitCode, stdout, stderr) = startIisUtil("install-preload");
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            return stdout;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Verify the CDN virtual directory exists in IIS for this application.
         /// Safe to call during upgrade — only adds the virtual directory if missing, does not modify bindings or app pool.
         /// </summary>
@@ -1265,6 +1307,20 @@ namespace Contensive.Processor.Controllers {
                 logger.Info($"{core.logCommonMessage},runIisUtil skipped, not running on Windows");
                 return;
             }
+            var (exitCode, stdout, stderr) = startIisUtil(arguments);
+            if (exitCode != 0) {
+                throw new GenericException($"iisutil exited with code {exitCode}: {stderr}");
+            }
+            if (!string.IsNullOrEmpty(stdout)) {
+                logger.Info($"{core.logCommonMessage},iisutil output: {stdout}");
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Run iisutil.exe with the given arguments. Windows only. Returns the exit code and output.
+        /// </summary>
+        private (int exitCode, string stdout, string stderr) startIisUtil(string arguments) {
             string iisUtilPath = getIisUtilPath();
             logger.Info($"{core.logCommonMessage},runIisUtil, args=[{arguments}]");
             using var process = new System.Diagnostics.Process();
@@ -1278,12 +1334,7 @@ namespace Contensive.Processor.Controllers {
             string stdout = process.StandardOutput.ReadToEnd();
             string stderr = process.StandardError.ReadToEnd();
             process.WaitForExit(300000);
-            if (process.ExitCode != 0) {
-                throw new GenericException($"iisutil exited with code {process.ExitCode}: {stderr}");
-            }
-            if (!string.IsNullOrEmpty(stdout)) {
-                logger.Info($"{core.logCommonMessage},iisutil output: {stdout.Trim()}");
-            }
+            return (process.ExitCode, stdout.Trim(), stderr.Trim());
         }
         //
         //====================================================================================================
