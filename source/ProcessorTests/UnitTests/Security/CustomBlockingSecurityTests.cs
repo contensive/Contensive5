@@ -813,6 +813,74 @@ public class CustomBlockingSecurityTests {
 
     //
     //====================================================================================================
+    // Helper: save login code records without sending an email
+    //====================================================================================================
+    //
+    private static void seedOtpRecords(CPClass cp, int count, string email, string requestIp, DateTime dateAdded) {
+        for (int i = 0; i < count; i++) {
+            var record = DbBaseModel.addDefault<LoginByEmailOtpModel>(cp);
+            record.name = $"Rate limit seed {i}";
+            record.email = email;
+            record.otp = "000000";
+            record.used = true;
+            record.expires = DateTime.Now.AddMinutes(10);
+            record.requestIp = requestIp;
+            record.dateAdded = dateAdded;
+            record.save(cp);
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Login code emails are limited by email address, also when Sql Server is in another time zone.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_LoginByEmailOtp_RateLimitsByEmail() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange
+            string testEmail = $"otplimit-{cp.Utils.GetRandomInteger()}@test.com";
+            seedOtpRecords(cp, OtpVerifyPolicy.getLimit(cp.Site.GetInteger("OtpMaxSendsPerHour", OtpVerifyPolicy.defaultMaxSendsPerHour), OtpVerifyPolicy.defaultMaxSendsPerHour), testEmail, "127.0.0.1", DateTime.Now);
+            //
+            // act
+            var result = LoginByEmailOtpController.createAndSendOtp(cp, testEmail);
+            //
+            // assert
+            Assert.IsFalse(result.success, "Request exceeding the login code rate limit should be rejected");
+            Assert.IsTrue(result.rateLimited, "Result should be rate limited");
+        }
+    }
+
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Login code emails are limited by IP address for one hour. Older records do not count.
+    /// </summary>
+    //====================================================================================================
+    //
+    [TestMethod]
+    public void Security_LoginByEmailOtp_RateLimitsByIp_ForOneHour() {
+        HttpContextModel httpContext = new HttpContextModel();
+        using (CPClass cp = new(testAppName, httpContext)) {
+            // arrange -- not a real address, so other tests do not count
+            string testIp = $"test-{cp.Utils.GetRandomInteger()}";
+            int rateLimit = OtpVerifyPolicy.getLimit(cp.Site.GetInteger("OtpMaxSendsPerIpPerHour", OtpVerifyPolicy.defaultMaxSendsPerIpPerHour), OtpVerifyPolicy.defaultMaxSendsPerIpPerHour);
+            //
+            // act and assert -- too old to count
+            seedOtpRecords(cp, rateLimit, "otpiplimit@test.com", testIp, DateTime.Now.AddMinutes(-65));
+            Assert.IsFalse(LoginByEmailOtpController.isIpRateLimited(cp, testIp), "Records over an hour old should not count");
+            //
+            // -- inside the hour
+            seedOtpRecords(cp, rateLimit, "otpiplimit@test.com", testIp, DateTime.Now.AddMinutes(-55));
+            Assert.IsTrue(LoginByEmailOtpController.isIpRateLimited(cp, testIp), "Records inside the hour should count");
+        }
+    }
+
+    //
+    //====================================================================================================
     //  TOKEN EXPIRATION TESTS
     //====================================================================================================
     //
