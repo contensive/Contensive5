@@ -228,18 +228,8 @@ namespace Contensive.Processor.Controllers {
                     return;
                 }
                 //
-                var entries = JsonConvert.DeserializeObject<List<CrawlerEntry>>(json);
-                var patterns = new List<Regex>();
-                if (entries != null) {
-                    foreach (var entry in entries) {
-                        if (string.IsNullOrEmpty(entry.pattern)) { continue; }
-                        try {
-                            patterns.Add(new Regex(entry.pattern, RegexOptions.IgnoreCase | RegexOptions.Compiled, TimeSpan.FromMilliseconds(100)));
-                        } catch (Exception ex) {
-                            logger.Warn($"{core.logCommonMessage}, BotDetectionService, skipping invalid crawler pattern [{entry.pattern}], {ex.Message}");
-                        }
-                    }
-                }
+                var patterns = CrawlerPatternLoader.load(json, (pattern, ex) =>
+                    logger.Warn($"{core.logCommonMessage}, BotDetectionService, skipping invalid crawler pattern [{pattern}], {ex.Message}"));
                 _crawlerPatterns = patterns;
                 logger.Trace($"{core.logCommonMessage}, BotDetectionService loaded {patterns.Count} crawler patterns");
             } catch (Exception ex) {
@@ -288,14 +278,6 @@ namespace Contensive.Processor.Controllers {
                 logger.Error(ex, $"{core.logCommonMessage}, BotDetectionService.loadCustomBots");
                 _customBots = new List<CustomBotEntry>();
             }
-        }
-        //
-        //====================================================================================================
-        /// <summary>
-        /// JSON model for entries in crawler-user-agents.json
-        /// </summary>
-        private class CrawlerEntry {
-            public string pattern { get; set; }
         }
         //
         //====================================================================================================
