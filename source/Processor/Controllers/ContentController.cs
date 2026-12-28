@@ -180,6 +180,7 @@ namespace Contensive.Processor.Controllers {
                 if (tableNameLower == AddonCollectionModel.tableMetadata.tableNameLower) {
                     //
                     // -- addon collection
+                    core.cacheRuntime.invalidateAddonCollections();
                     processAfterSave_AddonCollection(core, isDelete, contentName, recordId, recordName, recordParentID);
                 } else if (tableNameLower == LinkForwardModel.tableMetadata.tableNameLower) {
                     //

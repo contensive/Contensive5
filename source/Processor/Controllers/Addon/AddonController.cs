@@ -625,7 +625,7 @@ namespace Contensive.Processor.Controllers {
                             try {
                                 //
                                 // -- executing outside code, swallow exceptions
-                                result.Append(execute_dotNetClass(addon, AddonCollectionModel.create<AddonCollectionModel>(core.cpParent, addon.collectionId)));
+                                result.Append(execute_dotNetClass(addon, core.cacheRuntime.getAddonCollectionForExecution(addon.collectionId)));
                             } catch (Exception ex) {
                                 //
                                 // -- exeption in outside code

@@ -42,6 +42,10 @@ namespace Contensive.Processor.Controllers {
                         clearLayout();
                         break;
                     }
+                case "ccaddoncollections": {
+                        clearAddonCollectionIdentity();
+                        break;
+                    }
                 case "ccaddonpagerules":
                 case "ccaddontemplaterules": {
                         clearAddonRules();
@@ -66,6 +70,8 @@ namespace Contensive.Processor.Controllers {
             if (_dataSourceDictionary != null) { _dataSourceDictionary = null; }
             metaDataDictionary.Clear();
             tableSchemaDictionary.Clear();
+            TableColumnNameCache.shared.clearApp(core.appConfig?.name);
+            clearAddonCollectionIdentity();
             contentNameIdDictionary_Clear();
             assemblyFileDict.Clear();
             domainDictionary = new();
@@ -157,6 +163,76 @@ namespace Contensive.Processor.Controllers {
             //
             core.cache.invalidate(cacheName_addonRulesCache);
             _addonRulesCache = null;
+        }
+        //
+        //===================================================================================================
+        /// <summary>
+        /// The fields of an addon collection needed to find its assemblies
+        /// </summary>
+        public class AddonCollectionIdentity {
+            public string name { get; set; }
+            public string ccguid { get; set; }
+        }
+        //
+        //===================================================================================================
+        /// <summary>
+        /// The collection of a dotnet addon, for executing the addon. Runs once per dotnet addon on a page, so it reads a cached list instead of the database.
+        /// The result has only id, name and ccguid. Do not save it, and use DbBaseModel.create when other fields are needed.
+        /// A collection that is not in the list (added by another process) is read from the database. Returns null if it does not exist.
+        /// </summary>
+        /// <param name="collectionId"></param>
+        /// <returns></returns>
+        public AddonCollectionModel getAddonCollectionForExecution(int collectionId) {
+            if (collectionId <= 0) { return null; }
+            if (addonCollectionIdentityDict.TryGetValue(collectionId, out AddonCollectionIdentity identity)) {
+                return new AddonCollectionModel { id = collectionId, name = identity.name, ccguid = identity.ccguid };
+            }
+            return DbBaseModel.create<AddonCollectionModel>(core.cpParent, collectionId);
+        }
+        //
+        private Dictionary<int, AddonCollectionIdentity> addonCollectionIdentityDict {
+            get {
+                if (_addonCollectionIdentityDict != null) { return _addonCollectionIdentityDict; }
+                _addonCollectionIdentityDict = core.cache.getObject<Dictionary<int, AddonCollectionIdentity>>(cacheName_addonCollectionIdentity);
+                if (_addonCollectionIdentityDict != null) { return _addonCollectionIdentityDict; }
+                //
+                // -- rebuild cache
+                core.profiler?.markRebuild("addonCollectionIdentity");
+                //
+                // -- save date is read before the data, so a collection saved during the read invalidates this entry
+                DateTime saveDate = core.dateTimeNowMonotonic;
+                var result = new Dictionary<int, AddonCollectionIdentity>();
+                using (DataTable dt = core.db.executeQuery($"select id,name,ccguid from {AddonCollectionModel.tableMetadata.tableNameLower} where (active>0)")) {
+                    foreach (DataRow row in dt.Rows) {
+                        result[GenericController.getInteger(row["id"])] = new AddonCollectionIdentity {
+                            name = GenericController.getText(row["name"]),
+                            ccguid = GenericController.getText(row["ccguid"])
+                        };
+                    }
+                }
+                List<CacheKeyHashClass> dependencyList = [core.cache.createTableDependencyKeyHash(AddonCollectionModel.tableMetadata.tableNameLower)];
+                core.cache.storeObject(cacheName_addonCollectionIdentity, result, dependencyList, saveDate);
+                _addonCollectionIdentityDict = result;
+                return result;
+            }
+        }
+        private Dictionary<int, AddonCollectionIdentity> _addonCollectionIdentityDict;
+        internal const string cacheName_addonCollectionIdentity = "addonCollectionIdentity";
+        //
+        /// <summary>
+        /// clear the core instance of the collection list and invalidate its cache entry
+        /// </summary>
+        public void clearAddonCollectionIdentity() {
+            core.cache.invalidate(cacheName_addonCollectionIdentity);
+            _addonCollectionIdentityDict = null;
+        }
+        //
+        /// <summary>
+        /// Call after a collection record is saved or deleted outside DbBaseModel, so no process keeps the old collection list
+        /// </summary>
+        internal void invalidateAddonCollections() {
+            core.cache.invalidateTableDependencyKey(AddonCollectionModel.tableMetadata.tableNameLower);
+            clearAddonCollectionIdentity();
         }
         //
         /// <summary>

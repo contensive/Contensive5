@@ -219,6 +219,7 @@ namespace Contensive.Processor {
                 using (var db = new DbController(core, contentMeta.dataSourceName)) {
                     db.delete(recordId, contentMeta.tableName);
                 }
+                if (contentMeta.tableName.Equals(Contensive.Models.Db.AddonCollectionModel.tableMetadata.tableNameLower, StringComparison.OrdinalIgnoreCase)) { core.cacheRuntime.invalidateAddonCollections(); }
                 MetadataController.deleteContentRules(core, contentMeta, recordId);
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
