@@ -1,6 +1,7 @@
 
 using System.Collections.Concurrent;
 using System.Data;
+using System.Net;
 using Contensive.Processor;
 using Contensive.Processor.Controllers;
 
@@ -36,6 +37,7 @@ public static class PreRouteSecurityFilter {
     private static int suspiciousLimit = 5;
     private static int blockMinutes = 1440;
     private static int windowSeconds = 60;
+    private static bool trustForwardedFor = false;
     //
     // -- pattern refresh tracking
     private static DateTime lastPatternRefresh = DateTime.MinValue;
@@ -47,6 +49,13 @@ public static class PreRouteSecurityFilter {
     //
     // -- initialization flag
     private static bool initialized = false;
+    //
+    /// <summary>
+    /// Whether the filter trusts X-Forwarded-For headers for client IP extraction.
+    /// Only enable when the site is behind a trusted reverse proxy or CDN.
+    /// Default false — use REMOTE_ADDR only.
+    /// </summary>
+    public static bool TrustForwardedFor => trustForwardedFor;
     //
     //====================================================================================================
     /// <summary>
@@ -202,6 +211,10 @@ public static class PreRouteSecurityFilter {
     /// </summary>
     private static void BlockIp(string ip, string reason) {
         try {
+            if (!IPAddress.TryParse(ip, out _)) {
+                LogController.logShortLine($"PreRouteSecurityFilter.BlockIp skipped invalid IP [{ip}]", Contensive.BaseClasses.CPLogBaseClass.LogLevel.Warn);
+                return;
+            }
             DateTime expiresUtc = DateTime.UtcNow.AddMinutes(blockMinutes);
             blockedIps[ip] = expiresUtc;
             //
@@ -320,6 +333,7 @@ public static class PreRouteSecurityFilter {
             foreach (DataRow row in dt.Rows) {
                 string ip = row["ipAddress"]?.ToString() ?? "";
                 if (string.IsNullOrEmpty(ip)) { continue; }
+                if (!IPAddress.TryParse(ip, out _)) { continue; }
                 DateTime expires = DateTime.TryParse(row["blockExpires"]?.ToString(), out DateTime parsed) ? parsed.ToUniversalTime() : DateTime.UtcNow;
                 blockedIps[ip] = expires;
             }
@@ -334,6 +348,7 @@ public static class PreRouteSecurityFilter {
             suspiciousLimit = cp.Site.GetInteger("AbuseDetect_SuspiciousLimit", 5);
             blockMinutes = cp.Site.GetInteger("AbuseDetect_BlockMinutes", 1440);
             windowSeconds = cp.Site.GetInteger("AbuseDetect_WindowSeconds", 60);
+            trustForwardedFor = cp.Site.GetBoolean("AbuseDetect_TrustForwardedFor", false);
         } catch (Exception) {
             // use defaults
         }

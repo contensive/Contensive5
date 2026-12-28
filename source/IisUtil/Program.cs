@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
 
 namespace Contensive.IisUtil {
     /// <summary>
@@ -397,6 +398,11 @@ namespace Contensive.IisUtil {
             List<string> ipAddresses = GetAllArgs(args, "--ip")
                 .Where(ip => !string.IsNullOrWhiteSpace(ip))
                 .Select(ip => ip.Trim())
+                .Where(ip => {
+                    if (IPAddress.TryParse(ip, out _)) { return true; }
+                    Console.Error.WriteLine($"sync-ip-blocks: skipping invalid IP [{ip}]");
+                    return false;
+                })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
             // Clear existing ipSecurity collection by removing allowUnlisted attribute and clearing the collection

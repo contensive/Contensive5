@@ -129,9 +129,11 @@ namespace Contensive.WebApi {
             // -- Fast path is in-memory only (ConcurrentDictionary lookups + pattern match, no DB).
             app.Use(async (context, next) => {
                 string ip = context.Connection.RemoteIpAddress?.ToString() ?? "";
-                string forwardedFor = context.Request.Headers["X-Forwarded-For"].FirstOrDefault() ?? "";
-                if (!string.IsNullOrEmpty(forwardedFor)) {
-                    ip = forwardedFor.Split(',')[0].Trim();
+                if (PreRouteSecurityFilter.TrustForwardedFor) {
+                    string forwardedFor = context.Request.Headers["X-Forwarded-For"].FirstOrDefault() ?? "";
+                    if (!string.IsNullOrEmpty(forwardedFor)) {
+                        ip = forwardedFor.Split(',')[0].Trim();
+                    }
                 }
                 string requestPath = (context.Request.Path.Value ?? "").ToLowerInvariant();
                 string queryString = (context.Request.QueryString.Value ?? "").ToLowerInvariant();

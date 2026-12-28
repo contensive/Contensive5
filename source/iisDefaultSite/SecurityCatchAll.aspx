@@ -18,11 +18,13 @@
                 return;
             }
             //
-            // -- get client IP (prefer X-Forwarded-For for reverse proxy)
+            // -- get client IP (only use X-Forwarded-For if site is configured to trust it)
             string ip = Request.ServerVariables["REMOTE_ADDR"] ?? "";
-            string forwardedFor = Request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? "";
-            if (!string.IsNullOrEmpty(forwardedFor)) {
-                ip = forwardedFor.Split(',')[0].Trim();
+            if (PreRouteSecurityFilter.TrustForwardedFor) {
+                string forwardedFor = Request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? "";
+                if (!string.IsNullOrEmpty(forwardedFor)) {
+                    ip = forwardedFor.Split(',')[0].Trim();
+                }
             }
             //
             string requestPath = (Request.Path ?? "").ToLowerInvariant();

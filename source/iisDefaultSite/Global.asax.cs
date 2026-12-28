@@ -291,9 +291,11 @@ public class Global_asax : HttpApplication {
             var request = HttpContext.Current?.Request;
             if (request is null) { return; }
             string ip = request.ServerVariables["REMOTE_ADDR"] ?? "";
-            string forwardedFor = request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? "";
-            if (!string.IsNullOrEmpty(forwardedFor)) {
-                ip = forwardedFor.Split(',')[0].Trim();
+            if (PreRouteSecurityFilter.TrustForwardedFor) {
+                string forwardedFor = request.ServerVariables["HTTP_X_FORWARDED_FOR"] ?? "";
+                if (!string.IsNullOrEmpty(forwardedFor)) {
+                    ip = forwardedFor.Split(',')[0].Trim();
+                }
             }
             if (string.IsNullOrEmpty(ip)) { return; }
             //

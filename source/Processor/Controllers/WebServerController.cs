@@ -8,6 +8,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using static Contensive.Processor.Constants;
 using static Contensive.Processor.Controllers.GenericController;
 
@@ -1217,7 +1218,12 @@ namespace Contensive.Processor.Controllers {
                     logger.Info($"{core.logCommonMessage},syncIpBlocksToIIS skipped, not running on Windows");
                     return;
                 }
-                string ipArgs = string.Join(" ", blockedIpAddresses.Where(ip => !string.IsNullOrWhiteSpace(ip)).Select(ip => ip.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Select(ip => $"--ip \"{ip}\""));
+                string ipArgs = string.Join(" ", blockedIpAddresses
+                    .Where(ip => !string.IsNullOrWhiteSpace(ip))
+                    .Select(ip => ip.Trim())
+                    .Where(ip => IPAddress.TryParse(ip, out _))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(ip => $"--ip \"{ip}\""));
                 string arguments = $"sync-ip-blocks --name \"{siteName}\" {ipArgs}";
                 string iisUtilPath = getIisUtilPath();
                 using var process = new System.Diagnostics.Process();
