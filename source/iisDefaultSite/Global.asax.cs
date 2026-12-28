@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Data;
 using System.Text;
 using System.Web;
 using Contensive.BaseClasses;
@@ -25,7 +26,12 @@ public class Global_asax : HttpApplication {
             using var cp = new Contensive.Processor.CPClass(ConfigurationClass.getAppName());
             // 
             // -- validate new fields. Upgrade handles this process, but if the upgrade is not run, this will catch it
-            cp.core.db.createSQLTableField("ccAggregateFunctions", "dashboardWidget", CPContentBaseClass.FieldTypeIdEnum.Boolean);
+            // -- ask for the one column first, createSQLTableField loads the full table, column and index schema on every start
+            using (DataTable dt = cp.core.db.executeQuery("select col_length('ccAggregateFunctions','dashboardWidget')")) {
+                if (dt.Rows[0][0] is DBNull) {
+                    cp.core.db.createSQLTableField("ccAggregateFunctions", "dashboardWidget", CPContentBaseClass.FieldTypeIdEnum.Boolean);
+                }
+            }
             //
             // -- load the route map
             ConfigurationClass.loadRouteMap(cp);
