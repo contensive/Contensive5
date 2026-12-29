@@ -280,12 +280,20 @@ namespace Contensive.Processor.Controllers {
         //
         // ====================================================================================================
         /// <summary>
-        /// Legacy property - user's IP
+        /// The client's IP address. Uses REMOTE_ADDR by default (the TCP connection IP, which cannot be spoofed).
+        /// When AbuseDetect_TrustForwardedFor is true (site is behind a reverse proxy or CDN),
+        /// uses the first IP from X-Forwarded-For instead.
         /// </summary>
         public string requestRemoteIP {
             get {
                 if (httpContext?.Request?.ServerVariables == null) { return string.Empty; }
-                if (httpContext.Request.ServerVariables.ContainsKey("HTTP_X_FORWARDED_FOR")) { return httpContext.Request.ServerVariables["HTTP_X_FORWARDED_FOR"]; }
+                if (core.siteProperties.getBoolean("AbuseDetect_TrustForwardedFor", false)
+                    && httpContext.Request.ServerVariables.ContainsKey("HTTP_X_FORWARDED_FOR")) {
+                    string forwardedFor = httpContext.Request.ServerVariables["HTTP_X_FORWARDED_FOR"];
+                    if (!string.IsNullOrEmpty(forwardedFor)) {
+                        return forwardedFor.Split(',')[0].Trim();
+                    }
+                }
                 if (httpContext.Request.ServerVariables.ContainsKey("REMOTE_ADDR")) { return httpContext.Request.ServerVariables["REMOTE_ADDR"]; }
                 return "";
             }
