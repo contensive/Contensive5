@@ -465,13 +465,13 @@ namespace Contensive.IisUtil {
                 filesPath = GetArg(args, "--files-path") ?? "",
                 appPoolXml = ReadAppCmdXml($"list apppool /name:\"{SiteAudit.getRootAppPool(siteXml, appName)}\" /xml /config:*"),
                 siteXml = siteXml,
-                preloadXml = ReadAppCmdXml(PreloadSettings.getListSectionArguments(appName)),
-                dynamicIpXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/security/dynamicIpSecurity"),
-                directoryBrowseXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/directoryBrowse"),
-                rewriteXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/rewrite/rules"),
-                compilationXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/compilation"),
-                customErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/customErrors"),
-                httpErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/httpErrors")
+                preloadXml = ReadAppCmdXml($"{PreloadSettings.getListSectionArguments(appName)} /xml"),
+                dynamicIpXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/security/dynamicIpSecurity /xml"),
+                directoryBrowseXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/directoryBrowse /xml"),
+                rewriteXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/rewrite/rules /xml"),
+                compilationXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/compilation /xml"),
+                customErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/customErrors /xml"),
+                httpErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/httpErrors /xml")
             };
             foreach (string line in SiteAudit.audit(input)) {
                 Console.WriteLine(line);
@@ -481,6 +481,7 @@ namespace Contensive.IisUtil {
         //
         /// <summary>
         /// Return the output of a read command, or empty if it fails. SiteAudit reports what is missing.
+        /// The command must include /xml. Without it, appcmd does not encode special characters like ampersands, and the output is not valid xml.
         /// </summary>
         static string ReadAppCmdXml(string arguments) {
             var (exitCode, stdout, _) = RunAppCmd(arguments);

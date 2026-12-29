@@ -18,13 +18,13 @@ public class SiteAuditTests {
         filesPath = @"D:\inetpub\site1\files\",
         appPoolXml = "<appcmd><APPPOOL APPPOOL.NAME=\"site1\" state=\"Started\"><add name=\"site1\" autoStart=\"true\" enable32BitAppOnWin64=\"true\" managedRuntimeVersion=\"v4.0\" managedPipelineMode=\"Integrated\" startMode=\"AlwaysRunning\"><processModel identityType=\"ApplicationPoolIdentity\" idleTimeout=\"00:00:00\" /></add></APPPOOL></appcmd>",
         siteXml = "<appcmd><SITE SITE.NAME=\"site1\" state=\"Started\"><site name=\"site1\"><bindings><binding protocol=\"http\" bindingInformation=\"*:80:www.site1.com\" /><binding protocol=\"https\" bindingInformation=\"*:443:www.site1.com\" /></bindings><application path=\"/\" applicationPool=\"site1\" preloadEnabled=\"true\"><virtualDirectory path=\"/\" physicalPath=\"D:\\inetpub\\site1\\www\" /><virtualDirectory path=\"/site1/files\" physicalPath=\"D:\\inetpub\\site1\\files\" /></application></site></SITE></appcmd>",
-        preloadXml = "<system.webServer><applicationInitialization doAppInitAfterRestart=\"true\"><add initializationPage=\"/\" hostName=\"www.site1.com\" /></applicationInitialization></system.webServer>",
-        dynamicIpXml = "<system.webServer><security><dynamicIpSecurity denyAction=\"AbortRequest\"><denyByConcurrentRequests enabled=\"true\" /><denyByRequestRate enabled=\"true\" /></dynamicIpSecurity></security></system.webServer>",
-        directoryBrowseXml = "<system.webServer><directoryBrowse enabled=\"false\" /></system.webServer>",
-        rewriteXml = "<system.webServer><rewrite><rules><rule name=\"BlockPathTraversal\" stopProcessing=\"true\" /><rule name=\"forward http to https\" enabled=\"true\"><conditions><add input=\"{HTTP_USER_AGENT}\" pattern=\"^IIS Application Initialization (Preload|Warmup)$\" negate=\"true\" /></conditions></rule></rules></rewrite></system.webServer>",
-        compilationXml = "<system.web><compilation debug=\"false\" batch=\"false\" /></system.web>",
-        customErrorsXml = "<system.web><customErrors mode=\"RemoteOnly\"></customErrors></system.web>",
-        httpErrorsXml = "<system.webServer><httpErrors errorMode=\"DetailedLocalOnly\"><error statusCode=\"404\" path=\"404.htm\" /></httpErrors></system.webServer>"
+        preloadXml = "<appcmd><CONFIG><system.webServer-applicationInitialization doAppInitAfterRestart=\"true\"><add initializationPage=\"/\" hostName=\"www.site1.com\" /></system.webServer-applicationInitialization></CONFIG></appcmd>",
+        dynamicIpXml = "<appcmd><CONFIG><system.webServer-security-dynamicIpSecurity denyAction=\"AbortRequest\"><denyByConcurrentRequests enabled=\"true\" /><denyByRequestRate enabled=\"true\" /></system.webServer-security-dynamicIpSecurity></CONFIG></appcmd>",
+        directoryBrowseXml = "<appcmd><CONFIG><system.webServer-directoryBrowse enabled=\"false\" /></CONFIG></appcmd>",
+        rewriteXml = "<appcmd><CONFIG><system.webServer-rewrite-rules><rule name=\"BlockPathTraversal\" stopProcessing=\"true\" /><rule name=\"forward http to https\" enabled=\"true\"><conditions><add input=\"{HTTP_USER_AGENT}\" pattern=\"^IIS Application Initialization (Preload|Warmup)$\" negate=\"true\" /></conditions></rule></system.webServer-rewrite-rules></CONFIG></appcmd>",
+        compilationXml = "<appcmd><CONFIG><system.web-compilation debug=\"false\" batch=\"false\" /></CONFIG></appcmd>",
+        customErrorsXml = "<appcmd><CONFIG><system.web-customErrors mode=\"RemoteOnly\"></system.web-customErrors></CONFIG></appcmd>",
+        httpErrorsXml = "<appcmd><CONFIG><system.webServer-httpErrors errorMode=\"DetailedLocalOnly\"><error statusCode=\"404\" path=\"404.htm\" /></system.webServer-httpErrors></CONFIG></appcmd>"
     };
     //
     private static void assertOnly(SiteAuditInput input, string prefix, string text) {
@@ -121,7 +121,7 @@ public class SiteAuditTests {
         SiteAuditInput input = goodSite();
         input.preloadXml = "";
         assertOnly(input, "warning|", "could not be read");
-        input.preloadXml = "<system.webServer><applicationInitialization doAppInitAfterRestart=\"true\" /></system.webServer>";
+        input.preloadXml = "<appcmd><CONFIG><system.webServer-applicationInitialization doAppInitAfterRestart=\"true\" /></CONFIG></appcmd>";
         assertOnly(input, "warning|", "home page is not set");
     }
     //
@@ -154,6 +154,24 @@ public class SiteAuditTests {
         assertOnly(input, "warning|", "rewrite rules could not be read");
     }
     //
+    // ------- appcmd encodes these when it is called with /xml
+    //
+    [TestMethod]
+    [DataRow("&amp;")]
+    [DataRow("&lt;")]
+    [DataRow("&quot;")]
+    public void specialCharacters_areRead(string encoded) {
+        SiteAuditInput input = goodSite();
+        input.rewriteXml = input.rewriteXml.Replace("<rule name=\"BlockPathTraversal\" stopProcessing=\"true\" />", $"<rule name=\"BlockPathTraversal\" stopProcessing=\"true\"><match url=\"a{encoded}b\" /></rule>");
+        StringAssert.Contains(input.rewriteXml, encoded);
+        input.siteXml = input.siteXml.Replace("\\site1\\", $"\\site1{encoded}2\\");
+        string name = $"site1{System.Net.WebUtility.HtmlDecode(encoded)}2";
+        input.appPath = $@"D:\inetpub\{name}\www\";
+        input.filesPath = $@"D:\inetpub\{name}\files\";
+        List<string> result = SiteAudit.audit(input);
+        Assert.AreEqual(0, result.Count, string.Join("; ", result));
+    }
+    //
     [TestMethod]
     public void webConfig_problems_areWarnings() {
         SiteAuditInput input = goodSite();
@@ -173,9 +191,9 @@ public class SiteAuditTests {
     [TestMethod]
     public void webConfig_missingValues_areTheCorrectDefaults() {
         SiteAuditInput input = goodSite();
-        input.compilationXml = "<system.web><compilation /></system.web>";
-        input.customErrorsXml = "<system.web><customErrors /></system.web>";
-        input.httpErrorsXml = "<system.webServer><httpErrors /></system.webServer>";
+        input.compilationXml = "<appcmd><CONFIG><system.web-compilation /></CONFIG></appcmd>";
+        input.customErrorsXml = "<appcmd><CONFIG><system.web-customErrors /></CONFIG></appcmd>";
+        input.httpErrorsXml = "<appcmd><CONFIG><system.webServer-httpErrors /></CONFIG></appcmd>";
         Assert.AreEqual(0, SiteAudit.audit(input).Count);
     }
     //

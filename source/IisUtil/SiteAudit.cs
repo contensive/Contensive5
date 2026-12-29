@@ -264,12 +264,14 @@ namespace Contensive.IisUtil {
         }
         //
         /// <summary>
-        /// Return the first element with this name, or null if it is missing or the xml is not valid
+        /// Return the first element with this name, or null if it is missing or the xml cannot be read.
+        /// appcmd names a config section by its full path, so [rules] also finds [system.webServer-rewrite-rules].
         /// </summary>
         private static XElement find(string xml, string elementName) {
             if (string.IsNullOrWhiteSpace(xml)) { return null; }
             try {
-                return XElement.Parse(xml.Trim()).DescendantsAndSelf(elementName).FirstOrDefault();
+                return XElement.Parse(xml.Trim()).DescendantsAndSelf()
+                    .FirstOrDefault(x => x.Name.LocalName == elementName || x.Name.LocalName.EndsWith($"-{elementName}", StringComparison.Ordinal));
             } catch (System.Xml.XmlException) {
                 return null;
             }
