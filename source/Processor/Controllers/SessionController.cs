@@ -247,6 +247,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 PersonModel earlyResolvedUser = null;
                 bool earlyBearerAuth = false;
+                bool earlyBasicAuth = false;
                 string fingerprintHash = "";
                 bool fingerprintingEnabled = false;
                 bool fingerprintReused = false;
@@ -254,11 +255,25 @@ namespace Contensive.Processor.Controllers {
                 if ((visitor == null || visitor.id == 0) && (visit == null || visit.id == 0)) {
                     if (core.webServer?.requestHeaders != null
                         && core.webServer.requestHeaders.TryGetValue("Authorization", out string earlyAuthHeader)
-                        && !string.IsNullOrWhiteSpace(earlyAuthHeader)
-                        && earlyAuthHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
-                        earlyResolvedUser = BearerTokenAuthController.tryResolveUserByBearerToken(core, earlyAuthHeader);
+                        && !string.IsNullOrWhiteSpace(earlyAuthHeader)) {
+                        if (earlyAuthHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
+                            earlyResolvedUser = BearerTokenAuthController.tryResolveUserByBearerToken(core, earlyAuthHeader);
+                            if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
+                                earlyBearerAuth = true;
+                            }
+                        } else if (earlyAuthHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) {
+                            //
+                            // -- Basic authentication: validate credentials without modifying session state.
+                            //    Like bearer tokens, resolve the user early so the fingerprint block is skipped
+                            //    and authenticateById succeeds after visit/visitor are created.
+                            earlyResolvedUser = AuthController.tryResolveUserByBasicAuth(core, earlyAuthHeader);
+                            if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
+                                earlyBasicAuth = true;
+                            }
+                        }
+                        //
+                        // -- if early auth resolved a user, reuse their most recent visitor/visit
                         if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
-                            earlyBearerAuth = true;
                             //
                             // -- reuse the user's most recent visitor
                             var visitorList = DbBaseModel.createList<VisitorModel>(core.cpParent, $"(memberId={earlyResolvedUser.id})", "id desc", 1);
@@ -276,7 +291,7 @@ namespace Contensive.Processor.Controllers {
                         }
                     }
                     //
-                    // -- If no bearer token found, try bot/spider fingerprinting for cookie-less requests.
+                    // -- If no bearer/basic token resolved a user, try bot/spider fingerprinting for cookie-less requests.
                     //    This groups bot hits from the same IP+UserAgent into a single visitor/visit,
                     //    preventing database pollution from crawlers and background processes.
                     //    Only bot visitors that never returned a cookie are matched, and a match is reused only if
@@ -490,10 +505,11 @@ namespace Contensive.Processor.Controllers {
                     visit.visitorNew = visitorNew;
                     visit.visitorId = visitor.id;
                     //
-                    // -- if bearer token was resolved early, authenticate now that visit/visitor exist
+                    // -- if bearer or basic credentials were resolved early, authenticate now that visit/visitor exist
                     //
-                    if (earlyBearerAuth && earlyResolvedUser != null) {
-                        AuthController.authenticateById(core, this, earlyResolvedUser.id, "bearer");
+                    if (earlyResolvedUser != null && (earlyBearerAuth || earlyBasicAuth)) {
+                        string loginMethod = earlyBearerAuth ? "bearer" : "password";
+                        AuthController.authenticateById(core, this, earlyResolvedUser.id, loginMethod);
                         user = this.user;
                     }
                     //

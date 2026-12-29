@@ -570,6 +570,100 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Validate Basic auth credentials and return the matching PersonModel without modifying
+        /// any session state. Returns null if credentials are missing, invalid, or the account is
+        /// locked out. Used for early user identification before visit/visitor records are created,
+        /// mirroring BearerTokenAuthController.tryResolveUserByBearerToken.
+        /// </summary>
+        public static PersonModel tryResolveUserByBasicAuth(CoreController core, string authorizationHeader) {
+            try {
+                if (string.IsNullOrWhiteSpace(authorizationHeader)) { return null; }
+                if (!authorizationHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) { return null; }
+                //
+                // -- decode base64 "username:password"
+                string encoded = authorizationHeader.Substring(6).Trim();
+                if (string.IsNullOrWhiteSpace(encoded)) { return null; }
+                string decoded;
+                try {
+                    decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+                } catch (FormatException) {
+                    return null;
+                }
+                int colonPos = decoded.IndexOf(':');
+                if (colonPos <= 0) { return null; }
+                string requestUsername = decoded.Substring(0, colonPos);
+                string requestPassword = decoded.Substring(colonPos + 1);
+                if (string.IsNullOrEmpty(requestUsername) || string.IsNullOrEmpty(requestPassword)) { return null; }
+                //
+                // -- look up user by username (and optionally email)
+                bool allowEmailLogin = core.siteProperties.getBoolean(sitePropertyName_AllowEmailLogin);
+                string criteria = allowEmailLogin
+                    ? $"((username={DbController.encodeSQLText(requestUsername)})or(email={DbController.encodeSQLText(requestUsername)}))"
+                    : $"(username={DbController.encodeSQLText(requestUsername)})";
+                criteria += $"and((dateExpires is null)or(dateExpires>{DbController.encodeSQLDate(core.dateTimeNowMockable)}))";
+                var records = DbBaseModel.createList<PersonModel>(core.cpParent, criteria, "id", 2);
+                if (records.Count != 1) { return null; }
+                var record = records[0];
+                //
+                // -- check account lockout
+                if (!AuthenticationLogModel.allowLoginForLockoutPolicy(core.cpParent, record.id)) { return null; }
+                //
+                // -- check password age
+                if (record.passwordModifiedDate is not null
+                    && core.siteProperties.passwordAgeLockoutDays > 0
+                    && record.passwordModifiedDate < DateTime.Now.AddDays(-core.siteProperties.passwordAgeLockoutDays)) {
+                    return null;
+                }
+                //
+                // -- validate password: try plain-text first, then hashed
+                bool allowPlainTextPassword = core.siteProperties.getBoolean(sitePropertyName_AllowPlainTextPassword, true);
+                if (allowPlainTextPassword && requestPassword.Equals(record.password, StringComparison.InvariantCultureIgnoreCase)) {
+                    return record;
+                }
+                //
+                // -- hash password validation
+                PasswordHashInfoModel recordPasswordHashInfo = new(record.passwordHash);
+                //
+                // -- plain-text to hash migration check (record has password but no hash)
+                if (string.IsNullOrEmpty(record.passwordHash) && !string.IsNullOrEmpty(record.password)) {
+                    if (requestPassword.Equals(record.password, StringComparison.InvariantCultureIgnoreCase)) {
+                        //
+                        // -- plain-text match, migrate to hash (side-effect is acceptable here)
+                        PasswordHashInfoModel requestPasswordHashInfo = createPasswordHash_current(core, requestPassword, record.ccguid);
+                        if (core.siteProperties.clearAdminPasswordOnHash) {
+                            record.password = "";
+                        }
+                        record.passwordHash = requestPasswordHashInfo.text;
+                        record.save(core.cpParent);
+                        return record;
+                    }
+                }
+                //
+                // -- validate against stored hash
+                switch (recordPasswordHashInfo.hasherVersion) {
+                    case "231226": {
+                            PasswordHashInfoModel requestPasswordHashInfo = createPasswordHash_231226(core, requestPassword, record.ccguid);
+                            if (requestPasswordHashInfo.payload.Equals(recordPasswordHashInfo.payload)) {
+                                return record;
+                            }
+                            return null;
+                        }
+                    default: {
+                            PasswordHashInfoModel requestPasswordHashInfo = createPasswordHash_Legacy(core, requestPassword, record.ccguid);
+                            if (requestPasswordHashInfo.text.Equals(recordPasswordHashInfo.text)) {
+                                return record;
+                            }
+                            return null;
+                        }
+                }
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage}");
+                return null;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// If the hash-password login fails, call this method to attempt a conversion from plain-text password to the current hasher.
         /// on success, returns the userId
         /// otherwize return 0
