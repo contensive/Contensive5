@@ -35,11 +35,23 @@ namespace Contensive.Processor.Addons.Primitives {
                 bool headerProcessed = !hasUsernamePassword && headerLogin != null && headerLogin.covers(basicAuthentication);
                 bool headerLoggedIn = headerProcessed && headerLogin.success && core.session.isAuthenticated && core.session.user.id == headerLogin.userId;
                 //
+                // -- a posted login form (type=login) with these fields was processed by the authentication event
+                bool passwordRequired = LoginWorkflowController.isPasswordRequired(core, false);
+                FormLoginResult formLogin = hasUsernamePassword ? core.session.formLogins.find(username, password, passwordRequired, core.session.isAuthenticated ? core.session.user.id : 0) : null;
+                bool formLoggedIn = formLogin != null && formLogin.success;
+                //
                 // -- start with a logout if logged in
-                if (!headerLoggedIn && (core.session.isAuthenticated || core.session.isRecognized())) { AuthController.logout(core, core.session); }
+                if (!headerLoggedIn && !formLoggedIn && (core.session.isAuthenticated || core.session.isRecognized())) { AuthController.logout(core, core.session); }
                 //
                 // -- test for username/password authentication
                 if (hasUsernamePassword) {
+                    if (formLoggedIn) {
+                        turnOffAutoLogin(core);
+                        return getSuccessResponse(core, "Username/Password Login");
+                    }
+                    if (formLogin != null) {
+                        return getFailedResponse(core, "Username/Password Login", formLogin.getUserErrorMessage(password, passwordRequired));
+                    }
                     //
                     // -- username and password provided, attempt username login
                     return authenticateUsernamePassword(core, username, password, "Username/Password Login");
@@ -48,12 +60,7 @@ namespace Contensive.Processor.Addons.Primitives {
                 // -- test for header basic authentication
                 if ((!string.IsNullOrWhiteSpace(basicAuthentication)) && (basicAuthentication.Length > 7) && (basicAuthentication.Substring(0, 6).ToLower(CultureInfo.InvariantCulture) == "basic ")) {
                     if (headerLoggedIn) {
-                        //
-                        // -- as logout does, turn off auto-login
-                        if (core.session.user.autoLogin) {
-                            core.session.user.autoLogin = false;
-                            core.session.user.save(core.cpParent);
-                        }
+                        turnOffAutoLogin(core);
                         return getSuccessResponse(core, "Basic Authentication");
                     }
                     string usernamePasswordEncoded = basicAuthentication.Substring(6);
@@ -95,6 +102,16 @@ namespace Contensive.Processor.Addons.Primitives {
                 return getFailedResponse(core, errorPrefix, userErrorMessage);
             }
             return getSuccessResponse(core, errorPrefix);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// as logout does, for a user this request already logged in
+        /// </summary>
+        private static void turnOffAutoLogin(CoreController core) {
+            if (!core.session.user.autoLogin) { return; }
+            core.session.user.autoLogin = false;
+            core.session.user.save(core.cpParent);
         }
         //
         //====================================================================================================

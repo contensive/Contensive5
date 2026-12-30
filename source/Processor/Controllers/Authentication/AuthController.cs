@@ -158,8 +158,18 @@ namespace Contensive.Processor.Controllers {
                 logger.Trace($"{core.logCommonMessage},AuthenticationController.authenticate enter");
                 //
                 userErrorMessage = "";
-                int userId = preflightAuthentication_returnUserId(core, session, requestUsername, requestPassword, false, ref userErrorMessage);
-                if (!userId.Equals(0) && authenticateById(core, session, userId, "password")) {
+                //
+                // -- a login form submit may have processed this credential already, do not verify, log or count it again
+                bool passwordRequired = LoginWorkflowController.isPasswordRequired(core, false);
+                FormLoginResult processed = session.formLogins.find(requestUsername, requestPassword, passwordRequired, session.isAuthenticated ? session.user.id : 0);
+                int userId;
+                if (processed != null) {
+                    userId = processed.userId;
+                    userErrorMessage = processed.getUserErrorMessage(requestPassword, passwordRequired);
+                } else {
+                    userId = preflightAuthentication_returnUserId(core, session, requestUsername, requestPassword, false, ref userErrorMessage);
+                }
+                if (!userId.Equals(0) && (processed != null || authenticateById(core, session, userId, "password"))) {
                     //
                     // -- successful
                     LogController.addActivityCompletedVisit(core, "Login", "successful login, credential [" + requestUsername + "]", session.user.id);

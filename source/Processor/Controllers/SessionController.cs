@@ -69,6 +69,12 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// The username/password logins processed in this request
+        /// </summary>
+        internal FormLoginHistory formLogins { get; } = new FormLoginHistory();
+        //
+        //====================================================================================================
+        /// <summary>
         /// nlog class instance
         /// </summary>
         private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();

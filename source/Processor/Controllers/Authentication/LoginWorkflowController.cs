@@ -22,6 +22,7 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Process the login form username and password.
         /// if successful, return true else false
+        /// The same credential submitted again in this request is not verified, logged or counted again.
         /// </summary>
         /// <param name="core"></param>
         /// <param name="requestUsername">The username submitted from the request</param>
@@ -40,6 +41,15 @@ namespace Contensive.Processor.Controllers {
                     return false;
                 }
                 //
+                // -- this submit may have been processed already (authentication event, another login form)
+                bool passwordRequired = isPasswordRequired(core, requestIncludesPassword);
+                FormLoginResult processed = core.session.formLogins.find(requestUsername, requestPassword, passwordRequired, core.session.isAuthenticated ? core.session.user.id : 0);
+                if (processed != null) {
+                    UserErrorMessage = processed.getUserErrorMessage(requestPassword, passwordRequired);
+                    if (!string.IsNullOrEmpty(processed.docUserError)) { ErrorController.addUserError(core, processed.docUserError); }
+                    return processed.success;
+                }
+                //
                 // -- attempt authentication use-cases
                 int userId = AuthController.preflightAuthentication_returnUserId(core, core.session, requestUsername, requestPassword, requestIncludesPassword, ref UserErrorMessage);
                 if (userId == 0) {
@@ -49,12 +59,15 @@ namespace Contensive.Processor.Controllers {
                     // -- and logs out because there is a 'username' collision with another addon which overwrites the global-space username variable
                     // -- informal survey of trusted sites leave you logged in if sign-on fails. 
                     logger.Info($"{core.logCommonMessage},{UserErrorMessage}");
+                    core.session.formLogins.add(new FormLoginResult(requestUsername, requestPassword, passwordRequired, 0, UserErrorMessage, ""));
                     return false;
                 }
                 if (!AuthController.authenticateById(core, core.session, userId, "password")) {
                     ErrorController.addUserError(core, loginFailedError);
+                    core.session.formLogins.add(new FormLoginResult(requestUsername, requestPassword, passwordRequired, 0, UserErrorMessage, loginFailedError));
                     return false;
                 }
+                core.session.formLogins.add(new FormLoginResult(requestUsername, requestPassword, passwordRequired, userId, UserErrorMessage, ""));
                 //
                 // -- implement auto login - if login-success and siteproperty.allowAutoLogin and form.autologin and not person.login, then set person.autoLogin=true
                 if (core.docProperties.getBoolean("autoLogin") && core.siteProperties.getBoolean(sitePropertyName_AllowAutoLogin)) {
@@ -71,6 +84,13 @@ namespace Contensive.Processor.Controllers {
                 throw;
             }
         }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// false if a login may succeed without a password (no-password mode)
+        /// </summary>
+        internal static bool isPasswordRequired(CoreController core, bool requestIncludesPassword)
+            => requestIncludesPassword || !core.siteProperties.getBoolean(sitePropertyName_AllowNoPasswordLogin);
         //
         //====================================================================================================
         /// <summary>

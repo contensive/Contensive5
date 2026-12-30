@@ -94,9 +94,11 @@ namespace Contensive.Processor.Controllers {
                         // -- default login is intercepted during default-auth-event, during core-constructor. If this user is authenticagted, skip process
                         return "";
                     }
-                    string requestPassword = core.cpParent.Doc.GetText("password");
+                    // -- process the values the default-auth-event processed (unsanitized username), so a submit it already
+                    //    verified is recognized and not verified, logged and counted again
+                    string requestPassword = core.docProperties.getText("password");
                     bool passwordRequestValid = core.cpParent.Doc.IsProperty("password");
-                    if (LoginWorkflowController.processLogin(core, requestUsername, requestPassword, passwordRequestValid, ref userErrorMessage)) {
+                    if (LoginWorkflowController.processLogin(core, core.docProperties.getText("username"), requestPassword, passwordRequestValid, ref userErrorMessage)) {
                         return "";
                     }
                 }
