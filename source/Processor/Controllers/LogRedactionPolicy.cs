@@ -1,0 +1,34 @@
+using System;
+using System.Linq;
+//
+namespace Contensive.Processor.Controllers {
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Which request values may be written to a log.
+    /// No database or core access here so it can be unit tested.
+    /// This file is also compiled into ProcessorTests (linked source) because Processor is strong-named.
+    /// </summary>
+    internal static class LogRedactionPolicy {
+        internal const string redacted = "(not logged)";
+        /// <summary>names containing any of these hold a secret. Headers and server variables are included</summary>
+        private static readonly string[] secretNameParts = { "password", "passwd", "passphrase", "authorization", "cookie", "token", "secret", "apikey", "api-key", "api_key" };
+        /// <summary>names that hold a secret, matched whole. all_http and all_raw are every header in one value</summary>
+        private static readonly string[] secretNames = { "otp", "eid", "pwd", "all_http", "all_raw" };
+        /// <summary>a value containing any of these, for example a query string or url, carries a secret</summary>
+        private static readonly string[] secretValueParts = { "password=", "token=", "tokenkey=", "eid=" };
+        //
+        //====================================================================================================
+        /// <summary>
+        /// the value to write to a log for a request property
+        /// </summary>
+        internal static string getLogValue(string name, string value) {
+            if (string.IsNullOrEmpty(value)) { return value ?? ""; }
+            string key = (name ?? "").Trim();
+            bool isSecret = secretNames.Any(secretName => key.Equals(secretName, StringComparison.OrdinalIgnoreCase))
+                || secretNameParts.Any(part => key.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)
+                || secretValueParts.Any(part => value.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0);
+            return isSecret ? redacted : value;
+        }
+    }
+}

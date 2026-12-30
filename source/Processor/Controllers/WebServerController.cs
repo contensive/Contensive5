@@ -520,7 +520,7 @@ namespace Contensive.Processor.Controllers {
             //
             if (!requestCookies.ContainsKey(cookieName)) { return ""; }
             //
-            LogController.log(core, "WebServerController.requestCookie, ContainsKey true, value [" + requestCookies[cookieName].value + "]", BaseClasses.CPLogBaseClass.LogLevel.Trace);
+            LogController.log(core, "WebServerController.requestCookie, ContainsKey true", BaseClasses.CPLogBaseClass.LogLevel.Trace);
             //
             return requestCookies[cookieName].value;
         }
@@ -587,7 +587,7 @@ namespace Contensive.Processor.Controllers {
         public void addResponseCookie(string name, string value, DateTime dateExpires, string domain, string path, bool secure) {
             try {
                 //
-                LogController.log(core, "addResponseCookie enter, cookie name [" + name + "],  value [" + value + "]", BaseClasses.CPLogBaseClass.LogLevel.Debug);
+                LogController.log(core, "addResponseCookie enter, cookie name [" + name + "]", BaseClasses.CPLogBaseClass.LogLevel.Debug);
                 //
                 if ((httpContext == null) || (httpContext.Response == null) || (httpContext.Response.cookies == null)) {
                     if (httpContext == null) {

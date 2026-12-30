@@ -89,7 +89,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- attempt link authentication
                 var linkToken = SecurityController.decodeToken(core, linkEid);
-                logger.Trace($"{core.logCommonMessage},link authentication, linkEid [" + linkEid + "], linkToken.id [" + linkToken.id + "]");
+                logger.Trace($"{core.logCommonMessage},link authentication, linkToken.id [" + linkToken.id + "]");
                 if (!linkToken.id.Equals(0) && linkToken.expires.CompareTo(core.dateTimeNowMockable) > 0) {
                     //
                     // -- valid link token, attempt login/recognize
@@ -116,7 +116,7 @@ namespace Contensive.Processor.Controllers {
                     }
                 } else {
                     //
-                    logger.Trace($"{core.logCommonMessage},link login unsuccessful, token expired or invalid [" + linkEid + "]");
+                    logger.Trace($"{core.logCommonMessage},link login unsuccessful, token expired or invalid");
                     //
                 }
             }

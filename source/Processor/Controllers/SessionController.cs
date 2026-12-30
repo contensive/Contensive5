@@ -235,7 +235,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 string visitCookie = getVisitCookie();
                 SecurityController.TokenData visitToken = (string.IsNullOrEmpty(visitCookie)) ? new SecurityController.TokenData() : SecurityController.decodeToken(core, visitCookie);
-                logger.Trace($"{core.logCommonMessage},visitCookie [" + visitCookie + "], visitCookie.id [" + visitToken.id + "]");
+                logger.Trace($"{core.logCommonMessage},visitCookie.id [" + visitToken.id + "]");
                 if (!visitToken.id.Equals(0)) {
                     VisitModel visitTest = DbBaseModel.create<VisitModel>(core.cpParent, visitToken.id);
                     if (visitTest is not null) {
@@ -250,7 +250,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 string visitorCookie = getVisitorCookie();
                 var visitorToken = (string.IsNullOrEmpty(visitorCookie)) ? new SecurityController.TokenData() : SecurityController.decodeToken(core, visitorCookie);
-                logger.Trace($"{core.logCommonMessage},visitorCookie [" + visitorCookie + "], visitorCookie.id [" + visitorToken.id + "]");
+                logger.Trace($"{core.logCommonMessage},visitorCookie.id [" + visitorToken.id + "]");
                 if (!visitorToken.id.Equals(0)) {
                     VisitorModel visitorTest = DbBaseModel.create<VisitorModel>(core.cpParent, visitorToken.id);
                     if (!(visitorTest is null)) {
@@ -870,7 +870,7 @@ namespace Contensive.Processor.Controllers {
             if (sessionContext.visit.id.Equals(0)) { return; }
             DateTime expirationDate = getDate(sessionContext.visit.startTime).AddMinutes(60);
             string cookieValue = SecurityController.encodeToken(core, sessionContext.visit.id, expirationDate);
-            logger.Trace($"{core.logCommonMessage},set visit cookie, visitId [" + sessionContext.visit.id + "], expirationDate [" + expirationDate.ToString() + "], cookieValue [" + cookieValue + "]");
+            logger.Trace($"{core.logCommonMessage},set visit cookie, visitId [" + sessionContext.visit.id + "], expirationDate [" + expirationDate.ToString() + "]");
             core.webServer.addResponseCookie(sessionContext.cookiePrefix + Constants.cookieNameVisit, cookieValue);
         }
         //
@@ -888,7 +888,7 @@ namespace Contensive.Processor.Controllers {
             if (sessionContext.visitor.id.Equals(0)) { return; }
             DateTime expirationDate = getDate(sessionContext.visit.startTime).AddYears(1);
             string cookieValue = SecurityController.encodeToken(core, sessionContext.visitor.id, expirationDate);
-            logger.Trace($"{core.logCommonMessage},set visitor cookie, visitorId [" + sessionContext.visitor.id + "], expirationDate [" + expirationDate.ToString() + "], cookieValue [" + cookieValue + "]");
+            logger.Trace($"{core.logCommonMessage},set visitor cookie, visitorId [" + sessionContext.visitor.id + "], expirationDate [" + expirationDate.ToString() + "]");
             core.webServer.addResponseCookie(sessionContext.cookiePrefix + cookieNameVisitor, cookieValue, expirationDate);
         }
         //

@@ -32,7 +32,7 @@ namespace Contensive.Processor.Controllers {
         public static bool processLogin(CoreController core, string requestUsername, string requestPassword, bool requestIncludesPassword, ref string UserErrorMessage) {
             try {
                 //
-                logger.Trace($"{core.logCommonMessage},loginController.processLoginFormDefault, requestUsername [" + requestUsername + "], requestPassword [" + requestPassword + "], requestIncludesPassword [" + requestIncludesPassword + "]");
+                logger.Trace($"{core.logCommonMessage},loginController.processLoginFormDefault, requestUsername [" + requestUsername + "], requestIncludesPassword [" + requestIncludesPassword + "]");
                 //
                 if ((!core.session.visit.cookieSupport) && (core.session.visit.pageVisits > 1)) {
                     //
