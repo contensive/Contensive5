@@ -187,7 +187,8 @@ namespace Contensive.Processor.Controllers {
                 //
                 // todo move cookie test to htmlDoc controller
                 // -- Add cookie test
-                bool AllowCookieTest = !core.siteProperties.disableSessionCookies && (core.session.visit.pageVisits == 1);
+                // -- never for a header session: its visit is reused by later header requests, no client may hold its token
+                bool AllowCookieTest = !core.siteProperties.disableSessionCookies && (core.session.visit.pageVisits == 1) && !core.session.isHeaderSession;
                 if (AllowCookieTest && core.doc.pageCacheSkipCookieTest) {
                     //
                     // -- page cache (step 8): the cookie test carries this visit's token, so it is left out of a render that may be stored.
