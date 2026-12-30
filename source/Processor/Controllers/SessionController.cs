@@ -78,6 +78,11 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         internal OtpVerifyHistory<LoginByEmailOtpController.VerifyOtpResult> otpVerifications { get; } = new OtpVerifyHistory<LoginByEmailOtpController.VerifyOtpResult>();
         //
+        /// <summary>
+        /// the emailed one-time codes already sent in this request
+        /// </summary>
+        internal OtpSendHistory<LoginByEmailOtpController.CreateOtpResult> otpSends { get; } = new OtpSendHistory<LoginByEmailOtpController.CreateOtpResult>();
+        //
         //====================================================================================================
         /// <summary>
         /// nlog class instance

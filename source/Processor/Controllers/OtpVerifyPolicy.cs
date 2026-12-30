@@ -78,4 +78,24 @@ namespace Contensive.Processor.Controllers {
         internal void add(string email, string code, TResult result) => results[(email ?? "", code ?? "")] = result;
         internal bool tryGet(string email, string code, out TResult result) => results.TryGetValue((email ?? "", code ?? ""), out result);
     }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// The code requests already handled in this request, one per email. A page with two login forms (for example
+    /// the page's form and the tool panel's) processes one click twice, and only the first may send a code.
+    /// Held by the session, never persisted.
+    /// </summary>
+    internal sealed class OtpSendHistory<TResult> {
+        private readonly Dictionary<string, TResult> results = new Dictionary<string, TResult>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>
+        /// run send for the first call for this email, and return its result to every later call
+        /// </summary>
+        internal TResult once(string email, Func<TResult> send) {
+            string key = (email ?? "").Trim();
+            if (results.TryGetValue(key, out TResult earlier)) { return earlier; }
+            TResult result = send();
+            results[key] = result;
+            return result;
+        }
+    }
 }

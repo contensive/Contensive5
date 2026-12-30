@@ -18,8 +18,28 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Generate a 6-digit OTP, persist it to the database, and send the email.
         /// Returns whether the email belongs to an existing user.
+        /// A second call for the same email in this request (a second login form) sends nothing and returns the first result.
         /// </summary>
-        public static CreateOtpResult createAndSendOtp(CPBaseClass cp, string email) {
+        public static CreateOtpResult createAndSendOtp(CPBaseClass cp, string email)
+            => ((CPClass)cp).core.session.otpSends.once(email, () => createAndSendNewOtp(cp, email));
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Cancel the email's unused codes and send a new one.
+        /// A second call for the same email in this request (a second login form) does nothing and returns the first
+        /// result, so it does not cancel the code just sent.
+        /// </summary>
+        public static CreateOtpResult resendOtp(CPBaseClass cp, string email)
+            => ((CPClass)cp).core.session.otpSends.once(email, () => {
+                invalidateOtp(cp, email);
+                return createAndSendNewOtp(cp, email);
+            });
+        //
+        //====================================================================================================
+        /// <summary>
+        /// check the send limits, create the code and send it
+        /// </summary>
+        private static CreateOtpResult createAndSendNewOtp(CPBaseClass cp, string email) {
             //
             // -- rate limit: count OTP records for this email in the last hour
             int maxSendsPerHour = cp.Site.GetInteger("OtpMaxSendsPerHour", 5);

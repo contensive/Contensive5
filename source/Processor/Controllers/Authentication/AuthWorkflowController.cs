@@ -204,8 +204,7 @@ namespace Contensive.Processor.Controllers {
                     if (string.IsNullOrWhiteSpace(otpEmail)) {
                         return getLoginOtpEmailForm(core, "");
                     }
-                    LoginByEmailOtpController.invalidateOtp(core.cpParent, otpEmail);
-                    var otpResult = LoginByEmailOtpController.createAndSendOtp(core.cpParent, otpEmail);
+                    var otpResult = LoginByEmailOtpController.resendOtp(core.cpParent, otpEmail);
                     if (otpResult.rateLimited) {
                         return getLoginOtpCodeForm(core, otpEmail, "Too many code requests. Please wait before requesting another code.");
                     }

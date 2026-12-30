@@ -92,4 +92,22 @@ public class OtpVerifyPolicyTests {
         Assert.IsFalse(history.tryGet("a@test.com", "000000", out _));
         Assert.IsFalse(history.tryGet("b@test.com", "123456", out _));
     }
+    //
+    [TestMethod]
+    public void SendHistory_TwoFormsSendOneCode() {
+        var history = new OtpSendHistory<string>();
+        int sent = 0;
+        string send() => $"code {++sent}";
+        Assert.AreEqual("code 1", history.once("a@test.com", send));
+        Assert.AreEqual("code 1", history.once(" A@test.com", send));
+        Assert.AreEqual(1, sent);
+        Assert.AreEqual("code 2", history.once("b@test.com", send));
+    }
+    //
+    [TestMethod]
+    public void SendHistory_AFailedSendCanBeTriedAgain() {
+        var history = new OtpSendHistory<string>();
+        Assert.ThrowsExactly<InvalidOperationException>(() => history.once("a@test.com", () => throw new InvalidOperationException()));
+        Assert.AreEqual("sent", history.once("a@test.com", () => "sent"));
+    }
 }
