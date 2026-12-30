@@ -56,7 +56,7 @@ namespace Contensive.Processor.Controllers {
             if (headerLogin != null && headerLogin.covers(basicAuthentication)) {
                 //
                 // -- session initialization already processed this credential, do not verify, log or count it again
-                if (headerLogin.success) {
+                if (headerLogin.isHandledByDefaultAuthentication) {
                     if (HeaderSessionPolicy.tryParseBasicCredential(basicAuthentication, out _, out string headerPassword)) {
                         AuthController.upgradeLegacyPasswordHash(core, headerLogin.userId, headerPassword);
                     }

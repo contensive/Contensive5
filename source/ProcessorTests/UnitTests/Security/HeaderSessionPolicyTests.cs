@@ -71,6 +71,13 @@ public class HeaderSessionPolicyTests {
     }
     //
     [TestMethod]
+    public void isHandledByDefaultAuthentication_onlyForSuccessfulBasic() {
+        Assert.IsTrue(new HeaderLoginResult(basic("jay:secret"), 7, "").isHandledByDefaultAuthentication);
+        Assert.IsFalse(new HeaderLoginResult(basic("jay:secret"), 0, "no").isHandledByDefaultAuthentication);
+        Assert.IsFalse(new HeaderLoginResult("Bearer abc", 7, "").isHandledByDefaultAuthentication);
+    }
+    //
+    [TestMethod]
     public void tryParseBasicCredential_splitsAtFirstColon() {
         Assert.IsTrue(HeaderSessionPolicy.tryParseBasicCredential(basic("jay:pa:ss\u00e9"), out string username, out string password));
         Assert.AreEqual("jay", username);

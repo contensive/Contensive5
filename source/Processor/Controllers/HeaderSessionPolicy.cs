@@ -107,6 +107,11 @@ namespace Contensive.Processor.Controllers {
         internal string userErrorMessage { get; }
         /// <summary>true if the header logged the user in</summary>
         internal bool success => userId > 0;
+        /// <summary>
+        /// true if the default authentication handled this login, so the "authentication event" is not thrown.
+        /// Only a successful Basic login; a Bearer request throws the event, as it always has.
+        /// </summary>
+        internal bool isHandledByDefaultAuthentication => success && authorization.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase);
         /// <summary>true if this is the result for the given credential</summary>
         internal bool covers(string otherAuthorization) => HeaderSessionPolicy.isSameCredential(authorization, otherAuthorization);
     }
