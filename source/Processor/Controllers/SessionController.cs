@@ -56,6 +56,13 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// true if the request had no session cookies and was identified by its Authorization header. The visit can
+        /// be reused by the user's later header requests, so its cookies are not sent (see HeaderSessionPolicy).
+        /// </summary>
+        internal bool isHeaderSession { get; private set; }
+        //
+        //====================================================================================================
+        /// <summary>
         /// nlog class instance
         /// </summary>
         private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
@@ -272,21 +279,25 @@ namespace Contensive.Processor.Controllers {
                             }
                         }
                         //
-                        // -- if early auth resolved a user, reuse their most recent visitor/visit
+                        // -- if early auth resolved a user, reuse their recent header visit and its visitor. Never a
+                        //    visit or visitor a browser holds (see HeaderSessionPolicy)
                         if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
-                            //
-                            // -- reuse the user's most recent visitor
-                            var visitorList = DbBaseModel.createList<VisitorModel>(core.cpParent, $"(memberId={earlyResolvedUser.id})", "id desc", 1);
-                            if (visitorList.Count > 0) {
-                                visitor = visitorList[0];
-                            }
-                            //
-                            // -- reuse the user's most recent visit if within 1 hour
+                            isHeaderSession = true;
                             string oneHourAgo = DbController.encodeSQLDate(core.doc.profileStartTime.AddHours(-1));
-                            var visitList = DbBaseModel.createList<VisitModel>(core.cpParent, $"(memberId={earlyResolvedUser.id})and(lastVisitTime>{oneHourAgo})", "id desc", 1);
+                            var visitList = DbBaseModel.createList<VisitModel>(core.cpParent, HeaderSessionPolicy.getReusableVisitCriteria(earlyResolvedUser.id, oneHourAgo), "id desc", 1);
                             if (visitList.Count > 0) {
+                                //
+                                // -- the visit's visitor is loaded below
                                 visit = visitList[0];
                                 trackVisits = true;
+                            } else {
+                                //
+                                // -- no current visit, keep the visitor of the user's last header visit
+                                using var dtVisitor = core.db.executeQuery(HeaderSessionPolicy.lastHeaderVisitorSql, new Dictionary<string, object> { { "@memberId", earlyResolvedUser.id }, { "@name", HeaderSessionPolicy.headerVisitName } });
+                                int lastVisitorId = (dtVisitor?.Rows.Count > 0) ? GenericController.getInteger(dtVisitor.Rows[0]["visitorId"]) : 0;
+                                if (lastVisitorId > 0) {
+                                    visitor = DbBaseModel.create<VisitorModel>(core.cpParent, lastVisitorId) ?? visitor;
+                                }
                             }
                         }
                     }
@@ -386,7 +397,7 @@ namespace Contensive.Processor.Controllers {
                                 visitor = testVisitor;
                                 visit.visitorId = visitor.id;
                                 resultSessionContect_visitor_changes = true;
-                                if (SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused)) {
+                                if (HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused, isHeaderSession: isHeaderSession)) {
                                     setVisitorCookie(core, this);
                                 }
                             }
@@ -481,13 +492,16 @@ namespace Contensive.Processor.Controllers {
                             //
                         }
                         //
+                        // -- mark visits that header requests may reuse
+                        visit.name = HeaderSessionPolicy.getNewVisitName(isHeaderSession, visit.name);
+                        //
                         // -- if recaptcha-v3 detected a bot, flag as bot (only sets true, never clears)
                         if (core.siteProperties.getBoolean("recaptchav3 is bot", false)) {
                             visit.bot = true;
                         }
                         //
                         // -- new visit, update the persistant visitor cookie (never for a fingerprint-reused visitor)
-                        if (SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused)) {
+                        if (HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused, isHeaderSession: isHeaderSession)) {
                             setVisitorCookie(core, this);
                         }
                         //
@@ -666,7 +680,7 @@ namespace Contensive.Processor.Controllers {
                 }
                 //
                 // -- Write Visit Cookie and exit (never for a fingerprint-reused visit)
-                if (SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused)) {
+                if (HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused, isHeaderSession: isHeaderSession)) {
                     setVisitCookie(core, this);
                 }
                 return;
@@ -674,6 +688,40 @@ namespace Contensive.Processor.Controllers {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
             }
+        }
+        //====================================================================================================
+        /// <summary>
+        /// For an explicit login (/authenticate) on a cookie-less header request: the client expects a session
+        /// cookie. Give it a new visit and visitor of its own, which header requests will not reuse, and send
+        /// their cookies. Does nothing for other sessions.
+        /// </summary>
+        internal void startClientSession() {
+            if (!isHeaderSession) { return; }
+            VisitorModel clientVisitor = DbBaseModel.addEmpty<VisitorModel>(core.cpParent);
+            clientVisitor.memberId = user.id;
+            clientVisitor.save(core.cpParent);
+            VisitModel clientVisit = DbBaseModel.addEmpty<VisitModel>(core.cpParent);
+            clientVisit.name = HeaderSessionPolicy.defaultVisitName;
+            clientVisit.memberId = user.id;
+            clientVisit.visitorId = clientVisitor.id;
+            clientVisit.visitorNew = true;
+            clientVisit.visitAuthenticated = visit.visitAuthenticated;
+            clientVisit.startTime = core.doc.profileStartTime;
+            clientVisit.lastVisitTime = core.doc.profileStartTime;
+            clientVisit.pageVisits = 1;
+            clientVisit.bot = visit.bot;
+            clientVisit.browser = visit.browser;
+            clientVisit.mobile = visit.mobile;
+            clientVisit.remote_addr = visit.remote_addr;
+            clientVisit.http_referer = visit.http_referer;
+            clientVisit.refererPathPage = visit.refererPathPage;
+            clientVisit.excludeFromAnalytics = visit.excludeFromAnalytics;
+            clientVisit.save(core.cpParent);
+            visit = clientVisit;
+            visitor = clientVisitor;
+            isHeaderSession = false;
+            setVisitorCookie(core, this);
+            setVisitCookie(core, this);
         }
         //
         /// <summary>

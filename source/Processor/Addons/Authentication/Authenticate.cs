@@ -92,6 +92,9 @@ namespace Contensive.Processor.Addons.Primitives {
                         data = new AuthenticateResponseData()
                     };
                 } else {
+                    //
+                    // -- a header identified request has no cookies yet, the caller of authenticate expects them
+                    core.session.startClientSession();
                     var user = DbBaseModel.create<PersonModel>(core.cpParent, core.session.user.id);
                     if (user == null) {
                         core.webServer.setResponseStatus(WebServerController.httpResponseStatus.Unauthorized);
