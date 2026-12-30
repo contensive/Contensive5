@@ -2,6 +2,8 @@
 using Contensive.BaseClasses;
 using Contensive.Models.Db;
 using System;
+using System.Collections.Generic;
+using System.Data;
 
 namespace Contensive.Processor.Controllers {
     //
@@ -92,81 +94,108 @@ namespace Contensive.Processor.Controllers {
         //====================================================================================================
         /// <summary>
         /// Verify an OTP code for a given email. If valid, marks the OTP as used.
+        /// Every submit is one guess against each of the email's active codes. A code accepts no guess after
+        /// OtpMaxVerifyAttempts (0 is no limit), and can be used successfully once.
+        /// The same code submitted again in this request (a second login widget) gets the first result, and is
+        /// not counted or logged again.
         /// Returns the verification result including whether the code was expired.
         /// </summary>
         public static VerifyOtpResult verifyOtp(CPBaseClass cp, string email, string otpCode) {
+            string submittedCode = (otpCode ?? "").Trim();
+            var processed = ((CPClass)cp).core.session.otpVerifications;
+            if (processed.tryGet(email, submittedCode, out VerifyOtpResult earlier)) { return earlier.asRepeat(); }
+            VerifyOtpResult result = verifyNewSubmit(cp, email, submittedCode);
+            processed.add(email, submittedCode, result);
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// count, then compare one submitted code
+        /// </summary>
+        private static VerifyOtpResult verifyNewSubmit(CPBaseClass cp, string email, string submittedCode) {
             //
             // -- look up user id for logging (0 if no user exists for this email)
             int userIdForLog = findUserIdByEmail(cp, email);
+            DateTime now = DateTime.Now;
             //
-            // -- find matching OTP record (unused, any expiration)
-            string otpQuery = $"select top 1 id, expires, verifyAttempts from ccLoginByEmailOtp where email={cp.Db.EncodeSQLText(email)} and otp={cp.Db.EncodeSQLText(otpCode)} and (used=0 or used is null) order by id desc";
-            int otpRecordId = 0;
-            DateTime otpExpires = DateTime.MinValue;
-            int verifyAttempts = 0;
-            using (var cs = cp.CSNew()) {
-                if (cs.OpenSQL(otpQuery)) {
-                    otpRecordId = cs.GetInteger("id");
-                    otpExpires = cs.GetDate("expires");
-                    verifyAttempts = cs.GetInteger("verifyAttempts");
+            // -- count this guess against every active code before comparing. One statement, so parallel requests
+            //    each get their own attempt number and no more than the limit are ever compared
+            var countedCodes = new List<OtpCandidate>();
+            string countSql = "update ccLoginByEmailOtp set verifyAttempts=isnull(verifyAttempts,0)+1"
+                + " output inserted.id, inserted.otp, inserted.verifyAttempts"
+                + " where email=@email and (used=0 or used is null) and expires>@now";
+            using (DataTable dt = cp.Db.ExecuteQuery(countSql, new Dictionary<string, object> { { "@email", email }, { "@now", now } })) {
+                foreach (DataRow row in dt.Rows) {
+                    countedCodes.Add(new OtpCandidate(cp.Utils.EncodeInteger(row["id"]), cp.Utils.EncodeText(row["otp"]), cp.Utils.EncodeInteger(row["verifyAttempts"])));
                 }
             }
-            if (otpRecordId == 0) {
-                //
-                // -- no match, log failure and delay to slow brute-force
-                if (userIdForLog > 0) {
-                    AuthenticationLogModel.log(cp, userIdForLog, false, "login fail", "otp", "invalid otp code");
-                }
-                System.Threading.Thread.Sleep(3000);
-                return new VerifyOtpResult {
-                    valid = false,
-                    expired = false
-                };
-            }
-            //
-            // -- increment verify attempts
-            verifyAttempts++;
-            cp.Db.ExecuteNonQuery($"update ccLoginByEmailOtp set verifyAttempts={verifyAttempts} where id={otpRecordId}");
-            //
-            // -- check attempt limit
             int maxAttempts = cp.Site.GetInteger("OtpMaxVerifyAttempts", 5);
-            if (maxAttempts > 0 && verifyAttempts > maxAttempts) {
+            OtpGuessOutcome outcome = OtpVerifyPolicy.evaluate(countedCodes, submittedCode, maxAttempts, out int matchedId);
+            if (outcome == OtpGuessOutcome.accept) {
                 //
-                // -- too many attempts, burn the code
-                cp.Db.ExecuteNonQuery($"update ccLoginByEmailOtp set used=1 where id={otpRecordId}");
-                if (userIdForLog > 0) {
-                    AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp verify too many attempts");
+                // -- mark the code used. Only one of several parallel requests gets the row back
+                string claimSql = "update ccLoginByEmailOtp set used=1, modifiedDate=@now output inserted.id where id=@id and (used=0 or used is null)";
+                using (DataTable dt = cp.Db.ExecuteQuery(claimSql, new Dictionary<string, object> { { "@id", matchedId }, { "@now", now } })) {
+                    if (dt.Rows.Count > 0) {
+                        return new VerifyOtpResult {
+                            valid = true,
+                            expired = false
+                        };
+                    }
                 }
-                System.Threading.Thread.Sleep(3000);
-                return new VerifyOtpResult {
-                    valid = false,
-                    expired = false,
-                    tooManyAttempts = true
-                };
+                return refuseNotCounted(cp, userIdForLog, "otp code already used", false);
+            }
+            if (outcome == OtpGuessOutcome.matchedCodeLimitReached) {
+                return refuseNotCounted(cp, userIdForLog, "otp verify too many attempts", true);
             }
             //
-            // -- check expiration
-            if (otpExpires < DateTime.Now) {
-                if (userIdForLog > 0) {
-                    AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp code expired");
+            // -- an expired code was not counted above, test for it separately
+            string expiredSql = "select top 1 id from ccLoginByEmailOtp where email=@email and otp=@otp and (used=0 or used is null) and expires<=@now";
+            using (DataTable dt = cp.Db.ExecuteQuery(expiredSql, new Dictionary<string, object> { { "@email", email }, { "@otp", submittedCode }, { "@now", now } })) {
+                if (dt.Rows.Count > 0) {
+                    if (userIdForLog > 0) {
+                        AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp code expired");
+                    }
+                    return new VerifyOtpResult {
+                        valid = false,
+                        expired = true
+                    };
                 }
-                return new VerifyOtpResult {
-                    valid = false,
-                    expired = true
-                };
+            }
+            if (outcome == OtpGuessOutcome.allCodesLimitReached) {
+                //
+                // -- same response as a wrong code, so it does not tell that the email has a code
+                return refuseNotCounted(cp, userIdForLog, "otp verify too many attempts", false);
             }
             //
-            // -- mark OTP as used (success)
-            var otpRecord = DbBaseModel.create<LoginByEmailOtpModel>(cp, otpRecordId);
-            if (otpRecord != null) {
-                otpRecord.used = true;
-                otpRecord.save(cp);
+            // -- wrong code, log failure and delay to slow brute-force
+            if (userIdForLog > 0) {
+                AuthenticationLogModel.log(cp, userIdForLog, false, "login fail", "otp", "invalid otp code");
             }
+            System.Threading.Thread.Sleep(3000);
             return new VerifyOtpResult {
-                valid = true,
+                valid = false,
                 expired = false
             };
         }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// a refusal that is not a wrong code: logged for audit, not counted by the lockout policy
+        /// </summary>
+        private static VerifyOtpResult refuseNotCounted(CPBaseClass cp, int userId, string detail, bool tooManyAttempts) {
+            if (userId > 0) {
+                AuthenticationLogModel.logOtpNotCounted(cp, userId, detail);
+            }
+            System.Threading.Thread.Sleep(3000);
+            return new VerifyOtpResult {
+                valid = false,
+                expired = false,
+                tooManyAttempts = tooManyAttempts
+            };
+        }
+        //
         //
         //====================================================================================================
         /// <summary>
@@ -227,6 +256,9 @@ namespace Contensive.Processor.Controllers {
             public bool valid { get; set; }
             public bool expired { get; set; }
             public bool tooManyAttempts { get; set; }
+            /// <summary>true if this request already verified this code, and it was not counted again</summary>
+            internal bool isRepeat { get; private set; }
+            internal VerifyOtpResult asRepeat() => new VerifyOtpResult { valid = valid, expired = expired, tooManyAttempts = tooManyAttempts, isRepeat = true };
         }
     }
 }

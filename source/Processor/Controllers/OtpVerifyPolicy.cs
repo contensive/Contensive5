@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+//
+namespace Contensive.Processor.Controllers {
+    //
+    //====================================================================================================
+    /// <summary>
+    /// Pure decision rules for verifying an emailed one-time code.
+    /// No database or core access here so it can be unit tested.
+    /// This file is also compiled into ProcessorTests (linked source) because Processor is strong-named.
+    /// </summary>
+    internal static class OtpVerifyPolicy {
+        /// <summary>
+        /// true if a code may still be compared with this guess. A limit of 0 or less is no limit
+        /// </summary>
+        /// <param name="attemptNumber">guesses against the code, including this one</param>
+        /// <param name="maxAttempts"></param>
+        internal static bool isWithinLimit(int attemptNumber, int maxAttempts)
+            => maxAttempts <= 0 || attemptNumber <= maxAttempts;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// judge one guess
+        /// </summary>
+        /// <param name="countedCodes">the email's active codes, each with this guess already counted</param>
+        /// <param name="submittedCode"></param>
+        /// <param name="maxAttempts"></param>
+        /// <param name="matchedId">the code to use, when the outcome is accept, else 0</param>
+        internal static OtpGuessOutcome evaluate(IReadOnlyCollection<OtpCandidate> countedCodes, string submittedCode, int maxAttempts, out int matchedId) {
+            matchedId = 0;
+            var matches = countedCodes.Where(code => !string.IsNullOrEmpty(submittedCode) && string.Equals(code.otp, submittedCode, StringComparison.Ordinal)).ToList();
+            var usable = matches.Where(code => isWithinLimit(code.attemptNumber, maxAttempts)).OrderByDescending(code => code.id).FirstOrDefault();
+            if (usable != null) {
+                matchedId = usable.id;
+                return OtpGuessOutcome.accept;
+            }
+            if (matches.Count > 0) { return OtpGuessOutcome.matchedCodeLimitReached; }
+            bool allExhausted = countedCodes.Count > 0 && !countedCodes.Any(code => isWithinLimit(code.attemptNumber, maxAttempts));
+            return allExhausted ? OtpGuessOutcome.allCodesLimitReached : OtpGuessOutcome.wrongCode;
+        }
+    }
+    //
+    //====================================================================================================
+    internal enum OtpGuessOutcome {
+        /// <summary>the right code, within its limit</summary>
+        accept,
+        /// <summary>the right code, but it has had too many guesses</summary>
+        matchedCodeLimitReached,
+        /// <summary>not a code, and none of the active codes can be guessed any more</summary>
+        allCodesLimitReached,
+        /// <summary>not a code</summary>
+        wrongCode
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// an active code with the number of the guess being judged
+    /// </summary>
+    internal sealed class OtpCandidate {
+        internal OtpCandidate(int id, string otp, int attemptNumber) {
+            this.id = id;
+            this.otp = otp;
+            this.attemptNumber = attemptNumber;
+        }
+        internal int id { get; }
+        internal string otp { get; }
+        internal int attemptNumber { get; }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// The codes already verified in this request. A page with two login widgets processes one submit twice.
+    /// Held by the session, never persisted.
+    /// </summary>
+    internal sealed class OtpVerifyHistory<TResult> {
+        private readonly Dictionary<(string email, string code), TResult> results = new Dictionary<(string email, string code), TResult>();
+        internal void add(string email, string code, TResult result) => results[(email ?? "", code ?? "")] = result;
+        internal bool tryGet(string email, string code, out TResult result) => results.TryGetValue((email ?? "", code ?? ""), out result);
+    }
+}

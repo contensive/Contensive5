@@ -168,6 +168,11 @@ namespace Contensive.Processor.Controllers {
                         return getLoginOtpCodeForm(core, otpEmail, "Invalid access code. Please check your code and try again.");
                     }
                     //
+                    // -- an earlier login form on this page already logged this person in with this submit
+                    if (verifyResult.isRepeat && core.session.isAuthenticated && string.Equals(core.session.user.email, otpEmail, StringComparison.OrdinalIgnoreCase)) {
+                        return "";
+                    }
+                    //
                     // -- find user by email
                     int userId = LoginByEmailOtpController.findUserIdByEmail(core.cpParent, otpEmail);
                     if (userId == 0) {

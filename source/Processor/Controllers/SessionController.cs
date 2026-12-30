@@ -73,6 +73,11 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         internal FormLoginHistory formLogins { get; } = new FormLoginHistory();
         //
+        /// <summary>
+        /// the emailed one-time codes already verified in this request
+        /// </summary>
+        internal OtpVerifyHistory<LoginByEmailOtpController.VerifyOtpResult> otpVerifications { get; } = new OtpVerifyHistory<LoginByEmailOtpController.VerifyOtpResult>();
+        //
         //====================================================================================================
         /// <summary>
         /// nlog class instance
