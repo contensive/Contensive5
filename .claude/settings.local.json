@@ -111,7 +111,12 @@
       "Bash(cat:*)",
       "Bash(git -C /c/Git/Contensive5 log --all --oneline --grep=\"mcp\\\\|MCP\")",
       "Bash(git -C /c/Git/Contensive5 show 85f9525d2:addons/aoMcp/server/Mcp/McpToolDefinitions.cs)",
-      "Bash(git -C /c/Git/Contensive5 branch -a)"
+      "Bash(git -C /c/Git/Contensive5 branch -a)",
+      "WebFetch(domain:pagespeed.web.dev)",
+      "WebFetch(domain:www.googleapis.com)",
+      "WebFetch(domain:www.contensive.com)",
+      "WebFetch(domain:contextbolt.com)",
+      "WebFetch(domain:www.debugbear.com)"
     ]
   }
 }
