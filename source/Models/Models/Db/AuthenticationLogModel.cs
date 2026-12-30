@@ -52,6 +52,15 @@ namespace Contensive.Models.Db {
             log(cp, userid, false, "login fail", AuthenticationLockoutPolicy.loginMethodLockout, "refused, account locked");
         }
         /// <summary>
+        /// record an OTP event that is not a wrong code. Kept for audit but not counted by the lockout policy.
+        /// </summary>
+        /// <param name="cp"></param>
+        /// <param name="userid"></param>
+        /// <param name="detail"></param>
+        public static void logOtpNotCounted(CPBaseClass cp, int userid, string detail) {
+            log(cp, userid, false, "login fail", AuthenticationLockoutPolicy.loginMethodOtpNotCounted, detail);
+        }
+        /// <summary>
         /// return true if login allowed. return false if policy fails and block login
         /// </summary>
         /// <param name="cp"></param>

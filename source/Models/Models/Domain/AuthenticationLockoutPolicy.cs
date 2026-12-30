@@ -19,6 +19,11 @@ namespace Contensive.Models.Db {
         /// </summary>
         internal const string loginMethodLockout = "lockout";
         /// <summary>
+        /// loginMethod logged for an OTP event that is not a wrong code (rate limit, expired code, verify limit).
+        /// Kept for audit but not a counted method.
+        /// </summary>
+        internal const string loginMethodOtpNotCounted = "otp-notcounted";
+        /// <summary>
         /// loginMethod values that count. Failures logged without a method are stored as null (an empty string is
         /// written as null), empty is included for rows written any other way.
         /// </summary>

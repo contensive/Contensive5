@@ -29,7 +29,7 @@ namespace Contensive.Processor.Controllers {
                         if (recentCount >= maxSendsPerHour) {
                             int userIdForLog = findUserIdByEmail(cp, email);
                             if (userIdForLog > 0) {
-                                AuthenticationLogModel.log(cp, userIdForLog, false, "login fail", "otp", "otp send rate limited");
+                                AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp send rate limited");
                             }
                             return new CreateOtpResult {
                                 success = false,
@@ -135,7 +135,7 @@ namespace Contensive.Processor.Controllers {
                 // -- too many attempts, burn the code
                 cp.Db.ExecuteNonQuery($"update ccLoginByEmailOtp set used=1 where id={otpRecordId}");
                 if (userIdForLog > 0) {
-                    AuthenticationLogModel.log(cp, userIdForLog, false, "login fail", "otp", "otp verify too many attempts");
+                    AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp verify too many attempts");
                 }
                 System.Threading.Thread.Sleep(3000);
                 return new VerifyOtpResult {
@@ -148,7 +148,7 @@ namespace Contensive.Processor.Controllers {
             // -- check expiration
             if (otpExpires < DateTime.Now) {
                 if (userIdForLog > 0) {
-                    AuthenticationLogModel.log(cp, userIdForLog, false, "login fail", "otp", "otp code expired");
+                    AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp code expired");
                 }
                 return new VerifyOtpResult {
                     valid = false,

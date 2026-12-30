@@ -41,6 +41,12 @@ namespace Contensive.Processor.Tests.UnitTests.Security {
         }
         //
         [TestMethod]
+        public void countedLoginMethods_excludeOtpEventsThatAreNotAWrongCode() {
+            Assert.IsFalse(AuthenticationLockoutPolicy.countedLoginMethods.Contains(AuthenticationLockoutPolicy.loginMethodOtpNotCounted));
+            Assert.IsFalse(AuthenticationLockoutPolicy.recentAttemptsSql.Contains(AuthenticationLockoutPolicy.loginMethodOtpNotCounted));
+        }
+        //
+        [TestMethod]
         public void recentAttemptsSql_filtersByUserWindowAndCountedMethods() {
             Assert.AreEqual(
                 "select top 3 success from ccAuthenticationLog where memberid=@userId and dateadded>@lockoutDate and (loginMethod in ('password','otp','') or loginMethod is null) order by id desc",
