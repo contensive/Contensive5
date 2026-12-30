@@ -63,6 +63,12 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// the Authorization header credential processed while this session was initialized, or null
+        /// </summary>
+        internal HeaderLoginResult headerLogin { get; private set; }
+        //
+        //====================================================================================================
+        /// <summary>
         /// nlog class instance
         /// </summary>
         private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
@@ -255,6 +261,7 @@ namespace Contensive.Processor.Controllers {
                 PersonModel earlyResolvedUser = null;
                 bool earlyBearerAuth = false;
                 bool earlyBasicAuth = false;
+                string earlyAuthorization = "";
                 string fingerprintHash = "";
                 bool fingerprintingEnabled = false;
                 bool fingerprintReused = false;
@@ -263,6 +270,7 @@ namespace Contensive.Processor.Controllers {
                     if (core.webServer?.requestHeaders != null
                         && core.webServer.requestHeaders.TryGetValue("Authorization", out string earlyAuthHeader)
                         && !string.IsNullOrWhiteSpace(earlyAuthHeader)) {
+                        earlyAuthorization = earlyAuthHeader;
                         if (earlyAuthHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
                             earlyResolvedUser = BearerTokenAuthController.tryResolveUserByBearerToken(core, earlyAuthHeader);
                             if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
@@ -523,7 +531,9 @@ namespace Contensive.Processor.Controllers {
                     //
                     if (earlyResolvedUser != null && (earlyBearerAuth || earlyBasicAuth)) {
                         string loginMethod = earlyBearerAuth ? "bearer" : "password";
-                        AuthController.authenticateById(core, this, earlyResolvedUser.id, loginMethod);
+                        if (AuthController.authenticateById(core, this, earlyResolvedUser.id, loginMethod)) {
+                            headerLogin = new HeaderLoginResult(earlyAuthorization, earlyResolvedUser.id, "");
+                        }
                         user = this.user;
                     }
                     //
@@ -536,25 +546,16 @@ namespace Contensive.Processor.Controllers {
                             if (authorizationHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
                                 //
                                 // -- bearer token authentication
-                                BearerTokenAuthController.tryAuthenticateByBearerToken(core, this, authorizationHeader, out _);
+                                BearerTokenAuthController.tryAuthenticateByBearerToken(core, this, authorizationHeader, out int bearerUserId);
+                                headerLogin = new HeaderLoginResult(authorizationHeader, bearerUserId, "");
                                 user = this.user;
-                            } else if (authorizationHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) {
+                            } else if (HeaderSessionPolicy.tryParseBasicCredential(authorizationHeader, out string basicUsername, out string basicPassword)) {
                                 //
-                                // -- basic authentication: decode base64 "username:password"
-                                try {
-                                    string encoded = authorizationHeader.Substring(6).Trim();
-                                    string decoded = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
-                                    int colonPos = decoded.IndexOf(':');
-                                    if (colonPos > 0) {
-                                        string basicUsername = decoded.Substring(0, colonPos);
-                                        string basicPassword = decoded.Substring(colonPos + 1);
-                                        string userErrorMessage = "";
-                                        AuthController.tryAuthenticate(core, this, basicUsername, basicPassword, false, ref userErrorMessage);
-                                        user = this.user;
-                                    }
-                                } catch (FormatException) {
-                                    // -- malformed base64, ignore and fall through to guest
-                                }
+                                // -- basic authentication. malformed headers are ignored and fall through to guest
+                                string userErrorMessage = "";
+                                bool basicSuccess = AuthController.tryAuthenticate(core, this, basicUsername, basicPassword, false, ref userErrorMessage);
+                                headerLogin = new HeaderLoginResult(authorizationHeader, basicSuccess ? this.user.id : 0, userErrorMessage);
+                                user = this.user;
                             }
                         }
                         //

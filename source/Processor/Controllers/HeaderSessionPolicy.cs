@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 //
 namespace Contensive.Processor.Controllers {
     //
@@ -50,5 +51,63 @@ namespace Contensive.Processor.Controllers {
         /// <param name="isHeaderSession">the visit may be reused by later header requests, no client may hold it</param>
         internal static bool shouldSendSessionCookies(bool fingerprintReused, bool isHeaderSession)
             => !isHeaderSession && SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused);
+        //
+        //====================================================================================================
+        /// <summary>
+        /// true if both values are the same Authorization credential (same scheme and value)
+        /// </summary>
+        internal static bool isSameCredential(string authorization, string otherAuthorization) {
+            if (string.IsNullOrWhiteSpace(authorization) || string.IsNullOrWhiteSpace(otherAuthorization)) { return false; }
+            string[] first = authorization.Trim().Split(new[] { ' ' }, 2);
+            string[] second = otherAuthorization.Trim().Split(new[] { ' ' }, 2);
+            if (first.Length != 2 || second.Length != 2) { return false; }
+            return string.Equals(first[0], second[0], StringComparison.OrdinalIgnoreCase)
+                && string.Equals(first[1].Trim(), second[1].Trim(), StringComparison.Ordinal);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// decode "Basic base64(username:password)", UTF-8, split at the first colon. False if it is not a Basic
+        /// header, is not base64, or has no username before a colon.
+        /// </summary>
+        internal static bool tryParseBasicCredential(string authorization, out string username, out string password) {
+            username = "";
+            password = "";
+            if (authorization == null || !authorization.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) { return false; }
+            string decoded;
+            try {
+                decoded = Encoding.UTF8.GetString(Convert.FromBase64String(authorization.Substring(6).Trim()));
+            } catch (FormatException) {
+                return false;
+            }
+            int colonPos = decoded.IndexOf(':');
+            if (colonPos <= 0) { return false; }
+            username = decoded.Substring(0, colonPos);
+            password = decoded.Substring(colonPos + 1);
+            return true;
+        }
+    }
+    //
+    //====================================================================================================
+    /// <summary>
+    /// What session initialization did with the request's Authorization header. Later steps of the same request
+    /// use it so the credential is verified, logged and counted only once.
+    /// </summary>
+    internal sealed class HeaderLoginResult {
+        internal HeaderLoginResult(string authorization, int userId, string userErrorMessage) {
+            this.authorization = authorization;
+            this.userId = userId;
+            this.userErrorMessage = userErrorMessage;
+        }
+        /// <summary>the header value that was processed</summary>
+        internal string authorization { get; }
+        /// <summary>the user logged in, 0 if the login failed</summary>
+        internal int userId { get; }
+        /// <summary>message for the caller if the login failed</summary>
+        internal string userErrorMessage { get; }
+        /// <summary>true if the header logged the user in</summary>
+        internal bool success => userId > 0;
+        /// <summary>true if this is the result for the given credential</summary>
+        internal bool covers(string otherAuthorization) => HeaderSessionPolicy.isSameCredential(authorization, otherAuthorization);
     }
 }

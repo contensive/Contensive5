@@ -26,6 +26,13 @@ namespace Contensive.Processor.Controllers {
         public static bool tryAuthenticateByBearerToken(CoreController core, SessionController session, string authorizationHeader, out int authenticatedUserId) {
             authenticatedUserId = 0;
             try {
+                //
+                // -- session initialization already logged in with this token, do not log or count it again
+                HeaderLoginResult headerLogin = session.headerLogin;
+                if (headerLogin != null && headerLogin.success && headerLogin.covers(authorizationHeader) && session.isAuthenticated && session.user.id == headerLogin.userId) {
+                    authenticatedUserId = headerLogin.userId;
+                    return true;
+                }
                 PersonModel resolvedUser = tryResolveUserByBearerToken(core, authorizationHeader);
                 if (resolvedUser == null) { return false; }
                 //

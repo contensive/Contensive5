@@ -1,5 +1,7 @@
 using Contensive.Processor.Controllers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Text;
 
 namespace Contensive.Processor.Tests.UnitTests.Security;
 //
@@ -46,5 +48,40 @@ public class HeaderSessionPolicyTests {
     public void shouldSendSessionCookies_otherSessions_followFingerprintRule() {
         Assert.IsTrue(HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: false, isHeaderSession: false));
         Assert.IsFalse(HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: true, isHeaderSession: false));
+    }
+    //
+    private static string basic(string usernamePassword) => $"Basic {Convert.ToBase64String(Encoding.UTF8.GetBytes(usernamePassword))}";
+    //
+    [TestMethod]
+    public void covers_sameCredential_isProcessedOnce() {
+        var result = new HeaderLoginResult(basic("jay:secret"), 5, "");
+        Assert.IsTrue(result.covers(basic("jay:secret")));
+        Assert.IsTrue(result.covers(basic("jay:secret").Replace("Basic ", "basic ")));
+        Assert.IsTrue(result.success);
+    }
+    //
+    [TestMethod]
+    public void covers_otherCredential_isNotCovered() {
+        var result = new HeaderLoginResult(basic("jay:secret"), 0, "Username or password incorrect.");
+        Assert.IsFalse(result.covers(basic("jay:Secret")));
+        Assert.IsFalse(result.covers("Bearer abc"));
+        Assert.IsFalse(result.covers(""));
+        Assert.IsFalse(result.covers(null));
+        Assert.IsFalse(result.success);
+    }
+    //
+    [TestMethod]
+    public void tryParseBasicCredential_splitsAtFirstColon() {
+        Assert.IsTrue(HeaderSessionPolicy.tryParseBasicCredential(basic("jay:pa:ss\u00e9"), out string username, out string password));
+        Assert.AreEqual("jay", username);
+        Assert.AreEqual("pa:ss\u00e9", password);
+    }
+    //
+    [TestMethod]
+    public void tryParseBasicCredential_refusesMalformedValues() {
+        Assert.IsFalse(HeaderSessionPolicy.tryParseBasicCredential("Basic !!!!!!!!", out _, out _));
+        Assert.IsFalse(HeaderSessionPolicy.tryParseBasicCredential(basic("nocolon"), out _, out _));
+        Assert.IsFalse(HeaderSessionPolicy.tryParseBasicCredential(basic(":password"), out _, out _));
+        Assert.IsFalse(HeaderSessionPolicy.tryParseBasicCredential("Bearer abc", out _, out _));
     }
 }

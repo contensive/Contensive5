@@ -549,6 +549,23 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// For a login already verified from an Authorization header: if the password matched a legacy hash, save
+        /// it with the current hasher, as preflightAuthentication_returnUserId does.
+        /// </summary>
+        internal static void upgradeLegacyPasswordHash(CoreController core, int userId, string password) {
+            PersonModel user = DbBaseModel.create<PersonModel>(core.cpParent, userId);
+            if (user == null || string.IsNullOrEmpty(password)) { return; }
+            //
+            // -- a plain-text match does not use the hash
+            if (core.siteProperties.getBoolean(sitePropertyName_AllowPlainTextPassword, true) && password.Equals(user.password, StringComparison.InvariantCultureIgnoreCase)) { return; }
+            PasswordHashInfoModel recordHashInfo = new(user.passwordHash);
+            if (recordHashInfo.hasherVersion == "231226") { return; }
+            if (!createPasswordHash_Legacy(core, password, user.ccguid).text.Equals(recordHashInfo.text)) { return; }
+            trySetPassword(core.cpParent, password, user);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Validate Basic auth credentials and return the matching PersonModel without modifying
         /// any session state. Returns null if credentials are missing, invalid, or the account is
         /// locked out. Used for early user identification before visit/visitor records are created,

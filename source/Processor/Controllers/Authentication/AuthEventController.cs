@@ -52,7 +52,17 @@ namespace Contensive.Processor.Controllers {
             // -- authentication from authorization header
             //
             string basicAuthentication = core.docProperties.getText("authorization");
-            if ((!string.IsNullOrWhiteSpace(basicAuthentication)) && (basicAuthentication.Length > 7) && (basicAuthentication.Substring(0, 6).ToLower(CultureInfo.InvariantCulture) == "basic ")) {
+            HeaderLoginResult headerLogin = core.session.headerLogin;
+            if (headerLogin != null && headerLogin.covers(basicAuthentication)) {
+                //
+                // -- session initialization already processed this credential, do not verify, log or count it again
+                if (headerLogin.success) {
+                    if (HeaderSessionPolicy.tryParseBasicCredential(basicAuthentication, out _, out string headerPassword)) {
+                        AuthController.upgradeLegacyPasswordHash(core, headerLogin.userId, headerPassword);
+                    }
+                    return true;
+                }
+            } else if ((!string.IsNullOrWhiteSpace(basicAuthentication)) && (basicAuthentication.Length > 7) && (basicAuthentication.Substring(0, 6).ToLower(CultureInfo.InvariantCulture) == "basic ")) {
                 //
                 // -- Basic authentication
                 string usernamePasswordEncoded = basicAuthentication.Substring(6);
