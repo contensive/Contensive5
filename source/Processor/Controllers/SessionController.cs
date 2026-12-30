@@ -699,8 +699,9 @@ namespace Contensive.Processor.Controllers {
         //====================================================================================================
         /// <summary>
         /// For an explicit login (/authenticate) on a cookie-less header request: the client expects a session
-        /// cookie. Give it a new visit and visitor of its own, which header requests will not reuse, and send
-        /// their cookies. Does nothing for other sessions.
+        /// cookie. Give it a new visit and visitor of its own, which header requests will not reuse. Call before
+        /// changing who the session is, so the header visit is not changed. The cookies are not sent until
+        /// sendClientSessionCookies. Does nothing for other sessions.
         /// </summary>
         internal void startClientSession() {
             if (!isHeaderSession) { return; }
@@ -727,6 +728,18 @@ namespace Contensive.Processor.Controllers {
             visit = clientVisit;
             visitor = clientVisitor;
             isHeaderSession = false;
+            isClientSessionCookiePending = true;
+        }
+        private bool isClientSessionCookiePending;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// After a successful explicit login, send the cookies of the session made by startClientSession.
+        /// Does nothing if there is none.
+        /// </summary>
+        internal void sendClientSessionCookies() {
+            if (!isClientSessionCookiePending) { return; }
+            isClientSessionCookiePending = false;
             setVisitorCookie(core, this);
             setVisitCookie(core, this);
         }

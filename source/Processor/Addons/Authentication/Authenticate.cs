@@ -40,6 +40,10 @@ namespace Contensive.Processor.Addons.Primitives {
                 FormLoginResult formLogin = hasUsernamePassword ? core.session.formLogins.find(username, password, passwordRequired, core.session.isAuthenticated ? core.session.user.id : 0) : null;
                 bool formLoggedIn = formLogin != null && formLogin.success;
                 //
+                // -- a login with posted fields belongs to the client's own visit. Move off the header user's reusable
+                //    visit before logging out and in
+                if (hasUsernamePassword) { core.session.startClientSession(); }
+                //
                 // -- start with a logout if logged in
                 if (!headerLoggedIn && !formLoggedIn && (core.session.isAuthenticated || core.session.isRecognized())) { AuthController.logout(core, core.session); }
                 //
@@ -132,6 +136,7 @@ namespace Contensive.Processor.Addons.Primitives {
             //
             // -- a header identified request has no cookies yet, the caller of authenticate expects them
             core.session.startClientSession();
+            core.session.sendClientSessionCookies();
             var user = DbBaseModel.create<PersonModel>(core.cpParent, core.session.user.id);
             if (user == null) {
                 core.webServer.setResponseStatus(WebServerController.httpResponseStatus.Unauthorized);
