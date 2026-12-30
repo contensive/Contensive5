@@ -92,5 +92,6 @@
     <Compile Include="..\Cli\Controllers\SiteFolderAccess.cs" Link="Linked\SiteFolderAccess.cs" />
     <Compile Include="..\Cli\Controllers\SiteFolderPath.cs" Link="Linked\SiteFolderPath.cs" />
     <Compile Include="..\iisDefaultSite\PreRouteSecurityFilter.cs" Link="Linked\PreRouteSecurityFilter.cs" />
+    <Compile Include="..\Models\Models\Domain\AuthenticationLockoutPolicy.cs" Link="Linked\AuthenticationLockoutPolicy.cs" />
   </ItemGroup>
 </Project>

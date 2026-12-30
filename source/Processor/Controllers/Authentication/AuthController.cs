@@ -417,6 +417,14 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- password mode
                 //
+                // -- check account lockout before the password is tested. A locked account gets the same answer for a
+                //    right or wrong password, and the refusal is not counted so it does not extend the lock
+                if (!AuthenticationLogModel.allowLoginForLockoutPolicy(core.cpParent, record.id)) {
+                    userErrorMessage = "Too many login attempts. Please wait and try again.";
+                    logger.Trace($"{core.logCommonMessage},preflightAuthentication_returnUserId, fail account lockout, memberId [{record.id}]");
+                    AuthenticationLogModel.logLockoutRefusal(core.cpParent, record.id);
+                    return 0;
+                }
                 if (string.IsNullOrEmpty(requestPassword)) {
                     //
                     // -- fail, no password
@@ -431,16 +439,6 @@ namespace Contensive.Processor.Controllers {
                     // -- legacy plain text password mode
                     //
                     if (requestPassword.Equals(recordPassword, StringComparison.InvariantCultureIgnoreCase)) {
-                        //
-                        // -- check account lockout
-                        if (!AuthenticationLogModel.allowLoginForLockoutPolicy(core.cpParent, record.id)) {
-                            //
-                            // -- fail, lockout
-                            userErrorMessage = "Too many login attempts. Please wait and try again.";
-                            logger.Trace($"{core.logCommonMessage},preflightAuthentication_returnUserId, allowPlainTextPassword, fail account lockout, memberId [{record.id}]");
-                            processLoginFail(core, record.id);
-                            return 0;
-                        }
                         //
                         // -- check for password age (over 180 days) force mfa/fail
                         if ((record.passwordModifiedDate is not null) && (core.siteProperties.passwordAgeLockoutDays > 0) && (record.passwordModifiedDate < DateTime.Now.AddDays(-core.siteProperties.passwordAgeLockoutDays))) {
@@ -498,15 +496,6 @@ namespace Contensive.Processor.Controllers {
                                 return 0;
                             }
                             //
-                            if (!AuthenticationLogModel.allowLoginForLockoutPolicy(core.cpParent, record.id)) {
-                                //
-                                // -- fail, account lockout
-                                logger.Trace($"{core.logCommonMessage},preflightAuthentication_returnUserId, hash-231226, fail account lockout, memberId [{record.id}]");
-                                userErrorMessage = "Too many login attempts. Please wait and try again.";
-                                processLoginFail(core, record.id);
-                                return 0;
-                            }
-                            //
                             // -- check for password age (over 180 days) force mfa/fail
                             if ((record.passwordModifiedDate is not null) && (core.siteProperties.passwordAgeLockoutDays > 0) && (record.passwordModifiedDate < DateTime.Now.AddDays(-core.siteProperties.passwordAgeLockoutDays))) {
                                 //
@@ -531,16 +520,6 @@ namespace Contensive.Processor.Controllers {
                                 // -- unsuccessful hash-login, attempt migration and return status with the userErrorMessage from first fail
                                 logger.Trace($"{core.logCommonMessage},preflightAuthentication_returnUserId, legacy hash, hash mismatch, request [{requestPasswordHashInfo.text}], record [{recordPasswordHashInfo.text}], memberId [{record.id}]");
                                 userErrorMessage = "Username or password are incorrect.";
-                                processLoginFail(core, record.id);
-                                return 0;
-                            }
-                            //
-                            // -- check account lockout
-                            if (!AuthenticationLogModel.allowLoginForLockoutPolicy(core.cpParent, record.id)) {
-                                //
-                                // -- fail, lockout
-                                logger.Trace($"{core.logCommonMessage},preflightAuthentication_returnUserId, hash-no-version, fail account lockout, memberId [{record.id}]");
-                                userErrorMessage = "Too many login attempts. Please wait and try again.";
                                 processLoginFail(core, record.id);
                                 return 0;
                             }

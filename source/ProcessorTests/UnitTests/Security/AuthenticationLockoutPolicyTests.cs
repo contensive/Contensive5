@@ -1,0 +1,50 @@
+using Contensive.Models.Db;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Linq;
+
+namespace Contensive.Processor.Tests.UnitTests.Security {
+    //
+    // -- pure tests of the account lockout rules, no database
+    //
+    [TestClass]
+    public class AuthenticationLockoutPolicyTests {
+        //
+        [TestMethod]
+        public void getWindowStart_isFifteenMinutesInThePast() {
+            var now = new DateTime(2026, 12, 30, 12, 0, 0);
+            Assert.AreEqual(new DateTime(2026, 12, 30, 11, 45, 0), AuthenticationLockoutPolicy.getWindowStart(now));
+        }
+        //
+        [TestMethod]
+        public void isLoginAllowed_threeFailuresInARow_locks() {
+            Assert.IsFalse(AuthenticationLockoutPolicy.isLoginAllowed(new[] { false, false, false }));
+        }
+        //
+        [TestMethod]
+        public void isLoginAllowed_fewerThanThreeFailures_allows() {
+            Assert.IsTrue(AuthenticationLockoutPolicy.isLoginAllowed(Array.Empty<bool>()));
+            Assert.IsTrue(AuthenticationLockoutPolicy.isLoginAllowed(new[] { false }));
+            Assert.IsTrue(AuthenticationLockoutPolicy.isLoginAllowed(new[] { false, false }));
+        }
+        //
+        [TestMethod]
+        public void isLoginAllowed_successAmongTheNewestThree_allows() {
+            Assert.IsTrue(AuthenticationLockoutPolicy.isLoginAllowed(new[] { true, false, false }));
+            Assert.IsTrue(AuthenticationLockoutPolicy.isLoginAllowed(new[] { false, false, true }));
+        }
+        //
+        [TestMethod]
+        public void countedLoginMethods_includePasswordOtpAndEmpty_notLockoutRefusals() {
+            CollectionAssert.IsSubsetOf(new[] { "password", "otp", "" }, AuthenticationLockoutPolicy.countedLoginMethods);
+            Assert.IsFalse(AuthenticationLockoutPolicy.countedLoginMethods.Contains(AuthenticationLockoutPolicy.loginMethodLockout));
+        }
+        //
+        [TestMethod]
+        public void recentAttemptsSql_filtersByUserWindowAndCountedMethods() {
+            Assert.AreEqual(
+                "select top 3 success from ccAuthenticationLog where memberid=@userId and dateadded>@lockoutDate and (loginMethod in ('password','otp','') or loginMethod is null) order by id desc",
+                AuthenticationLockoutPolicy.recentAttemptsSql);
+        }
+    }
+}
