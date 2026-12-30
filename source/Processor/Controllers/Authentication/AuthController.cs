@@ -709,6 +709,14 @@ namespace Contensive.Processor.Controllers {
         //
         public static bool login(CoreController core, SessionController session, string usernameOrEmail, string password, bool setAutoLogin, ref string userErrorMessage) {
             if (session == null) { return false; }
+            //
+            // -- cp.User.Login during a cookie-less header request would move the header user's reusable visit to
+            //    another user. Refused, like a posted login. The header's own login does not come through here
+            if (session.isHeaderSession) {
+                userErrorMessage = "The login failed because cookies are disabled.";
+                logger.Info($"{core.logCommonMessage},login refused, the request is authenticated by its Authorization header and has no session cookies");
+                return false;
+            }
             return tryAuthenticate(core, session, usernameOrEmail, password, setAutoLogin, ref userErrorMessage);
         }
         //

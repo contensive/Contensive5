@@ -41,6 +41,15 @@ namespace Contensive.Processor.Controllers {
                     return false;
                 }
                 //
+                // -- a cookie-less request identified by its Authorization header uses that user's reusable visit, which
+                //    must not change to another user. Cookie-less username/password logins are refused. Not recorded as
+                //    processed, so /authenticate can process the fields after it starts a client session
+                if (core.session.isHeaderSession) {
+                    UserErrorMessage = "The login failed because cookies are disabled.";
+                    logger.Info($"{core.logCommonMessage},processLogin refused, the request is authenticated by its Authorization header and has no session cookies");
+                    return false;
+                }
+                //
                 // -- this submit may have been processed already (authentication event, another login form)
                 bool passwordRequired = isPasswordRequired(core, requestIncludesPassword);
                 FormLoginResult processed = core.session.formLogins.find(requestUsername, requestPassword, passwordRequired, core.session.isAuthenticated ? core.session.user.id : 0);

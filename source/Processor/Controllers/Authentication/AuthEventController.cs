@@ -35,8 +35,10 @@ namespace Contensive.Processor.Controllers {
             //
             // -- authentication from form/querystring, authAction=login, authUsername+authPassword
             //
+            // -- not on a header session, its visit must not change to another user
+            //
             bool authenticationProcessSuccess = false;
-            if (core.docProperties.containsKey("authAction") && core.docProperties.getText("authAction").ToLowerInvariant().Equals("login")) {
+            if (!core.session.isHeaderSession && core.docProperties.containsKey("authAction") && core.docProperties.getText("authAction").ToLowerInvariant().Equals("login")) {
                 string authUsername = core.docProperties.getText("authUsername");
                 string authPassword = core.docProperties.getText("authPassword");
                 if ((!string.IsNullOrWhiteSpace(authUsername)) && (!string.IsNullOrWhiteSpace(authPassword))) {
