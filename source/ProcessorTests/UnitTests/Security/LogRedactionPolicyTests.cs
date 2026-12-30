@@ -15,6 +15,7 @@ public class LogRedactionPolicyTests {
     [DataRow("ALL_RAW")]
     [DataRow("otp")]
     [DataRow("eid")]
+    [DataRow("confirm")]
     [DataRow("passwordTokenKey")]
     [DataRow("X-Api-Key")]
     public void getLogValue_secretName_isNotLogged(string name) {
@@ -27,7 +28,17 @@ public class LogRedactionPolicyTests {
     }
     //
     [TestMethod]
+    [DataRow("eid=abc123")]
+    [DataRow("a=1&eid=abc123")]
+    [DataRow("https://site.com/page?EID=abc123")]
+    public void getLogValue_queryStringWithEid_isNotLogged(string value) {
+        Assert.AreEqual(LogRedactionPolicy.redacted, LogRedactionPolicy.getLogValue("QUERY_STRING", value));
+    }
+    //
+    [TestMethod]
     [DataRow("username", "jay")]
+    [DataRow("QUERY_STRING", "pageid=5&templateid=2")]
+    [DataRow("HTTP_REFERER", "https://site.com/?siteid=1&instanceid=7")]
     [DataRow("type", "login")]
     [DataRow("email", "jay@test.com")]
     public void getLogValue_ordinaryName_isLogged(string name, string value) {

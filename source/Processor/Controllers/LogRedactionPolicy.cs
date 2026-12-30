@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Text.RegularExpressions;
 //
 namespace Contensive.Processor.Controllers {
     //
@@ -13,10 +14,12 @@ namespace Contensive.Processor.Controllers {
         internal const string redacted = "(not logged)";
         /// <summary>names containing any of these hold a secret. Headers and server variables are included</summary>
         private static readonly string[] secretNameParts = { "password", "passwd", "passphrase", "authorization", "cookie", "token", "secret", "apikey", "api-key", "api_key" };
-        /// <summary>names that hold a secret, matched whole. all_http and all_raw are every header in one value</summary>
-        private static readonly string[] secretNames = { "otp", "eid", "pwd", "all_http", "all_raw" };
+        /// <summary>names that hold a secret, matched whole. confirm is the repeated password on the set-password form. all_http and all_raw are every header in one value</summary>
+        private static readonly string[] secretNames = { "otp", "eid", "pwd", "confirm", "all_http", "all_raw" };
         /// <summary>a value containing any of these, for example a query string or url, carries a secret</summary>
-        private static readonly string[] secretValueParts = { "password=", "token=", "tokenkey=", "eid=" };
+        private static readonly string[] secretValueParts = { "password=", "token=", "tokenkey=" };
+        /// <summary>an eid parameter in a query string or url. Matched as a whole name, because pageid= and siteid= also end in eid=</summary>
+        private static readonly Regex eidParameter = new Regex(@"(^|[^a-z0-9_])eid=", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         //
         //====================================================================================================
         /// <summary>
@@ -27,7 +30,8 @@ namespace Contensive.Processor.Controllers {
             string key = (name ?? "").Trim();
             bool isSecret = secretNames.Any(secretName => key.Equals(secretName, StringComparison.OrdinalIgnoreCase))
                 || secretNameParts.Any(part => key.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)
-                || secretValueParts.Any(part => value.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0);
+                || secretValueParts.Any(part => value.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)
+                || eidParameter.IsMatch(value);
             return isSecret ? redacted : value;
         }
     }
