@@ -838,10 +838,59 @@ namespace Contensive.Processor.Controllers.Build {
                 //
                 // -- text message block list file migration. Gated on its own flag, not the build version, so no other build can skip it
                 migrateTextMessageBlockListOnce(core, logPrefix);
+                //
+                // -- page views saved before LogRedactionPolicy was applied to them. Gated on its own flag, so a failed run is tried again on the next upgrade
+                clearViewingSecretsOnce(core, logPrefix);
             } catch (Exception ex) {
                 logger.Error($"{core.logCommonMessage}", ex, "Warning during upgrade, data migration");
             }
         }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Once per site, clear the secrets saved with older page views (ccviewings). The posted form is cleared in every row, the
+        /// query string and the referer only where they hold a secret, because reports use them. Same rules as LogRedactionPolicy.
+        /// Runs on every upgrade until it succeeds, then sets the site property Viewing Secrets Cleared. Safe to repeat after a partial run.
+        /// </summary>
+        /// <param name="core"></param>
+        /// <param name="logPrefix"></param>
+        /// <returns>true if the migration has completed (now or before)</returns>
+        internal static bool clearViewingSecretsOnce(CoreController core, string logPrefix) {
+            try {
+                if (core.siteProperties.getBoolean(Constants.sitePropertyViewingSecretsCleared, false)) { return true; }
+                long firstId;
+                long lastId;
+                using (DataTable dt = core.db.executeQuery("select isnull(min(id),0) as firstId, isnull(max(id),0) as lastId from ccviewings")) {
+                    firstId = Convert.ToInt64(dt.Rows[0]["firstId"]);
+                    lastId = Convert.ToInt64(dt.Rows[0]["lastId"]);
+                }
+                //
+                // -- small steps, so a site in use can keep saving page views to this table
+                const int idsPerStep = 2000;
+                int rowsCleared = 0;
+                for (long id = firstId; id <= lastId; id += idsPerStep) {
+                    int stepRows = 0;
+                    core.db.executeNonQuery("update ccviewings set form=null,"
+                        + $" querystring=case when {getHasSecretCriteria("querystring")} then null else querystring end,"
+                        + $" referer=case when {getHasSecretCriteria("referer")} then null else referer end"
+                        + $" where id>={id} and id<{id + idsPerStep}"
+                        + $" and (form is not null or {getHasSecretCriteria("querystring")} or {getHasSecretCriteria("referer")})", ref stepRows);
+                    rowsCleared += stepRows;
+                }
+                core.siteProperties.setProperty(Constants.sitePropertyViewingSecretsCleared, true);
+                logger.Info($"{core.logCommonMessage},{logPrefix}, page view secrets migration complete, [{rowsCleared}] rows cleared");
+                return true;
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, page view secrets migration failed. It will run again on the next upgrade.");
+                return false;
+            }
+        }
+        //
+        /// <summary>
+        /// sql criteria, true if a url or query string field holds a password, token or eid. eid is a whole name, pageid= and siteid= also end in eid=
+        /// </summary>
+        private static string getHasSecretCriteria(string fieldName)
+            => $"({fieldName} like '%password=%' or {fieldName} like '%token=%' or {fieldName} like '%tokenkey=%' or {fieldName} like 'eid=%' or {fieldName} like '%[^a-z0-9_]eid=%')";
         //
         // ====================================================================================================
         /// <summary>
