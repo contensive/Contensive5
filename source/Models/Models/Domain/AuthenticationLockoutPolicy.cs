@@ -4,8 +4,9 @@ using System.Linq;
 
 namespace Contensive.Models.Db {
     /// <summary>
-    /// Pure decision rules for account lockout: three failed password or OTP logins in a row within the last
-    /// 15 minutes lock the account. No database access here so it can be unit tested.
+    /// Pure decision rules for account lockout: three failed password logins in a row within the last
+    /// 15 minutes lock the account. Emailed codes (OTP) do not count, they have their own limits.
+    /// No database access here so it can be unit tested.
     /// This file is also compiled into ProcessorTests (linked source) because Models is strong-named.
     /// </summary>
     internal static class AuthenticationLockoutPolicy {
@@ -26,8 +27,9 @@ namespace Contensive.Models.Db {
         /// <summary>
         /// loginMethod values that count. Failures logged without a method are stored as null (an empty string is
         /// written as null), empty is included for rows written any other way.
+        /// "otp" is not here: a wrong code says nothing about the password, and codes have their own guess and send limits.
         /// </summary>
-        internal static readonly string[] countedLoginMethods = { "password", "otp", "" };
+        internal static readonly string[] countedLoginMethods = { "password", "" };
         //
         /// <summary>
         /// The oldest dateAdded that counts. now must come from the same clock that writes dateAdded (application server time).
