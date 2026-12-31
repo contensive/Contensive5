@@ -262,7 +262,11 @@ namespace Contensive.Processor.Controllers {
                         //
                         // -- build the collection folders for all collection files in the download path and created a list of collection Guids that need to be installed
                         var collectionsDownloaded = new List<string>();
-                        CollectionInstallController.installCollectionsFromTempFolder(core, isDependency, contextLog, tempFilesDownloadPath, ref return_ErrorMessage, ref collectionsInstalledList, IsNewBuild, installDependencies, ref nonCriticalErrorList, logPrefix, true, ref collectionsDownloaded, skipCdefInstall);
+                        if (!CollectionInstallController.installCollectionsFromTempFolder(core, isDependency, contextLog, tempFilesDownloadPath, ref return_ErrorMessage, ref collectionsInstalledList, IsNewBuild, installDependencies, ref nonCriticalErrorList, logPrefix, true, ref collectionsDownloaded, skipCdefInstall) && !return_ErrorMessage.hasErrors) {
+                            //
+                            // -- never fail without telling the caller
+                            return_ErrorMessage.errors.Add($"The collection [{collectionGuid}] was downloaded but could not be installed. See the log for details.");
+                        }
                     }
                     //
                     // -- delete the temporary install folder

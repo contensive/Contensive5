@@ -1,5 +1,4 @@
 ﻿using Contensive.BaseClasses;
-using Contensive.Exceptions;
 using Contensive.Models.Db;
 using Contensive.Processor.Models;
 using Contensive.Processor.Models.Domain;
@@ -126,18 +125,10 @@ namespace Contensive.Processor.Controllers.Build {
                         }
                         //
                         // -- reinstall newest font-awesome collection
-                        ErrorReturnModel returnErrorMessage = new();
-                        var context = new Stack<string>();
-                        var nonCritialErrorList = new List<string>();
-                        var collectionsInstalledList = new List<string>();
-                        bool skipCdefInstall = false;
-                        CollectionLibraryController.installCollectionFromLibrary(core, false, context, Constants.fontAwesomeCollectionGuid, ref returnErrorMessage, false, true, ref nonCritialErrorList, logPrefix, ref collectionsInstalledList, skipCdefInstall);
+                        installCollectionFromLibrary(core, Constants.fontAwesomeCollectionGuid, "Font Awesome", logPrefix);
                         //
                         // -- reinstall newest redactor collection
-                        context = new Stack<string>();
-                        nonCritialErrorList = new List<string>();
-                        collectionsInstalledList = new List<string>();
-                        CollectionLibraryController.installCollectionFromLibrary(core, false, context, Constants.redactorCollectionGuid, ref returnErrorMessage, false, true, ref nonCritialErrorList, logPrefix, ref collectionsInstalledList, skipCdefInstall);
+                        installCollectionFromLibrary(core, Constants.redactorCollectionGuid, "Redactor", logPrefix);
                         //
                         string sql = "";
                         //
@@ -293,9 +284,8 @@ namespace Contensive.Processor.Controllers.Build {
                     if (GenericController.versionIsOlder(DataBuildVersion, "5.19.1223")) {
                         //
                         // -- verify design block installation
-                        string returnUserError = "";
                         if (!cp.Db.IsTable("dbtext")) {
-                            if (!cp.Addon.InstallCollectionFromLibrary(Constants.designBlockCollectionGuid, ref returnUserError)) { throw new Exception("Error installing Design Blocks, required for data upgrade. " + returnUserError); }
+                            installCollectionFromLibrary(core, Constants.designBlockCollectionGuid, "Design Blocks", logPrefix);
                         }
                         //
                         // -- add a text block and childPageList to every page without an addonlist
@@ -354,6 +344,7 @@ namespace Contensive.Processor.Controllers.Build {
                             string tableName = table.name;
                             if (string.IsNullOrEmpty(tableName)) { continue; }
                             if (!Regex.IsMatch(tableName, @"^[a-zA-Z0-9_]+$")) { continue; }
+                            if (!cp.Db.IsTable(tableName)) { continue; }
                             cp.Db.ExecuteNonQuery($"DROP INDEX IF EXISTS [{tableName}${tableName}ID] ON [{tableName}]");
                             cp.Db.ExecuteNonQuery($"DROP INDEX IF EXISTS [{tableName}${tableName}Name] ON [{tableName}]");
                             cp.Db.ExecuteNonQuery($"DROP INDEX IF EXISTS [{tableName}${tableName}Active] ON [{tableName}]");
@@ -377,6 +368,9 @@ namespace Contensive.Processor.Controllers.Build {
                         blockList += core.cdnFiles.readFileText("Config\\SMTPBlockList_" + core.appConfig.name + ".txt");
                         foreach (var row in blockList.Split(Environment.NewLine.ToCharArray(), StringSplitOptions.RemoveEmptyEntries)) {
                             string[] rowParts = row.Split('\t');
+                            //
+                            // -- skip rows added before this step failed
+                            if (DbBaseModel.createByUniqueName<EmailBounceListModel>(cp, rowParts[0]) != null) { continue; }
                             var record = DbBaseModel.addDefault<EmailBounceListModel>(cp);
                             record.name = rowParts[0];
                             record.email = EmailController.getSimpleEmailFromFriendlyEmail(cp, record.name);
@@ -421,15 +415,15 @@ namespace Contensive.Processor.Controllers.Build {
                     }
                     if (GenericController.versionIsOlder(DataBuildVersion, "23.11.26.1")) {
                         //
-                        // -- change sitewarnings field from text to varchar
-                        core.db.executeNonQuery("ALTER TABLE ccsitewarnings ALTER COLUMN description VARCHAR(4000)");
+                        // -- change sitewarnings field from text to varchar. If a row is too long, the next block converts it to varchar(max)
+                        core.db.executeNonQuery("if not exists (select 1 from ccsitewarnings where datalength(description)>4000) ALTER TABLE ccsitewarnings ALTER COLUMN description VARCHAR(4000)");
                         //
                         // -- convert all text to varchar(nmax)
                         foreach (var table in DbBaseModel.createList<TableModel>(cp, "(active>0)and(name is not null)and(name<>'')")) {
                             DataTable dt = core.db.executeQuery($"SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = '{table.name}' and data_type='text'");
                             if (dt?.Rows == null && dt.Rows.Count == 0) { continue; }
                             foreach (DataRow dr in dt.Rows) {
-                                core.db.executeNonQuery($"ALTER TABLE {table.name} ALTER COLUMN {cp.Utils.EncodeText(dr[0])} VARCHAR(max)");
+                                core.db.executeNonQuery($"ALTER TABLE [{table.name}] ALTER COLUMN [{cp.Utils.EncodeText(dr[0])}] VARCHAR(max)");
                             }
                         }
                         core.siteProperties.dataBuildVersion = "23.11.26.1";
@@ -468,8 +462,7 @@ namespace Contensive.Processor.Controllers.Build {
                     if (GenericController.versionIsOlder(DataBuildVersion, "24.12.19.0")) {
                         //
                         // -- update redactor, needed because edit modal needs redactor js to load the redactor library
-                        string returnErrorMessage = "";
-                        if (!cp.Addon.InstallCollectionFromLibrary(Constants.redactorCollectionGuid, ref returnErrorMessage)) { throw new GenericException($"Error installing the Redactor collection. {returnErrorMessage}"); }
+                        installCollectionFromLibrary(core, Constants.redactorCollectionGuid, "Redactor", logPrefix);
                         core.siteProperties.dataBuildVersion = "24.12.19.0";
                     }
                     if (GenericController.versionIsOlder(DataBuildVersion, "24.12.28.0")) {
@@ -492,7 +485,7 @@ namespace Contensive.Processor.Controllers.Build {
                         //
                         // -- append breadcrumb widget to all pages with feature set
                         foreach (var page in DbBaseModel.createList<PageContentModel>(cp, "allowReturnLinkDisplay>0")) {
-                            List<AddonListItemModel> addonList = cp.JSON.Deserialize<List<AddonListItemModel>>(page.addonList);
+                            if (!tryGetAddonList(core, page, logPrefix, out List<AddonListItemModel> addonList)) { continue; }
                             if (addonList is null) { addonList = []; }
                             if (addonList.Count == 0 || addonList[0].designBlockTypeGuid != Constants.addonGuidBreadcrumbWidget) {
                                 addonList.Insert(0, new AddonListItemModel {
@@ -527,7 +520,7 @@ namespace Contensive.Processor.Controllers.Build {
                         // -- update breadcrumb widget in addonlist to populate null entries
                         foreach (var page in DbBaseModel.createList<PageContentModel>(cp)) {
                             bool updated = false;
-                            List<AddonListItemModel> addonList = cp.JSON.Deserialize<List<AddonListItemModel>>(page.addonList);
+                            if (!tryGetAddonList(core, page, logPrefix, out List<AddonListItemModel> addonList)) { continue; }
                             if (addonList is null) { continue; }
                             if (addonList.Count == 0) { continue; }
                             foreach (var addon in addonList) {
@@ -606,6 +599,12 @@ namespace Contensive.Processor.Controllers.Build {
                         foreach (var file in core.privateFiles.getFileList(helpFilesPath)) {
                             if (file.Name.StartsWith("Base5.", StringComparison.OrdinalIgnoreCase)) {
                                 string newFilename = $"Contensive.{file.Name.Substring("Base5.".Length)}";
+                                if (core.privateFiles.fileExists($"{helpFilesPath}{newFilename}")) {
+                                    //
+                                    // -- the base collection already installed the new file
+                                    core.privateFiles.deleteFile($"{helpFilesPath}{file.Name}");
+                                    continue;
+                                }
                                 core.privateFiles.renameFile($"{helpFilesPath}{file.Name}", newFilename);
                             }
                         }
@@ -661,7 +660,7 @@ namespace Contensive.Processor.Controllers.Build {
                                 }
                             }
                         } catch (Exception ex) {
-                            logger.Error($"{core.logCommonMessage}", ex, "altSizeList field migration");
+                            logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, altSizeList field migration");
                             throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.8.10.1";
@@ -703,7 +702,7 @@ namespace Contensive.Processor.Controllers.Build {
                             // -- contacts: createdByVisit=0 and still unknown (manually created or previously promoted)
                             core.db.executeNonQuery($"update ccmembers set personTypeId=3 where (personTypeId=0 or personTypeId is null)and(createdbyvisit=0)");
                         } catch (Exception ex) {
-                            logger.Error($"{core.logCommonMessage}", ex, "personTypeId backfill migration");
+                            logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, personTypeId backfill migration");
                             throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.9.5.40517";
@@ -723,7 +722,7 @@ namespace Contensive.Processor.Controllers.Build {
                             updateLibraryFileTypeRecord(core, "Excel", "XLS,XLSX,CSV", isImage: false, isVideo: false, isDownload: true);
                             updateLibraryFileTypeRecord(core, "Power Point", "PPT,PPS,PPTX", isImage: false, isVideo: false, isDownload: true);
                         } catch (Exception ex) {
-                            logger.Error($"{core.logCommonMessage}", ex, "library file type extension list update");
+                            logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, library file type extension list update");
                             throw;
                         }
                         //
@@ -760,7 +759,7 @@ namespace Contensive.Processor.Controllers.Build {
                                 core.db.executeNonQuery($"UPDATE cclibraryfiles SET fileTypeId={defaultFileTypeId} WHERE (fileTypeId=0 OR fileTypeId IS NULL)");
                             }
                         } catch (Exception ex) {
-                            logger.Error($"{core.logCommonMessage}", ex, "library file fileTypeId backfill migration");
+                            logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, library file fileTypeId backfill migration");
                             throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.9.21.2";
@@ -794,7 +793,7 @@ namespace Contensive.Processor.Controllers.Build {
                                 + " AND (typeId IS NOT NULL AND typeId > 0)"
                             );
                         } catch (Exception ex) {
-                            logger.Error($"{core.logCommonMessage}", ex, "activityType backfill migration");
+                            logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, activityType backfill migration");
                             throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.11.12.1";
@@ -833,7 +832,7 @@ namespace Contensive.Processor.Controllers.Build {
                                 }
                             }
                         } catch (Exception ex) {
-                            logger.Error($"{core.logCommonMessage}", ex, "robots.txt method= disallow migration");
+                            logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, robots.txt method= disallow migration");
                             throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.11.26.2";
@@ -860,7 +859,7 @@ namespace Contensive.Processor.Controllers.Build {
                 migrateTextMessageBlockListOnce(core, logPrefix);
                 return true;
             } catch (Exception ex) {
-                errorMessage = $"Data migration stopped, the database is at version [{core.siteProperties.dataBuildVersion}]. The next upgrade continues from there. {ex.Message}";
+                errorMessage = $"DATA MIGRATION STOPPED. The database is at version [{core.siteProperties.dataBuildVersion}], the step after it failed. Fix the cause and run the upgrade again, it continues with that step. {ex.GetBaseException().Message}";
                 logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, {errorMessage}");
                 return false;
             }
@@ -1015,7 +1014,8 @@ namespace Contensive.Processor.Controllers.Build {
                     if (dt?.Rows != null) {
                         foreach (DataRow row in dt.Rows) {
                             string tableName = cp.Utils.EncodeText(row["name"]);
-                            cp.Db.ExecuteNonQuery($"update {tableName} set groupid={groups.First().id} where groupId={group.id}");
+                            if (string.IsNullOrWhiteSpace(tableName) || !cp.Db.IsTable(tableName)) { continue; }
+                            cp.Db.ExecuteNonQuery($"update [{tableName}] set groupid={groups.First().id} where groupId={group.id}");
                         }
                     }
                     cp.Db.Delete("ccgroups", group.id);
@@ -1026,19 +1026,54 @@ namespace Contensive.Processor.Controllers.Build {
         //
         // ====================================================================================================
         //
+        /// <summary>
+        /// Read a page's addonList. False if it is not valid json. The page is logged and left as it is, so it does not stop the upgrade.
+        /// </summary>
+        private static bool tryGetAddonList(CoreController core, PageContentModel page, string logPrefix, out List<AddonListItemModel> addonList) {
+            try {
+                addonList = core.cpParent.JSON.Deserialize<List<AddonListItemModel>>(page.addonList);
+                return true;
+            } catch (Exception ex) {
+                addonList = null;
+                logger.Warn(ex, $"{core.logCommonMessage},{logPrefix}, page [{page.id}] skipped, its addonList is not valid");
+                return false;
+            }
+        }
+        //
+        // ====================================================================================================
+        //
         public static void convertPageContentToAddonList(CoreController core, PageContentModel page) {
             // 
             // -- save copyFilename copy to new Text Block record
             string textBlockInstanceGuid = GenericController.getGUID();
-            core.cpParent.Db.ExecuteNonQuery("insert into dbText (active,name,text,ccguid) values (1,'Text Block'," + core.cpParent.Db.EncodeSQLText(page.copyfilename.content) + "," + core.cpParent.Db.EncodeSQLText(textBlockInstanceGuid) + ")");
+            string sqlTextBlock = "insert into dbText (active,name,text,ccguid) values (1,'Text Block'," + core.cpParent.Db.EncodeSQLText(page.copyfilename.content) + "," + core.cpParent.Db.EncodeSQLText(textBlockInstanceGuid) + ")";
             // 
             // -- assign all child pages without a childpageListname to this new childpageList addon
             string childListInstanceGuid = GenericController.getGUID();
-            core.cpParent.Db.ExecuteNonQuery("update ccpagecontent set parentListName=" + core.cpParent.Db.EncodeSQLText(childListInstanceGuid) + " where (parentId=" + page.id + ")and((parentListName='')or(parentListName is null))");
+            string sqlChildPages = "update ccpagecontent set parentListName=" + core.cpParent.Db.EncodeSQLText(childListInstanceGuid) + " where (parentId=" + page.id + ")and((parentListName='')or(parentListName is null))";
             //
             // -- set defaultAddonList.json into page.addonList
             string addonList = Resources.defaultAddonListJson.replace("{textBlockInstanceGuid}", textBlockInstanceGuid, StringComparison.InvariantCulture).replace("{childListInstanceGuid}", childListInstanceGuid, StringComparison.InvariantCulture);
-            core.cpParent.Db.ExecuteNonQuery("update ccpagecontent set addonList=" + core.cpParent.Db.EncodeSQLText(addonList) + " where (id=" + page.id + ")");
+            string sqlPage = "update ccpagecontent set addonList=" + core.cpParent.Db.EncodeSQLText(addonList) + " where (id=" + page.id + ")";
+            //
+            // -- all or nothing, a repeated step converts the pages without an addonList again
+            core.cpParent.Db.ExecuteNonQuery($"set xact_abort on; begin transaction; {sqlTextBlock}; {sqlChildPages}; {sqlPage}; commit transaction;");
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Install a collection from the library for a migration step. Throws if the install fails, so the step fails.
+        /// A collection the library does not offer to this site or version is logged and skipped, or the step could never pass.
+        /// </summary>
+        private static void installCollectionFromLibrary(CoreController core, string collectionGuid, string collectionName, string logPrefix) {
+            ErrorReturnModel installError = new();
+            var nonCriticalErrorList = new List<string>();
+            var collectionsInstalledList = new List<string>();
+            bool installed = CollectionLibraryController.installCollectionFromLibrary(core, false, new Stack<string>(), collectionGuid, ref installError, false, true, ref nonCriticalErrorList, logPrefix, ref collectionsInstalledList, false);
+            if (installError.hasErrors) { throw new Exception($"Error installing collection [{collectionName}]. {string.Join(" ", installError.errors)}"); }
+            if (installed) { return; }
+            if (installError.warnings.Count == 0) { throw new Exception($"Collection [{collectionName}] could not be downloaded from the library."); }
+            logger.Warn($"{core.logCommonMessage},{logPrefix}, collection [{collectionName}] is not available from the library, skipped. {string.Join(" ", installError.warnings)}");
         }
         //
         //====================================================================================================
@@ -1063,7 +1098,7 @@ namespace Contensive.Processor.Controllers.Build {
             // -- fetch the collection library list once
             var libraryList = CollectionLibraryModel.getCollectionLibraryList(core);
             if (libraryList == null) {
-                throw new GenericException("The collection library server did not respond.");
+                throw new Exception("The collection library server did not respond.");
             }
             //
             // -- build a case-insensitive lookup from library name to guid
@@ -1090,17 +1125,13 @@ namespace Contensive.Processor.Controllers.Build {
                     }
                     //
                     logger.Info($"{core.logCommonMessage},{logPrefix}, upgradeCommonCollectionsFromLibrary, reinstalling [{collectionName}] guid [{collectionGuid}]");
-                    string returnErrorMessage = "";
-                    if (!cp.Addon.InstallCollectionFromLibrary(collectionGuid, ref returnErrorMessage)) {
-                        logger.Warn($"{core.logCommonMessage},{logPrefix}, upgradeCommonCollectionsFromLibrary, error reinstalling [{collectionName}]: {returnErrorMessage}");
-                        failedCollections.Add(collectionName);
-                    }
+                    installCollectionFromLibrary(core, collectionGuid, collectionName, logPrefix);
                 } catch (Exception ex) {
                     logger.Warn(ex, $"{core.logCommonMessage},{logPrefix}, upgradeCommonCollectionsFromLibrary, exception reinstalling [{collectionName}]");
-                    failedCollections.Add(collectionName);
+                    failedCollections.Add($"{collectionName} ({ex.Message})");
                 }
             }
-            if (failedCollections.Count > 0) { throw new GenericException($"Error reinstalling collections from the library: {string.Join(", ", failedCollections)}."); }
+            if (failedCollections.Count > 0) { throw new Exception($"Error reinstalling collections from the library: {string.Join(", ", failedCollections)}."); }
         }
         //
         //====================================================================================================
