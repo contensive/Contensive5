@@ -44,4 +44,23 @@ public class LogRedactionPolicyTests {
     public void getLogValue_ordinaryName_isLogged(string name, string value) {
         Assert.AreEqual(value, LogRedactionPolicy.getLogValue(name, value));
     }
+    //
+    [TestMethod]
+    public void getLogForm_loginPost_hidesOnlyTheSecrets() {
+        var form = new Dictionary<string, string> { { "csrfToken", "abc" }, { "username", "jay" }, { "password", "s3cret" }, { "otp", "123456" }, { "Type", "login" } };
+        Dictionary<string, string> result = LogRedactionPolicy.getLogForm(form);
+        CollectionAssert.AreEqual(new[] { "csrfToken", "username", "password", "otp", "Type" }, result.Keys.ToArray());
+        Assert.AreEqual(LogRedactionPolicy.redacted, result["csrfToken"]);
+        Assert.AreEqual("jay", result["username"]);
+        Assert.AreEqual(LogRedactionPolicy.redacted, result["password"]);
+        Assert.AreEqual(LogRedactionPolicy.redacted, result["otp"]);
+        Assert.AreEqual("login", result["Type"]);
+        // -- the posted form is still needed to log in
+        Assert.AreEqual("s3cret", form["password"]);
+    }
+    //
+    [TestMethod]
+    public void getLogForm_noForm_isEmpty() {
+        Assert.AreEqual(0, LogRedactionPolicy.getLogForm(null).Count);
+    }
 }

@@ -872,8 +872,8 @@ namespace Contensive.Processor.Controllers {
                                 }
                                 hint = "52";
                                 //
-                                // -- convert requestForm to a name=value string for Db storage
-                                string requestFormSerialized = GenericController.convertNameValueDictToREquestString(webServer.requestForm);
+                                // -- convert requestForm to a name=value string for Db storage, without passwords, codes and tokens
+                                string requestFormSerialized = GenericController.convertNameValueDictToREquestString(LogRedactionPolicy.getLogForm(webServer.requestForm));
                                 string pagetitle = "";
                                 if (!doc.htmlMetaContent_TitleList.Count.Equals(0)) {
                                     pagetitle = doc.htmlMetaContent_TitleList[0].content;
@@ -888,9 +888,9 @@ namespace Contensive.Processor.Controllers {
                                     + "," + DbController.encodeSQLText(webServer.requestDomain.substringSafe(0, 240))
                                     + "," + DbController.encodeSQLText(webServer.requestPath.substringSafe(0, 240))
                                     + "," + DbController.encodeSQLText(webServer.requestPage.substringSafe(0, 240))
-                                    + "," + DbController.encodeSQLText(webServer.requestQueryString.substringSafe(0, 240))
+                                    + "," + DbController.encodeSQLText(LogRedactionPolicy.getLogValue("querystring", webServer.requestQueryString).substringSafe(0, 240))
                                     + "," + DbController.encodeSQLText(requestFormSerialized.substringSafe(0, 240))
-                                    + "," + DbController.encodeSQLText(webServer.requestReferrer.substringSafe(0, 240))
+                                    + "," + DbController.encodeSQLText(LogRedactionPolicy.getLogValue("referer", webServer.requestReferrer).substringSafe(0, 240))
                                     + "," + DbController.encodeSQLDate(doc.profileStartTime)
                                     + "," + DbController.encodeSQLBoolean(session.visitStateOk)
                                     + "," + doc.appStopWatch.ElapsedMilliseconds.ToString()

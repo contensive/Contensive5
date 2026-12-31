@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 //
@@ -6,7 +7,7 @@ namespace Contensive.Processor.Controllers {
     //
     //====================================================================================================
     /// <summary>
-    /// Which request values may be written to a log.
+    /// Which request values may be written to a log, or saved with a page view (ccviewings).
     /// No database or core access here so it can be unit tested.
     /// This file is also compiled into ProcessorTests (linked source) because Processor is strong-named.
     /// </summary>
@@ -33,6 +34,19 @@ namespace Contensive.Processor.Controllers {
                 || secretValueParts.Any(part => value.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0)
                 || eidParameter.IsMatch(value);
             return isSecret ? redacted : value;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// a copy of a posted form with its secrets replaced. The posted form itself is not changed
+        /// </summary>
+        internal static Dictionary<string, string> getLogForm(IEnumerable<KeyValuePair<string, string>> form) {
+            var result = new Dictionary<string, string>();
+            if (form == null) { return result; }
+            foreach (KeyValuePair<string, string> field in form) {
+                result[field.Key] = getLogValue(field.Key, field.Value);
+            }
+            return result;
         }
     }
 }
