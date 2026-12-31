@@ -21,25 +21,25 @@ namespace Contensive.Processor.Controllers {
         /// A second call for the same email in this request (a second login form) sends nothing and returns the first result.
         /// </summary>
         public static CreateOtpResult createAndSendOtp(CPBaseClass cp, string email)
-            => ((CPClass)cp).core.session.otpSends.once(email, () => createAndSendNewOtp(cp, email));
+            => ((CPClass)cp).core.session.otpSends.once(email, () => createAndSendNewOtp(cp, email, false));
         //
         //====================================================================================================
         /// <summary>
-        /// Cancel the email's unused codes and send a new one.
+        /// Cancel the email's unused codes and send a new one. If a send limit refuses it, the unused codes keep working.
         /// A second call for the same email in this request (a second login form) does nothing and returns the first
         /// result, so it does not cancel the code just sent.
         /// </summary>
         public static CreateOtpResult resendOtp(CPBaseClass cp, string email)
-            => ((CPClass)cp).core.session.otpSends.once(email, () => {
-                invalidateOtp(cp, email);
-                return createAndSendNewOtp(cp, email);
-            });
+            => ((CPClass)cp).core.session.otpSends.once(email, () => createAndSendNewOtp(cp, email, true));
         //
         //====================================================================================================
         /// <summary>
         /// check the send limits, create the code and send it
         /// </summary>
-        private static CreateOtpResult createAndSendNewOtp(CPBaseClass cp, string email) {
+        /// <param name="cp"></param>
+        /// <param name="email"></param>
+        /// <param name="cancelUnusedCodes">true to cancel the email's unused codes, after the send limits allow a new one</param>
+        private static CreateOtpResult createAndSendNewOtp(CPBaseClass cp, string email, bool cancelUnusedCodes) {
             //
             // -- rate limit: count OTP records for this email in the last hour
             int maxSendsPerHour = cp.Site.GetInteger("OtpMaxSendsPerHour", 5);
@@ -72,6 +72,8 @@ namespace Contensive.Processor.Controllers {
                     rateLimited = true
                 };
             }
+            //
+            if (cancelUnusedCodes) { invalidateOtp(cp, email); }
             //
             // -- generate 6-digit OTP using cryptographic random
             string otpCode = (GenericController.getRandomInteger(900000) + 100000).ToString();
