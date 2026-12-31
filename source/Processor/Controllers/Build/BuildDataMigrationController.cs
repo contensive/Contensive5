@@ -1,4 +1,5 @@
 ﻿using Contensive.BaseClasses;
+using Contensive.Exceptions;
 using Contensive.Models.Db;
 using Contensive.Processor.Models;
 using Contensive.Processor.Models.Domain;
@@ -20,11 +21,18 @@ namespace Contensive.Processor.Controllers.Build {
         //
         //====================================================================================================
         /// <summary>
-        /// when breaking changes are required for data, update them here
+        /// When breaking changes are required for data, update them here.
+        /// Each step runs if the database is older than the step's version, and sets the database to that version only if the step
+        /// passes. A step that fails throws. That stops the steps after it, and the next upgrade continues with the failed step.
+        /// So do not catch and continue in a step, unless the work is optional, and make each step safe to repeat.
         /// </summary>
         /// <param name="core"></param>
         /// <param name="DataBuildVersion"></param>
-        public static void migrateData(CoreController core, string DataBuildVersion, string logPrefix) {
+        /// <param name="logPrefix"></param>
+        /// <param name="errorMessage">why the migration stopped, empty if it did not</param>
+        /// <returns>true if every step passed</returns>
+        public static bool migrateData(CoreController core, string DataBuildVersion, string logPrefix, out string errorMessage) {
+            errorMessage = "";
             try {
                 CPClass cp = core.cpParent;
                 //
@@ -372,7 +380,7 @@ namespace Contensive.Processor.Controllers.Build {
                             var record = DbBaseModel.addDefault<EmailBounceListModel>(cp);
                             record.name = rowParts[0];
                             record.email = EmailController.getSimpleEmailFromFriendlyEmail(cp, record.name);
-                            record.details = rowParts[1] + ", user requested to be unsubscribed.";
+                            record.details = (rowParts.Length > 1 ? rowParts[1] : "") + ", user requested to be unsubscribed.";
                             record.save(cp);
                         }
                         core.privateFiles.renameFile("Config\\SMTPBlockList.txt", "Legacy_SMTPBlockList.txt");
@@ -461,7 +469,7 @@ namespace Contensive.Processor.Controllers.Build {
                         //
                         // -- update redactor, needed because edit modal needs redactor js to load the redactor library
                         string returnErrorMessage = "";
-                        cp.Addon.InstallCollectionFromLibrary(Constants.redactorCollectionGuid, ref returnErrorMessage);
+                        if (!cp.Addon.InstallCollectionFromLibrary(Constants.redactorCollectionGuid, ref returnErrorMessage)) { throw new GenericException($"Error installing the Redactor collection. {returnErrorMessage}"); }
                         core.siteProperties.dataBuildVersion = "24.12.19.0";
                     }
                     if (GenericController.versionIsOlder(DataBuildVersion, "24.12.28.0")) {
@@ -628,9 +636,6 @@ namespace Contensive.Processor.Controllers.Build {
                                     string tableName = GenericController.getText(dr["tableName"]);
                                     int fieldId = GenericController.getInteger(dr["id"]);
                                     //
-                                    // -- update field type from Text to LongText
-                                    core.db.executeNonQuery($"UPDATE ccfields SET type={(int)BaseClasses.CPContentBaseClass.FieldTypeIdEnum.LongText} WHERE id={fieldId}");
-                                    //
                                     // -- drop any indexes on this column before altering
                                     try {
                                         core.db.executeNonQuery(
@@ -650,10 +655,14 @@ namespace Contensive.Processor.Controllers.Build {
                                     //
                                     // -- alter the column to nvarchar(max)
                                     core.db.executeNonQuery($"ALTER TABLE [{tableName}] ALTER COLUMN [{fieldName}] NVARCHAR(MAX)");
+                                    //
+                                    // -- update field type from Text to LongText. Last, so a repeated step finds a field that failed
+                                    core.db.executeNonQuery($"UPDATE ccfields SET type={(int)BaseClasses.CPContentBaseClass.FieldTypeIdEnum.LongText} WHERE id={fieldId}");
                                 }
                             }
                         } catch (Exception ex) {
                             logger.Error($"{core.logCommonMessage}", ex, "altSizeList field migration");
+                            throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.8.10.1";
                     }
@@ -695,6 +704,7 @@ namespace Contensive.Processor.Controllers.Build {
                             core.db.executeNonQuery($"update ccmembers set personTypeId=3 where (personTypeId=0 or personTypeId is null)and(createdbyvisit=0)");
                         } catch (Exception ex) {
                             logger.Error($"{core.logCommonMessage}", ex, "personTypeId backfill migration");
+                            throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.9.5.40517";
                     }
@@ -714,6 +724,7 @@ namespace Contensive.Processor.Controllers.Build {
                             updateLibraryFileTypeRecord(core, "Power Point", "PPT,PPS,PPTX", isImage: false, isVideo: false, isDownload: true);
                         } catch (Exception ex) {
                             logger.Error($"{core.logCommonMessage}", ex, "library file type extension list update");
+                            throw;
                         }
                         //
                         // -- one-time backfill of fileTypeId on all library files.
@@ -750,6 +761,7 @@ namespace Contensive.Processor.Controllers.Build {
                             }
                         } catch (Exception ex) {
                             logger.Error($"{core.logCommonMessage}", ex, "library file fileTypeId backfill migration");
+                            throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.9.21.2";
                     }
@@ -783,6 +795,7 @@ namespace Contensive.Processor.Controllers.Build {
                             );
                         } catch (Exception ex) {
                             logger.Error($"{core.logCommonMessage}", ex, "activityType backfill migration");
+                            throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.11.12.1";
                     }
@@ -821,6 +834,7 @@ namespace Contensive.Processor.Controllers.Build {
                             }
                         } catch (Exception ex) {
                             logger.Error($"{core.logCommonMessage}", ex, "robots.txt method= disallow migration");
+                            throw;
                         }
                         core.siteProperties.dataBuildVersion = "26.11.26.2";
                     }
@@ -830,6 +844,12 @@ namespace Contensive.Processor.Controllers.Build {
                         core.db.executeNonQuery("delete from ccaggregatefunctions where ccguid='{06599137-B3F5-41E7-8D44-FC281D20DEEC}'");
                         core.siteProperties.dataBuildVersion = "26.12.9.1";
                     }
+                    if (GenericController.versionIsOlder(DataBuildVersion, "26.12.31.18100")) {
+                        //
+                        // -- clear the secrets in page views saved before LogRedactionPolicy was applied to them
+                        clearViewingSecrets(core, logPrefix);
+                        core.siteProperties.dataBuildVersion = "26.12.31.18100";
+                    }
                     //
                     // -- Reload
                     core.cache.invalidateAll();
@@ -838,52 +858,43 @@ namespace Contensive.Processor.Controllers.Build {
                 //
                 // -- text message block list file migration. Gated on its own flag, not the build version, so no other build can skip it
                 migrateTextMessageBlockListOnce(core, logPrefix);
-                //
-                // -- page views saved before LogRedactionPolicy was applied to them. Gated on its own flag, so a failed run is tried again on the next upgrade
-                clearViewingSecretsOnce(core, logPrefix);
+                return true;
             } catch (Exception ex) {
-                logger.Error($"{core.logCommonMessage}", ex, "Warning during upgrade, data migration");
+                errorMessage = $"Data migration stopped, the database is at version [{core.siteProperties.dataBuildVersion}]. The next upgrade continues from there. {ex.Message}";
+                logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, {errorMessage}");
+                return false;
             }
         }
         //
         // ====================================================================================================
         /// <summary>
-        /// Once per site, clear the secrets saved with older page views (ccviewings). The posted form is cleared in every row, the
-        /// query string and the referer only where they hold a secret, because reports use them. Same rules as LogRedactionPolicy.
-        /// Runs on every upgrade until it succeeds, then sets the site property Viewing Secrets Cleared. Safe to repeat after a partial run.
+        /// Clear the secrets saved with older page views (ccviewings). The posted form is cleared in every row, the query string
+        /// and the referer only where they hold a secret, because reports use them. Same rules as LogRedactionPolicy.
+        /// Safe to repeat. Throws if it fails.
         /// </summary>
         /// <param name="core"></param>
         /// <param name="logPrefix"></param>
-        /// <returns>true if the migration has completed (now or before)</returns>
-        internal static bool clearViewingSecretsOnce(CoreController core, string logPrefix) {
-            try {
-                if (core.siteProperties.getBoolean(Constants.sitePropertyViewingSecretsCleared, false)) { return true; }
-                long firstId;
-                long lastId;
-                using (DataTable dt = core.db.executeQuery("select isnull(min(id),0) as firstId, isnull(max(id),0) as lastId from ccviewings")) {
-                    firstId = Convert.ToInt64(dt.Rows[0]["firstId"]);
-                    lastId = Convert.ToInt64(dt.Rows[0]["lastId"]);
-                }
-                //
-                // -- small steps, so a site in use can keep saving page views to this table
-                const int idsPerStep = 2000;
-                int rowsCleared = 0;
-                for (long id = firstId; id <= lastId; id += idsPerStep) {
-                    int stepRows = 0;
-                    core.db.executeNonQuery("update ccviewings set form=null,"
-                        + $" querystring=case when {getHasSecretCriteria("querystring")} then null else querystring end,"
-                        + $" referer=case when {getHasSecretCriteria("referer")} then null else referer end"
-                        + $" where id>={id} and id<{id + idsPerStep}"
-                        + $" and (form is not null or {getHasSecretCriteria("querystring")} or {getHasSecretCriteria("referer")})", ref stepRows);
-                    rowsCleared += stepRows;
-                }
-                core.siteProperties.setProperty(Constants.sitePropertyViewingSecretsCleared, true);
-                logger.Info($"{core.logCommonMessage},{logPrefix}, page view secrets migration complete, [{rowsCleared}] rows cleared");
-                return true;
-            } catch (Exception ex) {
-                logger.Error(ex, $"{core.logCommonMessage},{logPrefix}, page view secrets migration failed. It will run again on the next upgrade.");
-                return false;
+        private static void clearViewingSecrets(CoreController core, string logPrefix) {
+            long firstId;
+            long lastId;
+            using (DataTable dt = core.db.executeQuery("select isnull(min(id),0) as firstId, isnull(max(id),0) as lastId from ccviewings")) {
+                firstId = Convert.ToInt64(dt.Rows[0]["firstId"]);
+                lastId = Convert.ToInt64(dt.Rows[0]["lastId"]);
             }
+            //
+            // -- small steps, so a site in use can keep saving page views to this table
+            const int idsPerStep = 2000;
+            int rowsCleared = 0;
+            for (long id = firstId; id <= lastId; id += idsPerStep) {
+                int stepRows = 0;
+                core.db.executeNonQuery("update ccviewings set form=null,"
+                    + $" querystring=case when {getHasSecretCriteria("querystring")} then null else querystring end,"
+                    + $" referer=case when {getHasSecretCriteria("referer")} then null else referer end"
+                    + $" where id>={id} and id<{id + idsPerStep}"
+                    + $" and (form is not null or {getHasSecretCriteria("querystring")} or {getHasSecretCriteria("referer")})", ref stepRows);
+                rowsCleared += stepRows;
+            }
+            logger.Info($"{core.logCommonMessage},{logPrefix}, page view secrets cleared, rows [{rowsCleared}]");
         }
         //
         /// <summary>
@@ -1034,7 +1045,7 @@ namespace Contensive.Processor.Controllers.Build {
         /// <summary>
         /// One-time upgrade: for each common addon collection, check if it is installed on the site.
         /// If installed, reinstall it from the addon collection library so the site gets the version
-        /// built for the current dotnet framework.
+        /// built for the current dotnet framework. All are tried, then it throws if any failed.
         /// </summary>
         private static void upgradeCommonCollectionsFromLibrary(CoreController core, CPClass cp, string logPrefix) {
             string[] collectionNames = [
@@ -1052,8 +1063,7 @@ namespace Contensive.Processor.Controllers.Build {
             // -- fetch the collection library list once
             var libraryList = CollectionLibraryModel.getCollectionLibraryList(core);
             if (libraryList == null) {
-                logger.Warn($"{core.logCommonMessage},{logPrefix}, upgradeCommonCollectionsFromLibrary, collection library server did not respond, skipping");
-                return;
+                throw new GenericException("The collection library server did not respond.");
             }
             //
             // -- build a case-insensitive lookup from library name to guid
@@ -1067,6 +1077,7 @@ namespace Contensive.Processor.Controllers.Build {
             }
             //
             // -- for each collection name, check if installed and reinstall from library
+            var failedCollections = new List<string>();
             foreach (string collectionName in collectionNames) {
                 try {
                     var installed = DbBaseModel.createByUniqueName<AddonCollectionModel>(cp, collectionName);
@@ -1082,11 +1093,14 @@ namespace Contensive.Processor.Controllers.Build {
                     string returnErrorMessage = "";
                     if (!cp.Addon.InstallCollectionFromLibrary(collectionGuid, ref returnErrorMessage)) {
                         logger.Warn($"{core.logCommonMessage},{logPrefix}, upgradeCommonCollectionsFromLibrary, error reinstalling [{collectionName}]: {returnErrorMessage}");
+                        failedCollections.Add(collectionName);
                     }
                 } catch (Exception ex) {
                     logger.Warn(ex, $"{core.logCommonMessage},{logPrefix}, upgradeCommonCollectionsFromLibrary, exception reinstalling [{collectionName}]");
+                    failedCollections.Add(collectionName);
                 }
             }
+            if (failedCollections.Count > 0) { throw new GenericException($"Error reinstalling collections from the library: {string.Join(", ", failedCollections)}."); }
         }
         //
         //====================================================================================================

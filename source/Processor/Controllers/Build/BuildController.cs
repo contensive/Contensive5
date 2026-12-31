@@ -155,7 +155,8 @@ namespace Contensive.Processor.Controllers.Build {
                     //
                     // -- data updates
                     logger.Info($"{core.logCommonMessage},{logPrefix}, run database migrations, DataBuildVersion [" + DataBuildVersion + "], software version [" + CoreController.codeVersion() + "]");
-                    BuildDataMigrationController.migrateData(core, DataBuildVersion, logPrefix);
+                    bool dataMigrated = BuildDataMigrationController.migrateData(core, DataBuildVersion, logPrefix, out string migrationError);
+                    if (!dataMigrated) { installationErrors.Add(migrationError); }
                     //
                     //
                     // -- populate textLength from current db schema for existing text fields
@@ -269,8 +270,9 @@ namespace Contensive.Processor.Controllers.Build {
                         verifyBasicWebSiteData(core);
                     }
                     //
-                    // ----- internal upgrade complete
-                    {
+                    // ----- internal upgrade complete. Each data migration step has set its own version. When all of them passed, the database
+                    //       matches this code. Reports and the admin site test for that. If a step failed, keep the version of the last one that passed
+                    if (dataMigrated) {
                         logger.Info($"{core.logCommonMessage},{logPrefix}, internal upgrade complete, set Buildversion to " + CoreController.codeVersion());
                         core.siteProperties.setProperty("BuildVersion", CoreController.codeVersion());
                     }

@@ -212,10 +212,6 @@ namespace Contensive.Processor {
         /// </summary>
         public const string sitePropertySmsBlockListMigrated = "SMS Block List Migrated";
         /// <summary>
-        /// internal flag, true after the secrets in older page view records (ccviewings) were cleared. Not on the settings form
-        /// </summary>
-        public const string sitePropertyViewingSecretsCleared = "Viewing Secrets Cleared";
-        /// <summary>
         /// Twilio credentials
         /// </summary>
         public const string sitePropertySmsTwilioAccountSid = "Twillio Account SID";
