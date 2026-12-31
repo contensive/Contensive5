@@ -85,6 +85,7 @@ namespace Contensive.Processor.Controllers {
                     }
                     downloadRetry += 1;
                 } while (downloadRetry < downloadRetryMax);
+                if (!result) { return_ErrorMessage.downloadFailed = true; }
                 if (result) {
                     //
                     // continue if this download succeeded
@@ -265,7 +266,7 @@ namespace Contensive.Processor.Controllers {
                         bool installOk = CollectionInstallController.installCollectionsFromTempFolder(core, isDependency, contextLog, tempFilesDownloadPath, ref return_ErrorMessage, ref collectionsInstalledList, IsNewBuild, installDependencies, ref nonCriticalErrorList, logPrefix, true, ref collectionsDownloaded, skipCdefInstall);
                         //
                         // -- the installer lists each collection it found and handled. Not listed means the download had nothing that could be installed
-                        bool collectionHandled = collectionsInstalledList.Exists(x => string.Equals(GenericController.normalizeGuid(x), collectionGuid, StringComparison.OrdinalIgnoreCase));
+                        bool collectionHandled = collectionsInstalledList.Exists(x => string.Equals(GenericController.normalizeGuid(x), GenericController.normalizeGuid(collectionGuid), StringComparison.OrdinalIgnoreCase));
                         if (!installOk || !collectionHandled) {
                             return_ErrorMessage.installFailed = true;
                             if (!return_ErrorMessage.hasErrors) {

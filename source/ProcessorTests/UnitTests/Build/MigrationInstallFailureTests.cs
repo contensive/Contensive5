@@ -36,5 +36,20 @@ namespace Tests {
         //
         [TestMethod]
         public void failedDownload_fails() => Assert.AreNotEqual("", failure(false, new ErrorReturnModel()));
+        //
+        [TestMethod]
+        public void failedDependencyDownload_fails() {
+            var error = new ErrorReturnModel { downloadFailed = true };
+            error.warnings.Add("issue installing dependency");
+            StringAssert.Contains(failure(true, error), "issue installing dependency");
+        }
+        //
+        [TestMethod]
+        public void dependencyNotOfferedByLibrary_passes() {
+            var error = new ErrorReturnModel();
+            error.warnings.Add("not found in the collection library");
+            error.errors.Add("resource folder could not be found");
+            Assert.AreEqual("", failure(true, error));
+        }
     }
 }

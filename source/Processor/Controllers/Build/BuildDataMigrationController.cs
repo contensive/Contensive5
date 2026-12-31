@@ -1085,6 +1085,7 @@ namespace Contensive.Processor.Controllers.Build {
         /// <param name="collectionName"></param>
         public static string getInstallFailure(bool downloaded, ErrorReturnModel installError, string collectionName) {
             if (installError.installFailed) { return $"Error installing collection [{collectionName}]. {string.Join(" ", installError.errors)}"; }
+            if (installError.downloadFailed) { return $"Collection [{collectionName}], or one it depends on, could not be downloaded from the library. {string.Join(" ", installError.errors.Concat(installError.warnings))}".Trim(); }
             if (!downloaded && installError.warnings.Count == 0) { return $"Collection [{collectionName}] could not be downloaded from the library. {string.Join(" ", installError.errors)}".Trim(); }
             return "";
         }
