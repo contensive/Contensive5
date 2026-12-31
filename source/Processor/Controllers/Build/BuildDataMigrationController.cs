@@ -1070,10 +1070,23 @@ namespace Contensive.Processor.Controllers.Build {
             var nonCriticalErrorList = new List<string>();
             var collectionsInstalledList = new List<string>();
             bool installed = CollectionLibraryController.installCollectionFromLibrary(core, false, new Stack<string>(), collectionGuid, ref installError, false, true, ref nonCriticalErrorList, logPrefix, ref collectionsInstalledList, false);
-            if (installError.hasErrors) { throw new Exception($"Error installing collection [{collectionName}]. {string.Join(" ", installError.errors)}"); }
-            if (installed) { return; }
-            if (installError.warnings.Count == 0) { throw new Exception($"Collection [{collectionName}] could not be downloaded from the library."); }
-            logger.Warn($"{core.logCommonMessage},{logPrefix}, collection [{collectionName}] is not available from the library, skipped. {string.Join(" ", installError.warnings)}");
+            string failure = getInstallFailure(installed, installError, collectionName);
+            if (!string.IsNullOrEmpty(failure)) { throw new Exception(failure); }
+            if (installError.hasErrorsOrWarnings) { logger.Warn($"{core.logCommonMessage},{logPrefix}, collection [{collectionName}], the upgrade continues. {installError}"); }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Why a collection install must fail its migration step, empty if the step can pass. Errors alone do not fail it. The installer
+        /// also adds them when it skips a not-updateable collection or one data record, and those would fail again on every upgrade.
+        /// </summary>
+        /// <param name="downloaded">what installCollectionFromLibrary returned, false if the collection was not downloaded</param>
+        /// <param name="installError"></param>
+        /// <param name="collectionName"></param>
+        public static string getInstallFailure(bool downloaded, ErrorReturnModel installError, string collectionName) {
+            if (installError.installFailed) { return $"Error installing collection [{collectionName}]. {string.Join(" ", installError.errors)}"; }
+            if (!downloaded && installError.warnings.Count == 0) { return $"Collection [{collectionName}] could not be downloaded from the library. {string.Join(" ", installError.errors)}".Trim(); }
+            return "";
         }
         //
         //====================================================================================================

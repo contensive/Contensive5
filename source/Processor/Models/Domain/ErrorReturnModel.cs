@@ -15,6 +15,12 @@ namespace Contensive.Processor.Models.Domain {
         //
         public List<string> errors { get; set; } = new();
         //
+        /// <summary>
+        /// true if a collection was downloaded but not installed. An install can pass and still add errors, for example when the
+        /// current collection is marked not-updateable
+        /// </summary>
+        public bool installFailed { get; set; }
+        //
         public bool hasErrors {
             get {
                 return errors.Count > 0;

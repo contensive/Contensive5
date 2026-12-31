@@ -262,10 +262,17 @@ namespace Contensive.Processor.Controllers {
                         //
                         // -- build the collection folders for all collection files in the download path and created a list of collection Guids that need to be installed
                         var collectionsDownloaded = new List<string>();
-                        if (!CollectionInstallController.installCollectionsFromTempFolder(core, isDependency, contextLog, tempFilesDownloadPath, ref return_ErrorMessage, ref collectionsInstalledList, IsNewBuild, installDependencies, ref nonCriticalErrorList, logPrefix, true, ref collectionsDownloaded, skipCdefInstall) && !return_ErrorMessage.hasErrors) {
-                            //
-                            // -- never fail without telling the caller
-                            return_ErrorMessage.errors.Add($"The collection [{collectionGuid}] was downloaded but could not be installed. See the log for details.");
+                        bool installOk = CollectionInstallController.installCollectionsFromTempFolder(core, isDependency, contextLog, tempFilesDownloadPath, ref return_ErrorMessage, ref collectionsInstalledList, IsNewBuild, installDependencies, ref nonCriticalErrorList, logPrefix, true, ref collectionsDownloaded, skipCdefInstall);
+                        //
+                        // -- the installer lists each collection it found and handled. Not listed means the download had nothing that could be installed
+                        bool collectionHandled = collectionsInstalledList.Exists(x => string.Equals(GenericController.normalizeGuid(x), collectionGuid, StringComparison.OrdinalIgnoreCase));
+                        if (!installOk || !collectionHandled) {
+                            return_ErrorMessage.installFailed = true;
+                            if (!return_ErrorMessage.hasErrors) {
+                                //
+                                // -- never fail without telling the caller
+                                return_ErrorMessage.errors.Add($"The collection [{collectionGuid}] was downloaded but could not be installed. See the log for details.");
+                            }
                         }
                     }
                     //
