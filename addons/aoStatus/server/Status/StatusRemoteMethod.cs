@@ -285,7 +285,8 @@ namespace Contensive.Addons.Status {
                 // -- check robots.txt blocks method= URLs (warning only, does not fail status)
                 // -- check both site property and addon-contributed rules (same as actual robots.txt endpoint)
                 {
-                    string robotsTxt = cp.Site.GetText("robotsTxt");
+                    string robotsTxtFilename = cp.Site.GetText("RobotsTxtFilename", "settings/RobotsTxtFilename.txt");
+                    string robotsTxt = cp.PrivateFiles.Read(robotsTxtFilename);
                     // Add addon-contributed robots.txt rules (all addons, not just active - matches cache behavior)
                     foreach (var addon in DbBaseModel.createList<AddonModel>(cp, "")) {
                         if (!string.IsNullOrWhiteSpace(addon.robotsTxt)) {
