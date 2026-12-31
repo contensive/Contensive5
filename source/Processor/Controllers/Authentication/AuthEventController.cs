@@ -35,8 +35,10 @@ namespace Contensive.Processor.Controllers {
             //
             // -- authentication from form/querystring, authAction=login, authUsername+authPassword
             //
+            // -- not on a header session, its visit must not change to another user
+            //
             bool authenticationProcessSuccess = false;
-            if (core.docProperties.containsKey("authAction") && core.docProperties.getText("authAction").ToLowerInvariant().Equals("login")) {
+            if (!core.session.isHeaderSession && core.docProperties.containsKey("authAction") && core.docProperties.getText("authAction").ToLowerInvariant().Equals("login")) {
                 string authUsername = core.docProperties.getText("authUsername");
                 string authPassword = core.docProperties.getText("authPassword");
                 if ((!string.IsNullOrWhiteSpace(authUsername)) && (!string.IsNullOrWhiteSpace(authPassword))) {
@@ -52,7 +54,17 @@ namespace Contensive.Processor.Controllers {
             // -- authentication from authorization header
             //
             string basicAuthentication = core.docProperties.getText("authorization");
-            if ((!string.IsNullOrWhiteSpace(basicAuthentication)) && (basicAuthentication.Length > 7) && (basicAuthentication.Substring(0, 6).ToLower(CultureInfo.InvariantCulture) == "basic ")) {
+            HeaderLoginResult headerLogin = core.session.headerLogin;
+            if (headerLogin != null && headerLogin.covers(basicAuthentication)) {
+                //
+                // -- session initialization already processed this credential, do not verify, log or count it again
+                if (headerLogin.isHandledByDefaultAuthentication) {
+                    if (HeaderSessionPolicy.tryParseBasicCredential(basicAuthentication, out _, out string headerPassword)) {
+                        AuthController.upgradeLegacyPasswordHash(core, headerLogin.userId, headerPassword);
+                    }
+                    return true;
+                }
+            } else if ((!string.IsNullOrWhiteSpace(basicAuthentication)) && (basicAuthentication.Length > 7) && (basicAuthentication.Substring(0, 6).ToLower(CultureInfo.InvariantCulture) == "basic ")) {
                 //
                 // -- Basic authentication
                 string usernamePasswordEncoded = basicAuthentication.Substring(6);
@@ -77,7 +89,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- attempt link authentication
                 var linkToken = SecurityController.decodeToken(core, linkEid);
-                logger.Trace($"{core.logCommonMessage},link authentication, linkEid [" + linkEid + "], linkToken.id [" + linkToken.id + "]");
+                logger.Trace($"{core.logCommonMessage},link authentication, linkToken.id [" + linkToken.id + "]");
                 if (!linkToken.id.Equals(0) && linkToken.expires.CompareTo(core.dateTimeNowMockable) > 0) {
                     //
                     // -- valid link token, attempt login/recognize
@@ -104,7 +116,7 @@ namespace Contensive.Processor.Controllers {
                     }
                 } else {
                     //
-                    logger.Trace($"{core.logCommonMessage},link login unsuccessful, token expired or invalid [" + linkEid + "]");
+                    logger.Trace($"{core.logCommonMessage},link login unsuccessful, token expired or invalid");
                     //
                 }
             }

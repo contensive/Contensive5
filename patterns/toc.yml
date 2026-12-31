@@ -34,3 +34,5 @@
   href: addon-remote-method-pattern.md
 - name: People Tracking Pattern
   href: people-tracking-pattern.md
+- name: IIS Configuration
+  href: iis-configuration.md

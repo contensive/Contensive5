@@ -18,7 +18,9 @@ namespace Contensive.CLI {
         internal static readonly string helpText = ""
             + Environment.NewLine
             + Environment.NewLine + "--configure"
-            + Environment.NewLine + "    setup or review server configuration (Sql, cache, filesystem, etc)";
+            + Environment.NewLine + "    setup or review server configuration (Sql, cache, filesystem, etc)"
+            + Environment.NewLine + "    On a server with IIS, also installs the IIS Application Initialization feature, used to keep new sites loaded."
+            + Environment.NewLine + "    Installing this feature requires elevated permissions (run as administrator).";
 
         //
         // ====================================================================================================
@@ -374,8 +376,45 @@ namespace Contensive.CLI {
                 //
                 // -- save the configuration
                 core.serverConfig.save(core);
+                //
+                // -- iis features used by new sites, after the save so a problem here cannot lose the configuration
+                verifyIisPreloadFeature(core);
             } catch (Exception ex) {
                 Console.WriteLine("Error: [" + ex + "]");
+            }
+        }
+        //
+        // ====================================================================================================
+        /// <summary>
+        /// Install the IIS Application Initialization feature if it is missing. New sites use it to load at startup.
+        /// </summary>
+        /// <param name="core"></param>
+        private static void verifyIisPreloadFeature(Contensive.Processor.Controllers.CoreController core) {
+            if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows)) { return; }
+            Console.WriteLine("\n\nIIS Application Initialization.");
+            try {
+                //
+                // -- reading the iis configuration requires elevated permissions
+                if (!Controllers.GenericController.isElevated()) {
+                    Console.WriteLine("Not checked. This IIS feature keeps new sites loaded so visitors do not wait for a slow first page.");
+                    Console.WriteLine("If this server hosts websites, run cc --configure again from a command prompt opened with 'Run as administrator'.");
+                    return;
+                }
+                if (core.webServer.isPreloadInstalled()) {
+                    Console.WriteLine("Installed.");
+                    return;
+                }
+                Console.WriteLine("This IIS feature keeps new sites loaded so visitors do not wait for a slow first page.");
+                Console.WriteLine("Installing it can take a few minutes, and can briefly restart websites already running on this server.");
+                string reply = GenericController.promptForReply("Install IIS Application Initialization (y/n)?", "y");
+                if (!reply.Trim().Equals("y", StringComparison.OrdinalIgnoreCase)) {
+                    Console.WriteLine("Not installed.");
+                    return;
+                }
+                Console.WriteLine("Installing...");
+                Console.WriteLine(core.webServer.installPreload());
+            } catch (Exception ex) {
+                Console.WriteLine($"The server configuration was saved, but IIS Application Initialization was not verified. This is expected if IIS is not installed. {ex.Message}");
             }
         }
     }

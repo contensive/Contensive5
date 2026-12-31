@@ -2,6 +2,9 @@
 <script runat="server">
     void Page_Load() {
         //
+        // -- keep the content created here for 401, 403, 404, etc. Without this, IIS replaces it with its own error page
+        Response.TrySkipIisCustomErrors = true;
+        //
         // -- DO NOT edit. This file is replaced during upgrade
         //
         Contensive.Processor.Controllers.LogController.logShortLine("Page_Load", Contensive.BaseClasses.CPLogBaseClass.LogLevel.Trace);

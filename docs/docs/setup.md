@@ -25,6 +25,7 @@ This guide walks you through using the Contensive CLI to configure your web serv
    - SQL Server Endpoint (e.g., "(local)")
    - SQL Server userId and password
    - Cache type: (l)ocal or (m)emcached
+   - Install IIS Application Initialization (y/n) — asked only if this IIS feature is missing. New framework sites use it to load at startup. Installing it can briefly restart websites already running on the server
 
 5. Create an application in the Server Group.
 
@@ -42,6 +43,7 @@ This guide walks you through using the Contensive CLI to configure your web serv
    - A SQL Server database
    - Local file storage folders (www, files, private, temp)
    - An IIS site with the appropriate binaries deployed
+   - For `cc -nf`, IIS settings that keep the site loaded: the app pool always runs with no idle timeout, and the home page is requested at startup and after each recycle
 
 6. Verify the Contensive Task Service is running. This service handles scheduled tasks and background processes.
    - Open Windows Services (services.msc)

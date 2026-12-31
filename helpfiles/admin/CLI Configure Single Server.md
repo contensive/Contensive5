@@ -70,3 +70,13 @@ Credential used to access the Sql Server.
 ### Cache Service (beta)
 
 Answer local for non-beta sites. Remote cache expects a Redis server
+
+### IIS Application Initialization
+
+Run the configure command from a command prompt opened with "Run as administrator". If this IIS feature is missing, answer y to install it. Installing it can briefly restart websites already running on the server.
+
+New sites created with cc -nf use this feature to stay loaded, so visitors do not wait for a slow first page after a restart. The command sets the app pool to always run with no idle timeout, enables preload, and has IIS request the home page at startup and after each recycle. Existing sites are not changed. To apply the same settings to an existing site, run this from the CLI folder as administrator:
+
+iisutil verify-preload --name (sitename) --domain (primary domain)
+
+If the site forwards http to https in WebRewrite.config, copy the condition for "IIS Application Initialization" from WebRewrite-Sample.config into that rule. Without it, IIS only requests the redirect and does not load the home page.

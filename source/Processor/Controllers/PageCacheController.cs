@@ -391,6 +391,8 @@ namespace Contensive.Processor.Controllers {
         }
         //
         private static string getCookieTestFragment(CoreController core) {
+            // -- the script carries the visit token, which must not reach the client of a header session
+            if (core.session.isHeaderSession) { return ""; }
             if (!PageCacheEngine.allowCookieTest(core.siteProperties.disableSessionCookies, core.session.visit?.pageVisits ?? 0)) { return ""; }
             string token = SecurityController.encodeToken(core, core.session.visit.id, core.doc.profileStartTime.AddSeconds(30));
             return PageCacheEngine.getCookieTestScript(rnCookieDetect, token);

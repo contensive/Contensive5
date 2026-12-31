@@ -160,7 +160,7 @@ namespace Contensive.Processor.Models.Domain {
         /// <param name="value">See DocPropertyModel for details.</param>
         public void setProperty(string key, DocPropertyModel value) {
             //
-            logger.Trace($"{core.logCommonMessage},docPropertyModel.setProperty, nameValue [" + value.nameValue + "], propertyType [" + (int)value.propertyType + "]");
+            logger.Trace($"{core.logCommonMessage},docPropertyModel.setProperty, nameValue [" + key + "=" + LogRedactionPolicy.getLogValue(key, value.value) + "], propertyType [" + (int)value.propertyType + "]");
             //
             string propKey = encodeDocPropertyKey(key);
             if (!string.IsNullOrEmpty(propKey)) {

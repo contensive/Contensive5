@@ -94,9 +94,11 @@ namespace Contensive.Processor.Controllers {
                         // -- default login is intercepted during default-auth-event, during core-constructor. If this user is authenticagted, skip process
                         return "";
                     }
-                    string requestPassword = core.cpParent.Doc.GetText("password");
+                    // -- process the values the default-auth-event processed (unsanitized username), so a submit it already
+                    //    verified is recognized and not verified, logged and counted again
+                    string requestPassword = core.docProperties.getText("password");
                     bool passwordRequestValid = core.cpParent.Doc.IsProperty("password");
-                    if (LoginWorkflowController.processLogin(core, requestUsername, requestPassword, passwordRequestValid, ref userErrorMessage)) {
+                    if (LoginWorkflowController.processLogin(core, core.docProperties.getText("username"), requestPassword, passwordRequestValid, ref userErrorMessage)) {
                         return "";
                     }
                 }
@@ -166,6 +168,11 @@ namespace Contensive.Processor.Controllers {
                         return getLoginOtpCodeForm(core, otpEmail, "Invalid access code. Please check your code and try again.");
                     }
                     //
+                    // -- an earlier login form on this page already logged this person in with this submit
+                    if (verifyResult.isRepeat && core.session.isAuthenticated && string.Equals(core.session.user.email, otpEmail, StringComparison.OrdinalIgnoreCase)) {
+                        return "";
+                    }
+                    //
                     // -- find user by email
                     int userId = LoginByEmailOtpController.findUserIdByEmail(core.cpParent, otpEmail);
                     if (userId == 0) {
@@ -197,8 +204,7 @@ namespace Contensive.Processor.Controllers {
                     if (string.IsNullOrWhiteSpace(otpEmail)) {
                         return getLoginOtpEmailForm(core, "");
                     }
-                    LoginByEmailOtpController.invalidateOtp(core.cpParent, otpEmail);
-                    var otpResult = LoginByEmailOtpController.createAndSendOtp(core.cpParent, otpEmail);
+                    var otpResult = LoginByEmailOtpController.resendOtp(core.cpParent, otpEmail);
                     if (otpResult.rateLimited) {
                         return getLoginOtpCodeForm(core, otpEmail, "Too many code requests. Please wait before requesting another code.");
                     }

@@ -32,7 +32,8 @@ namespace Contensive.CLI {
             + Environment.NewLine + "    Create a new .NET Framework ASPX application (website) on this server."
             + Environment.NewLine + "    Requires DefaultAspxSite.zip in the program files folder."
             + Environment.NewLine + "    If appName is omitted this command acts as a wizard and prompts for all options."
-            + Environment.NewLine + "    If primary domain name is omitted, the domain www.appname.com will be used.";
+            + Environment.NewLine + "    If primary domain name is omitted, the domain www.appname.com will be used."
+            + Environment.NewLine + "    The IIS site is set to stay loaded and to load its home page after each restart.";
         //
         // ====================================================================================================
         /// <summary>
@@ -41,6 +42,8 @@ namespace Contensive.CLI {
         /// <param name="appName"></param>
         /// <param name="domainName"></param>
         public static async System.Threading.Tasks.Task executeAsync(string appName, string domainName) {
+            // -- true while the new site's folders are open to everyone
+            bool foldersAreOpen = false;
             try {
                 const string iisDefaultDoc = "default.aspx";
                 //
@@ -243,6 +246,7 @@ namespace Contensive.CLI {
                     //
                     // -- configure local folders
                     logger.Info($"{cp.core.logCommonMessage},Create local folders.");
+                    foldersAreOpen = true;
                     NewAppCmd.setupDirectory(appConfig.localWwwPath);
                     NewAppCmd.setupDirectory(appConfig.localFilesPath);
                     NewAppCmd.setupDirectory(appConfig.localPrivatePath);
@@ -391,6 +395,20 @@ namespace Contensive.CLI {
                     //
                     // -- display any installation errors that occurred during upgrade
                     UpgradeCmd.displayInstallationErrors(installationErrors);
+                    //
+                    // -- limit the site folders to this site. After the site is created, because it needs the app pool account
+                    logger.Info($"{cp.core.logCommonMessage},Limit folder access.");
+                    foldersAreOpen = false;
+                    FolderAccessCmd.limitNewSite(cp);
+                    //
+                    // -- keep the site loaded. Last, because this starts the site
+                    try {
+                        logger.Info($"{cp.core.logCommonMessage},Verify iis preload.");
+                        cp.core.webServer.verifyPreload(appName, domainName);
+                    } catch (Exception ex) {
+                        Console.WriteLine($"\nThe site was created, but IIS preload is not complete, so the first page after a restart will be slow. {ex.Message}");
+                        Console.WriteLine($"If the IIS Application Initialization feature is missing, install it by running cc --configure as administrator. Then run: \"{Path.Combine(currentPath, "iisutil.exe")}\" verify-preload --name {appName} --domain {domainName}");
+                    }
                     if (defaultAspxSiteInstalled) {
                         logger.Info($"{cp.core.logCommonMessage},A default website was imported into an IIS website with this application name.");
                     } else {
@@ -400,6 +418,9 @@ namespace Contensive.CLI {
                 //
             } catch (Exception ex) {
                 Console.WriteLine($"Error: [{ex}]");
+            } finally {
+                // -- the command stopped early
+                if (foldersAreOpen) { FolderAccessCmd.limitUnfinishedSite(appName); }
             }
         }
         //

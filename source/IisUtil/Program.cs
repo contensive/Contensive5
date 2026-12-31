@@ -55,6 +55,18 @@ namespace Contensive.IisUtil {
                         return CmdIsValidBinding(args);
                     case "verify-cdn-vdir":
                         return CmdVerifyCdnVdir(args);
+                    case "verify-preload":
+                        return CmdVerifyPreload(args);
+                    case "audit-site":
+                        return CmdAuditSite(args);
+                    case "apppool-account":
+                        return CmdAppPoolAccount(args);
+                    case "list-folders":
+                        return CmdListFolders();
+                    case "is-preload-installed":
+                        return CmdIsPreloadInstalled();
+                    case "install-preload":
+                        return CmdInstallPreload();
                     case "sync-ip-blocks":
                         return CmdSyncIpBlocks(args);
                     default:
@@ -84,6 +96,12 @@ namespace Contensive.IisUtil {
             Console.WriteLine("  verify-binding --name <appName> --domain <domain>");
             Console.WriteLine("  is-valid-binding --name <appName> --domain <domain>");
             Console.WriteLine("  verify-cdn-vdir --name <appName> --cdn-prefix <prefix> --physical-path <path>");
+            Console.WriteLine("  verify-preload --name <appName> --domain <domain>");
+            Console.WriteLine("  audit-site --name <appName> --path <appPath> [--files-url <url> --files-path <path>] [--framework]");
+            Console.WriteLine("  apppool-account --name <appName>");
+            Console.WriteLine("  list-folders");
+            Console.WriteLine("  is-preload-installed");
+            Console.WriteLine("  install-preload");
             Console.WriteLine("  sync-ip-blocks --name <siteName> --ip <addr> [--ip <addr> ...]");
         }
         //
@@ -127,8 +145,15 @@ namespace Contensive.IisUtil {
         /// Run appcmd.exe with the given arguments. Returns (exitCode, stdout, stderr).
         /// </summary>
         static (int exitCode, string stdout, string stderr) RunAppCmd(string arguments) {
+            return RunProcess(AppCmdPath, arguments);
+        }
+        //
+        /// <summary>
+        /// Run a program with the given arguments. Returns (exitCode, stdout, stderr).
+        /// </summary>
+        static (int exitCode, string stdout, string stderr) RunProcess(string fileName, string arguments) {
             using var process = new Process();
-            process.StartInfo.FileName = AppCmdPath;
+            process.StartInfo.FileName = fileName;
             process.StartInfo.Arguments = arguments;
             process.StartInfo.UseShellExecute = false;
             process.StartInfo.CreateNoWindow = true;
@@ -381,6 +406,155 @@ namespace Contensive.IisUtil {
                 }
             }
             Console.WriteLine($"Verified CDN virtual directory [{cdnPrefix}] on site [{appName}]");
+            return 0;
+        }
+        //
+        // ====================================================================================================
+        // verify-preload --name <appName> --domain <domain>
+        // Keep the site loaded so visitors do not wait for a cold start. Safe to repeat.
+        // ====================================================================================================
+        //
+        static int CmdVerifyPreload(string[] args) {
+            string appName = GetArg(args, "--name");
+            string domain = GetArg(args, "--domain");
+            if (string.IsNullOrEmpty(appName) || string.IsNullOrEmpty(domain)) {
+                Console.Error.WriteLine("verify-preload requires --name, --domain");
+                return 1;
+            }
+            if (!AppPoolExists(appName)) {
+                Console.Error.WriteLine($"App pool [{appName}] not found");
+                return 2;
+            }
+            if (!SiteExists(appName)) {
+                Console.Error.WriteLine($"Site [{appName}] not found");
+                return 2;
+            }
+            // these two do not need the Application Initialization feature
+            RunAppCmdOrThrow(PreloadSettings.getAppPoolArguments(appName));
+            RunAppCmdOrThrow(PreloadSettings.getAppArguments(appName));
+            if (!IsPreloadInstalled()) {
+                Console.Error.WriteLine("The app pool is set to always run, but the IIS Application Initialization feature is not installed, so the home page is not loaded at startup.");
+                return 2;
+            }
+            string currentSection = RunAppCmdOrThrow(PreloadSettings.getListSectionArguments(appName));
+            RunAppCmdOrThrow(PreloadSettings.getSectionArguments(appName, domain, currentSection));
+            Console.WriteLine($"Verified preload of [{domain}] on site [{appName}]");
+            return 0;
+        }
+        //
+        // ====================================================================================================
+        // audit-site --name <appName> --path <appPath> [--files-url <url> --files-path <path>] [--framework]
+        // Read only. Writes one line per problem, starting with error| or warning|. Exit code 0 even if there are problems.
+        // ====================================================================================================
+        //
+        static int CmdAuditSite(string[] args) {
+            string appName = GetArg(args, "--name");
+            string path = GetArg(args, "--path");
+            if (string.IsNullOrEmpty(appName) || string.IsNullOrEmpty(path)) {
+                Console.Error.WriteLine("audit-site requires --name, --path");
+                return 1;
+            }
+            // fail if the iis configuration cannot be read at all, so it is not reported as a missing site
+            RunAppCmdOrThrow("list config -section:system.webServer/globalModules");
+            string siteXml = ReadAppCmdXml($"list site /name:\"{appName}\" /xml /config:*");
+            var input = new SiteAuditInput {
+                siteName = appName,
+                isFramework = HasFlag(args, "--framework"),
+                appPath = path,
+                filesUrl = GetArg(args, "--files-url") ?? "",
+                filesPath = GetArg(args, "--files-path") ?? "",
+                appPoolXml = ReadAppCmdXml($"list apppool /name:\"{SiteAudit.getRootAppPool(siteXml, appName)}\" /xml /config:*"),
+                siteXml = siteXml,
+                preloadXml = ReadAppCmdXml($"{PreloadSettings.getListSectionArguments(appName)} /xml"),
+                dynamicIpXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/security/dynamicIpSecurity /xml"),
+                directoryBrowseXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/directoryBrowse /xml"),
+                rewriteXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/rewrite/rules /xml"),
+                compilationXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/compilation /xml"),
+                customErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.web/customErrors /xml"),
+                httpErrorsXml = ReadAppCmdXml($"list config \"{appName}\" -section:system.webServer/httpErrors /xml")
+            };
+            foreach (string line in SiteAudit.audit(input)) {
+                Console.WriteLine(line);
+            }
+            return 0;
+        }
+        //
+        /// <summary>
+        /// Return the output of a read command, or empty if it fails. SiteAudit reports what is missing.
+        /// The command must include /xml. Without it, appcmd does not encode special characters like ampersands, and the output is not valid xml.
+        /// </summary>
+        static string ReadAppCmdXml(string arguments) {
+            var (exitCode, stdout, _) = RunAppCmd(arguments);
+            return exitCode == 0 ? stdout : "";
+        }
+        //
+        // ====================================================================================================
+        // apppool-account --name <appName>
+        // Read only. Writes the Windows account the site runs as.
+        // ====================================================================================================
+        //
+        static int CmdAppPoolAccount(string[] args) {
+            string appName = GetArg(args, "--name");
+            if (string.IsNullOrEmpty(appName)) {
+                Console.Error.WriteLine("apppool-account requires --name");
+                return 1;
+            }
+            string poolName = RunAppCmdOrThrow($"list app /app.name:\"{appName}/\" /text:applicationPool");
+            string identityType = RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.identityType");
+            string userName = identityType.Equals("SpecificUser", StringComparison.OrdinalIgnoreCase)
+                ? RunAppCmdOrThrow($"list apppool /name:\"{poolName}\" /text:processModel.userName")
+                : "";
+            Console.WriteLine(IisFolders.getAccount(poolName, identityType, userName));
+            return 0;
+        }
+        //
+        // ====================================================================================================
+        // list-folders
+        // Read only. Writes one line per folder used by any IIS site, site|account|path
+        // ====================================================================================================
+        //
+        static int CmdListFolders() {
+            List<string> folders = IisFolders.list(RunAppCmdOrThrow("list vdir /xml"), RunAppCmdOrThrow("list app /xml"), RunAppCmdOrThrow("list apppool /xml /config:*"));
+            foreach (string line in folders) { Console.WriteLine(line); }
+            return 0;
+        }
+        //
+        // ====================================================================================================
+        // is-preload-installed
+        // Returns exit code 0 if the IIS Application Initialization feature is installed, 3 if not
+        // ====================================================================================================
+        //
+        static int CmdIsPreloadInstalled() {
+            bool installed = IsPreloadInstalled();
+            Console.WriteLine(installed ? "installed" : "not installed");
+            return installed ? 0 : 3;
+        }
+        //
+        static bool IsPreloadInstalled() {
+            string modules = RunAppCmdOrThrow("list config -section:system.webServer/globalModules");
+            return modules.IndexOf(PreloadSettings.globalModuleName, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        //
+        // ====================================================================================================
+        // install-preload
+        // Install the IIS Application Initialization feature. Requires admin. IIS may restart its worker processes.
+        // ====================================================================================================
+        //
+        static int CmdInstallPreload() {
+            if (IsPreloadInstalled()) {
+                Console.WriteLine("The IIS Application Initialization feature is already installed");
+                return 0;
+            }
+            string dismPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "dism.exe");
+            var (exitCode, stdout, stderr) = RunProcess(dismPath, PreloadSettings.getInstallFeatureArguments());
+            // 3010 = success, a restart of Windows is required to finish
+            if (exitCode != 0 && exitCode != 3010) {
+                string message = !string.IsNullOrEmpty(stderr) ? stderr : stdout;
+                throw new InvalidOperationException($"dism exited with code {exitCode}: {message}");
+            }
+            Console.WriteLine(exitCode == 3010
+                ? "Installed the IIS Application Initialization feature. Restart Windows to finish."
+                : "Installed the IIS Application Initialization feature");
             return 0;
         }
         //

@@ -51,7 +51,7 @@ namespace Contensive.Processor.Controllers {
                     result.expires = GenericController.getDate(parts[1]);
                 }
             } catch (Exception ex) {
-                logger.Error($"{core.logCommonMessage}", ex, "DecodeToken failure. Returning blank result for token [" + token + "]");
+                logger.Error($"{core.logCommonMessage}", ex, "DecodeToken failure. Returning blank result");
             }
             return result;
         }

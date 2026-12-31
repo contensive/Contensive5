@@ -23,7 +23,7 @@ namespace Contensive.CLI {
         internal static readonly string helpText = ""
             + Environment.NewLine
             + Environment.NewLine + "--serverdiagnostic"
-            + Environment.NewLine + "    Run server diagnostics for all applications (drive space, log files, alarms, Windows updates, domain bindings)"
+            + Environment.NewLine + "    Run server diagnostics for all applications (drive space, log files, alarms, Windows updates, domain bindings, TLS, IIS configuration)"
             + Environment.NewLine + "    Requires elevated permissions (run as administrator)"
             + "";
         //
@@ -166,13 +166,34 @@ namespace Contensive.CLI {
                             log(logWriter, $"  ERROR in TLS check: {ex.Message}");
                         }
                         //
+                        // -- check this site's IIS configuration
+                        try {
+                            core.webServer.auditSite(out List<string> iisErrors, out List<string> iisWarnings);
+                            status.iisValid = iisErrors.Count == 0;
+                            status.iisErrorMessage = string.Join("; ", iisErrors);
+                            status.iisWarnings = iisWarnings;
+                        } catch (Exception ex) {
+                            status.iisValid = false;
+                            status.iisErrorMessage = $"Failed to check IIS configuration: {ex.Message}";
+                            log(logWriter, $"  ERROR in IIS check: {ex.Message}");
+                        }
+                        //
+                        // -- check the permissions of this site's folders, reported with the IIS warnings
+                        try {
+                            status.iisWarnings.AddRange(FolderAccessCmd.audit(cp, false));
+                        } catch (Exception ex) {
+                            status.iisWarnings.Add($"Failed to check folder access: {ex.Message}");
+                            log(logWriter, $"  ERROR in folder access check: {ex.Message}");
+                        }
+                        //
                         // -- set overall status
                         status.allChecksSuccessful = status.windowsUpdateCheckSuccessful
                             && status.domainBindingsValid
                             && status.driveSpaceValid
                             && status.logFilesValid
                             && status.alarmsValid
-                            && status.tlsValid;
+                            && status.tlsValid
+                            && status.iisValid;
                         //
                         // -- save to site property (even partial results are useful)
                         try {
@@ -206,7 +227,13 @@ namespace Contensive.CLI {
                             if (!status.tlsValid) {
                                 log(logWriter, $"    - TLS: {status.tlsErrorMessage}");
                             }
+                            if (!status.iisValid) {
+                                log(logWriter, $"    - IIS: {status.iisErrorMessage}");
+                            }
                             errorCount++;
+                        }
+                        foreach (string iisWarning in status.iisWarnings) {
+                            log(logWriter, $"    - IIS warning: {iisWarning}");
                         }
                     } catch (Exception ex) {
                         log(logWriter, $"  ERROR processing app [{app.name}]: {ex.Message}");

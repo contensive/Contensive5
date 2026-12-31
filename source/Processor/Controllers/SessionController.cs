@@ -56,6 +56,35 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// true if the request had no session cookies and was identified by its Authorization header. The visit can
+        /// be reused by the user's later header requests, so its cookies are not sent (see HeaderSessionPolicy).
+        /// </summary>
+        internal bool isHeaderSession { get; private set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// the Authorization header credential processed while this session was initialized, or null
+        /// </summary>
+        internal HeaderLoginResult headerLogin { get; private set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The username/password logins processed in this request
+        /// </summary>
+        internal FormLoginHistory formLogins { get; } = new FormLoginHistory();
+        //
+        /// <summary>
+        /// the emailed one-time codes already verified in this request
+        /// </summary>
+        internal OtpVerifyHistory<LoginByEmailOtpController.VerifyOtpResult> otpVerifications { get; } = new OtpVerifyHistory<LoginByEmailOtpController.VerifyOtpResult>();
+        //
+        /// <summary>
+        /// the emailed one-time codes already sent in this request
+        /// </summary>
+        internal OtpSendHistory<LoginByEmailOtpController.CreateOtpResult> otpSends { get; } = new OtpSendHistory<LoginByEmailOtpController.CreateOtpResult>();
+        //
+        //====================================================================================================
+        /// <summary>
         /// nlog class instance
         /// </summary>
         private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
@@ -211,7 +240,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 string visitCookie = getVisitCookie();
                 SecurityController.TokenData visitToken = (string.IsNullOrEmpty(visitCookie)) ? new SecurityController.TokenData() : SecurityController.decodeToken(core, visitCookie);
-                logger.Trace($"{core.logCommonMessage},visitCookie [" + visitCookie + "], visitCookie.id [" + visitToken.id + "]");
+                logger.Trace($"{core.logCommonMessage},visitCookie.id [" + visitToken.id + "]");
                 if (!visitToken.id.Equals(0)) {
                     VisitModel visitTest = DbBaseModel.create<VisitModel>(core.cpParent, visitToken.id);
                     if (visitTest is not null) {
@@ -226,7 +255,7 @@ namespace Contensive.Processor.Controllers {
                 //
                 string visitorCookie = getVisitorCookie();
                 var visitorToken = (string.IsNullOrEmpty(visitorCookie)) ? new SecurityController.TokenData() : SecurityController.decodeToken(core, visitorCookie);
-                logger.Trace($"{core.logCommonMessage},visitorCookie [" + visitorCookie + "], visitorCookie.id [" + visitorToken.id + "]");
+                logger.Trace($"{core.logCommonMessage},visitorCookie.id [" + visitorToken.id + "]");
                 if (!visitorToken.id.Equals(0)) {
                     VisitorModel visitorTest = DbBaseModel.create<VisitorModel>(core.cpParent, visitorToken.id);
                     if (!(visitorTest is null)) {
@@ -247,6 +276,8 @@ namespace Contensive.Processor.Controllers {
                 //
                 PersonModel earlyResolvedUser = null;
                 bool earlyBearerAuth = false;
+                bool earlyBasicAuth = false;
+                string earlyAuthorization = "";
                 string fingerprintHash = "";
                 bool fingerprintingEnabled = false;
                 bool fingerprintReused = false;
@@ -254,29 +285,48 @@ namespace Contensive.Processor.Controllers {
                 if ((visitor == null || visitor.id == 0) && (visit == null || visit.id == 0)) {
                     if (core.webServer?.requestHeaders != null
                         && core.webServer.requestHeaders.TryGetValue("Authorization", out string earlyAuthHeader)
-                        && !string.IsNullOrWhiteSpace(earlyAuthHeader)
-                        && earlyAuthHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
-                        earlyResolvedUser = BearerTokenAuthController.tryResolveUserByBearerToken(core, earlyAuthHeader);
-                        if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
-                            earlyBearerAuth = true;
-                            //
-                            // -- reuse the user's most recent visitor
-                            var visitorList = DbBaseModel.createList<VisitorModel>(core.cpParent, $"(memberId={earlyResolvedUser.id})", "id desc", 1);
-                            if (visitorList.Count > 0) {
-                                visitor = visitorList[0];
+                        && !string.IsNullOrWhiteSpace(earlyAuthHeader)) {
+                        earlyAuthorization = earlyAuthHeader;
+                        if (earlyAuthHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
+                            earlyResolvedUser = BearerTokenAuthController.tryResolveUserByBearerToken(core, earlyAuthHeader);
+                            if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
+                                earlyBearerAuth = true;
                             }
+                        } else if (earlyAuthHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) {
                             //
-                            // -- reuse the user's most recent visit if within 1 hour
+                            // -- Basic authentication: validate credentials without modifying session state.
+                            //    Like bearer tokens, resolve the user early so the fingerprint block is skipped
+                            //    and authenticateById succeeds after visit/visitor are created.
+                            earlyResolvedUser = AuthController.tryResolveUserByBasicAuth(core, earlyAuthHeader);
+                            if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
+                                earlyBasicAuth = true;
+                            }
+                        }
+                        //
+                        // -- if early auth resolved a user, reuse their recent header visit and its visitor. Never a
+                        //    visit or visitor a browser holds (see HeaderSessionPolicy)
+                        if (earlyResolvedUser != null && earlyResolvedUser.id > 0) {
+                            isHeaderSession = true;
                             string oneHourAgo = DbController.encodeSQLDate(core.doc.profileStartTime.AddHours(-1));
-                            var visitList = DbBaseModel.createList<VisitModel>(core.cpParent, $"(memberId={earlyResolvedUser.id})and(lastVisitTime>{oneHourAgo})", "id desc", 1);
+                            var visitList = DbBaseModel.createList<VisitModel>(core.cpParent, HeaderSessionPolicy.getReusableVisitCriteria(earlyResolvedUser.id, oneHourAgo), "id desc", 1);
                             if (visitList.Count > 0) {
+                                //
+                                // -- the visit's visitor is loaded below
                                 visit = visitList[0];
                                 trackVisits = true;
+                            } else {
+                                //
+                                // -- no current visit, keep the visitor of the user's last header visit
+                                using var dtVisitor = core.db.executeQuery(HeaderSessionPolicy.lastHeaderVisitorSql, new Dictionary<string, object> { { "@memberId", earlyResolvedUser.id }, { "@name", HeaderSessionPolicy.headerVisitName } });
+                                int lastVisitorId = (dtVisitor?.Rows.Count > 0) ? GenericController.getInteger(dtVisitor.Rows[0]["visitorId"]) : 0;
+                                if (lastVisitorId > 0) {
+                                    visitor = DbBaseModel.create<VisitorModel>(core.cpParent, lastVisitorId) ?? visitor;
+                                }
                             }
                         }
                     }
                     //
-                    // -- If no bearer token found, try bot/spider fingerprinting for cookie-less requests.
+                    // -- If no bearer/basic token resolved a user, try bot/spider fingerprinting for cookie-less requests.
                     //    This groups bot hits from the same IP+UserAgent into a single visitor/visit,
                     //    preventing database pollution from crawlers and background processes.
                     //    Only bot visitors that never returned a cookie are matched, and a match is reused only if
@@ -371,7 +421,7 @@ namespace Contensive.Processor.Controllers {
                                 visitor = testVisitor;
                                 visit.visitorId = visitor.id;
                                 resultSessionContect_visitor_changes = true;
-                                if (SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused)) {
+                                if (HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused, isHeaderSession: isHeaderSession)) {
                                     setVisitorCookie(core, this);
                                 }
                             }
@@ -466,13 +516,16 @@ namespace Contensive.Processor.Controllers {
                             //
                         }
                         //
+                        // -- mark visits that header requests may reuse
+                        visit.name = HeaderSessionPolicy.getNewVisitName(isHeaderSession, visit.name);
+                        //
                         // -- if recaptcha-v3 detected a bot, flag as bot (only sets true, never clears)
                         if (core.siteProperties.getBoolean("recaptchav3 is bot", false)) {
                             visit.bot = true;
                         }
                         //
                         // -- new visit, update the persistant visitor cookie (never for a fingerprint-reused visitor)
-                        if (SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused)) {
+                        if (HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused, isHeaderSession: isHeaderSession)) {
                             setVisitorCookie(core, this);
                         }
                         //
@@ -490,10 +543,13 @@ namespace Contensive.Processor.Controllers {
                     visit.visitorNew = visitorNew;
                     visit.visitorId = visitor.id;
                     //
-                    // -- if bearer token was resolved early, authenticate now that visit/visitor exist
+                    // -- if bearer or basic credentials were resolved early, authenticate now that visit/visitor exist
                     //
-                    if (earlyBearerAuth && earlyResolvedUser != null) {
-                        AuthController.authenticateById(core, this, earlyResolvedUser.id, "bearer");
+                    if (earlyResolvedUser != null && (earlyBearerAuth || earlyBasicAuth)) {
+                        string loginMethod = earlyBearerAuth ? "bearer" : "password";
+                        if (AuthController.authenticateById(core, this, earlyResolvedUser.id, loginMethod)) {
+                            headerLogin = new HeaderLoginResult(earlyAuthorization, earlyResolvedUser.id, "");
+                        }
                         user = this.user;
                     }
                     //
@@ -506,25 +562,16 @@ namespace Contensive.Processor.Controllers {
                             if (authorizationHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) {
                                 //
                                 // -- bearer token authentication
-                                BearerTokenAuthController.tryAuthenticateByBearerToken(core, this, authorizationHeader, out _);
+                                BearerTokenAuthController.tryAuthenticateByBearerToken(core, this, authorizationHeader, out int bearerUserId);
+                                headerLogin = new HeaderLoginResult(authorizationHeader, bearerUserId, "");
                                 user = this.user;
-                            } else if (authorizationHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) {
+                            } else if (HeaderSessionPolicy.tryParseBasicCredential(authorizationHeader, out string basicUsername, out string basicPassword)) {
                                 //
-                                // -- basic authentication: decode base64 "username:password"
-                                try {
-                                    string encoded = authorizationHeader.Substring(6).Trim();
-                                    string decoded = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
-                                    int colonPos = decoded.IndexOf(':');
-                                    if (colonPos > 0) {
-                                        string basicUsername = decoded.Substring(0, colonPos);
-                                        string basicPassword = decoded.Substring(colonPos + 1);
-                                        string userErrorMessage = "";
-                                        AuthController.tryAuthenticate(core, this, basicUsername, basicPassword, false, ref userErrorMessage);
-                                        user = this.user;
-                                    }
-                                } catch (FormatException) {
-                                    // -- malformed base64, ignore and fall through to guest
-                                }
+                                // -- basic authentication. malformed headers are ignored and fall through to guest
+                                string userErrorMessage = "";
+                                bool basicSuccess = AuthController.tryAuthenticate(core, this, basicUsername, basicPassword, false, ref userErrorMessage);
+                                headerLogin = new HeaderLoginResult(authorizationHeader, basicSuccess ? this.user.id : 0, userErrorMessage);
+                                user = this.user;
                             }
                         }
                         //
@@ -650,7 +697,7 @@ namespace Contensive.Processor.Controllers {
                 }
                 //
                 // -- Write Visit Cookie and exit (never for a fingerprint-reused visit)
-                if (SessionFingerprintPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused)) {
+                if (HeaderSessionPolicy.shouldSendSessionCookies(fingerprintReused: fingerprintReused, isHeaderSession: isHeaderSession)) {
                     setVisitCookie(core, this);
                 }
                 return;
@@ -658,6 +705,53 @@ namespace Contensive.Processor.Controllers {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
             }
+        }
+        //====================================================================================================
+        /// <summary>
+        /// For an explicit login (/authenticate) on a cookie-less header request: the client expects a session
+        /// cookie. Give it a new visit and visitor of its own, which header requests will not reuse. Call before
+        /// changing who the session is, so the header visit is not changed. The cookies are not sent until
+        /// sendClientSessionCookies. Does nothing for other sessions.
+        /// </summary>
+        internal void startClientSession() {
+            if (!isHeaderSession) { return; }
+            VisitorModel clientVisitor = DbBaseModel.addEmpty<VisitorModel>(core.cpParent);
+            clientVisitor.memberId = user.id;
+            clientVisitor.save(core.cpParent);
+            VisitModel clientVisit = DbBaseModel.addEmpty<VisitModel>(core.cpParent);
+            clientVisit.name = HeaderSessionPolicy.defaultVisitName;
+            clientVisit.memberId = user.id;
+            clientVisit.visitorId = clientVisitor.id;
+            clientVisit.visitorNew = true;
+            clientVisit.visitAuthenticated = visit.visitAuthenticated;
+            clientVisit.startTime = core.doc.profileStartTime;
+            clientVisit.lastVisitTime = core.doc.profileStartTime;
+            clientVisit.pageVisits = 1;
+            clientVisit.bot = visit.bot;
+            clientVisit.browser = visit.browser;
+            clientVisit.mobile = visit.mobile;
+            clientVisit.remote_addr = visit.remote_addr;
+            clientVisit.http_referer = visit.http_referer;
+            clientVisit.refererPathPage = visit.refererPathPage;
+            clientVisit.excludeFromAnalytics = visit.excludeFromAnalytics;
+            clientVisit.save(core.cpParent);
+            visit = clientVisit;
+            visitor = clientVisitor;
+            isHeaderSession = false;
+            isClientSessionCookiePending = true;
+        }
+        private bool isClientSessionCookiePending;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// After a successful explicit login, send the cookies of the session made by startClientSession.
+        /// Does nothing if there is none.
+        /// </summary>
+        internal void sendClientSessionCookies() {
+            if (!isClientSessionCookiePending) { return; }
+            isClientSessionCookiePending = false;
+            setVisitorCookie(core, this);
+            setVisitCookie(core, this);
         }
         //
         /// <summary>
@@ -781,7 +875,7 @@ namespace Contensive.Processor.Controllers {
             if (sessionContext.visit.id.Equals(0)) { return; }
             DateTime expirationDate = getDate(sessionContext.visit.startTime).AddMinutes(60);
             string cookieValue = SecurityController.encodeToken(core, sessionContext.visit.id, expirationDate);
-            logger.Trace($"{core.logCommonMessage},set visit cookie, visitId [" + sessionContext.visit.id + "], expirationDate [" + expirationDate.ToString() + "], cookieValue [" + cookieValue + "]");
+            logger.Trace($"{core.logCommonMessage},set visit cookie, visitId [" + sessionContext.visit.id + "], expirationDate [" + expirationDate.ToString() + "]");
             core.webServer.addResponseCookie(sessionContext.cookiePrefix + Constants.cookieNameVisit, cookieValue);
         }
         //
@@ -799,7 +893,7 @@ namespace Contensive.Processor.Controllers {
             if (sessionContext.visitor.id.Equals(0)) { return; }
             DateTime expirationDate = getDate(sessionContext.visit.startTime).AddYears(1);
             string cookieValue = SecurityController.encodeToken(core, sessionContext.visitor.id, expirationDate);
-            logger.Trace($"{core.logCommonMessage},set visitor cookie, visitorId [" + sessionContext.visitor.id + "], expirationDate [" + expirationDate.ToString() + "], cookieValue [" + cookieValue + "]");
+            logger.Trace($"{core.logCommonMessage},set visitor cookie, visitorId [" + sessionContext.visitor.id + "], expirationDate [" + expirationDate.ToString() + "]");
             core.webServer.addResponseCookie(sessionContext.cookiePrefix + cookieNameVisitor, cookieValue, expirationDate);
         }
         //

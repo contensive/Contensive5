@@ -280,12 +280,20 @@ namespace Contensive.Processor.Controllers {
         //
         // ====================================================================================================
         /// <summary>
-        /// Legacy property - user's IP
+        /// The client's IP address. Uses REMOTE_ADDR by default (the TCP connection IP, which cannot be spoofed).
+        /// When AbuseDetect_TrustForwardedFor is true (site is behind a reverse proxy or CDN),
+        /// uses the first IP from X-Forwarded-For instead.
         /// </summary>
         public string requestRemoteIP {
             get {
                 if (httpContext?.Request?.ServerVariables == null) { return string.Empty; }
-                if (httpContext.Request.ServerVariables.ContainsKey("HTTP_X_FORWARDED_FOR")) { return httpContext.Request.ServerVariables["HTTP_X_FORWARDED_FOR"]; }
+                if (core.siteProperties.getBoolean("AbuseDetect_TrustForwardedFor", false)
+                    && httpContext.Request.ServerVariables.ContainsKey("HTTP_X_FORWARDED_FOR")) {
+                    string forwardedFor = httpContext.Request.ServerVariables["HTTP_X_FORWARDED_FOR"];
+                    if (!string.IsNullOrEmpty(forwardedFor)) {
+                        return forwardedFor.Split(',')[0].Trim();
+                    }
+                }
                 if (httpContext.Request.ServerVariables.ContainsKey("REMOTE_ADDR")) { return httpContext.Request.ServerVariables["REMOTE_ADDR"]; }
                 return "";
             }
@@ -512,7 +520,7 @@ namespace Contensive.Processor.Controllers {
             //
             if (!requestCookies.ContainsKey(cookieName)) { return ""; }
             //
-            LogController.log(core, "WebServerController.requestCookie, ContainsKey true, value [" + requestCookies[cookieName].value + "]", BaseClasses.CPLogBaseClass.LogLevel.Trace);
+            LogController.log(core, "WebServerController.requestCookie, ContainsKey true", BaseClasses.CPLogBaseClass.LogLevel.Trace);
             //
             return requestCookies[cookieName].value;
         }
@@ -579,7 +587,7 @@ namespace Contensive.Processor.Controllers {
         public void addResponseCookie(string name, string value, DateTime dateExpires, string domain, string path, bool secure) {
             try {
                 //
-                LogController.log(core, "addResponseCookie enter, cookie name [" + name + "],  value [" + value + "]", BaseClasses.CPLogBaseClass.LogLevel.Debug);
+                LogController.log(core, "addResponseCookie enter, cookie name [" + name + "]", BaseClasses.CPLogBaseClass.LogLevel.Debug);
                 //
                 if ((httpContext == null) || (httpContext.Response == null) || (httpContext.Response.cookies == null)) {
                     if (httpContext == null) {
@@ -1180,6 +1188,102 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
+        /// Keep a site loaded so visitors do not wait for a cold start. The app pool always runs with no idle timeout,
+        /// and IIS requests the home page when the application starts and after each recycle.
+        /// Call after the site is built, because it starts the site.
+        /// Not part of verifySite, so existing sites are not changed.
+        /// Throws if the IIS Application Initialization feature is not installed.
+        /// </summary>
+        /// <param name="appName"></param>
+        /// <param name="domainName">The domain used for the home page request. It must have a binding on the site.</param>
+        public void verifyPreload(string appName, string domainName) {
+            try {
+                runIisUtil($"verify-preload --name \"{appName}\" --domain \"{domainName}\"");
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage},verifyPreload");
+                throw;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return true if the IIS Application Initialization feature (Web-AppInit) is installed. verifyPreload requires it.
+        /// Throws if IIS is not installed.
+        /// </summary>
+        public bool isPreloadInstalled() {
+            var (exitCode, _, stderr) = startIisUtil("is-preload-installed");
+            if (exitCode == 0) { return true; }
+            if (exitCode == 3) { return false; }
+            throw new GenericException($"iisutil exited with code {exitCode}: {stderr}");
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Compare this application's IIS site to the expected configuration in patterns/iis-configuration.md.
+        /// Read only. Requires admin privileges, so it cannot run in the website process.
+        /// </summary>
+        /// <param name="errors">problems that stop the site, or are likely to</param>
+        /// <param name="warnings">settings that are not as expected</param>
+        public void auditSite(out List<string> errors, out List<string> warnings) {
+            const string errorPrefix = "error|";
+            const string warningPrefix = "warning|";
+            errors = new List<string>();
+            warnings = new List<string>();
+            if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows)) { return; }
+            string appPath = core.appConfig.effectiveAppPath;
+            // -- detect framework vs core the same way the build does
+            string arguments = $"audit-site --name \"{core.appConfig.name}\" --path \"{appPath.TrimEnd('\\')}\"";
+            if (System.IO.File.Exists(System.IO.Path.Combine(appPath, "default.aspx"))) { arguments += " --framework"; }
+            string filesUrl = core.appConfig.cdnFileUrl;
+            if (!string.IsNullOrEmpty(filesUrl) && filesUrl.IndexOf("://", StringComparison.InvariantCulture) < 0) {
+                arguments += $" --files-url \"{filesUrl}\" --files-path \"{core.appConfig.localFilesPath.TrimEnd('\\')}\"";
+            }
+            var (exitCode, stdout, stderr) = startIisUtil(arguments);
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            foreach (string line in stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+                if (line.StartsWith(errorPrefix, StringComparison.Ordinal)) { errors.Add(line.Substring(errorPrefix.Length)); }
+                if (line.StartsWith(warningPrefix, StringComparison.Ordinal)) { warnings.Add(line.Substring(warningPrefix.Length)); }
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return the Windows account the site runs as, like IIS AppPool\appName. Requires admin privileges.
+        /// </summary>
+        public string getAppPoolAccount(string appName) {
+            var (exitCode, stdout, stderr) = startIisUtil($"apppool-account --name \"{appName}\"");
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            return stdout;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Return the folders used by every IIS site on this server, and the Windows account that uses each. Requires admin privileges.
+        /// </summary>
+        public List<(string siteName, string account, string path)> getIisFolders() {
+            var (exitCode, stdout, stderr) = startIisUtil("list-folders");
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            var result = new List<(string siteName, string account, string path)>();
+            foreach (string line in stdout.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+                string[] parts = line.Split('|');
+                if (parts.Length == 3) { result.Add((parts[0], parts[1], parts[2])); }
+            }
+            return result;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Install the IIS Application Initialization feature (Web-AppInit). Requires admin privileges.
+        /// IIS may restart its worker processes. Returns a message for the user.
+        /// </summary>
+        public string installPreload() {
+            var (exitCode, stdout, stderr) = startIisUtil("install-preload");
+            if (exitCode != 0) { throw new GenericException($"iisutil exited with code {exitCode}: {stderr}"); }
+            return stdout;
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// Verify the CDN virtual directory exists in IIS for this application.
         /// Safe to call during upgrade — only adds the virtual directory if missing, does not modify bindings or app pool.
         /// </summary>
@@ -1265,6 +1369,20 @@ namespace Contensive.Processor.Controllers {
                 logger.Info($"{core.logCommonMessage},runIisUtil skipped, not running on Windows");
                 return;
             }
+            var (exitCode, stdout, stderr) = startIisUtil(arguments);
+            if (exitCode != 0) {
+                throw new GenericException($"iisutil exited with code {exitCode}: {stderr}");
+            }
+            if (!string.IsNullOrEmpty(stdout)) {
+                logger.Info($"{core.logCommonMessage},iisutil output: {stdout}");
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Run iisutil.exe with the given arguments. Windows only. Returns the exit code and output.
+        /// </summary>
+        private (int exitCode, string stdout, string stderr) startIisUtil(string arguments) {
             string iisUtilPath = getIisUtilPath();
             logger.Info($"{core.logCommonMessage},runIisUtil, args=[{arguments}]");
             using var process = new System.Diagnostics.Process();
@@ -1278,12 +1396,7 @@ namespace Contensive.Processor.Controllers {
             string stdout = process.StandardOutput.ReadToEnd();
             string stderr = process.StandardError.ReadToEnd();
             process.WaitForExit(300000);
-            if (process.ExitCode != 0) {
-                throw new GenericException($"iisutil exited with code {process.ExitCode}: {stderr}");
-            }
-            if (!string.IsNullOrEmpty(stdout)) {
-                logger.Info($"{core.logCommonMessage},iisutil output: {stdout.Trim()}");
-            }
+            return (process.ExitCode, stdout.Trim(), stderr.Trim());
         }
         //
         //====================================================================================================

@@ -21,11 +21,8 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                     };
                 }
                 //
-                // -- invalidate all existing unused codes for this email
-                LoginByEmailOtpController.invalidateOtp(cp, emailInput);
-                //
-                // -- generate a new OTP and send it
-                var otpResult = LoginByEmailOtpController.createAndSendOtp(cp, emailInput);
+                // -- invalidate all existing unused codes for this email, then generate a new OTP and send it
+                var otpResult = LoginByEmailOtpController.resendOtp(cp, emailInput);
                 if (otpResult.rateLimited) {
                     return new ResendLoginByEmailOtpResult {
                         success = false,

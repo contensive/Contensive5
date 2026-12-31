@@ -3,6 +3,7 @@ using Contensive.BaseClasses;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Linq;
 
 namespace Contensive.Models.Db {
     /// <summary>
@@ -42,22 +43,34 @@ namespace Contensive.Models.Db {
             log(cp, userid, success, success ? "login success" : "login fail");
         }
         /// <summary>
+        /// record an attempt refused because the account is locked. Kept for audit but not counted by the lockout
+        /// policy, so it does not extend the lock.
+        /// </summary>
+        /// <param name="cp"></param>
+        /// <param name="userid"></param>
+        public static void logLockoutRefusal(CPBaseClass cp, int userid) {
+            log(cp, userid, false, "login fail", AuthenticationLockoutPolicy.loginMethodLockout, "refused, account locked");
+        }
+        /// <summary>
+        /// record an OTP event that is not a wrong code. Kept for audit but not counted by the lockout policy.
+        /// </summary>
+        /// <param name="cp"></param>
+        /// <param name="userid"></param>
+        /// <param name="detail"></param>
+        public static void logOtpNotCounted(CPBaseClass cp, int userid, string detail) {
+            log(cp, userid, false, "login fail", AuthenticationLockoutPolicy.loginMethodOtpNotCounted, detail);
+        }
+        /// <summary>
         /// return true if login allowed. return false if policy fails and block login
         /// </summary>
         /// <param name="cp"></param>
         /// <param name="userId"></param>
         /// <returns></returns>
         public static bool allowLoginForLockoutPolicy(CPBaseClass cp, int userId) {
-            int accountLockoutPolicyDuration = 15;
-            DataTable dt = cp.Db.ExecuteQuery("select top 3 success from ccAuthenticationLog where memberid=@userId and dateadded>@lockoutDate and (loginMethod in ('password','otp') or loginMethod is null) order by id desc", new Dictionary<string, object> { { "@userId", userId }, { "@lockoutDate", DateTime.Now.AddMinutes(accountLockoutPolicyDuration) } });
+            DateTime windowStart = AuthenticationLockoutPolicy.getWindowStart(DateTime.Now);
+            DataTable dt = cp.Db.ExecuteQuery(AuthenticationLockoutPolicy.recentAttemptsSql, new Dictionary<string, object> { { "@userId", userId }, { "@lockoutDate", windowStart } });
             if (dt == null || dt.Rows.Count == 0) return true;
-            // return false if 3 false in a row
-            int failCnt = 0;
-            foreach (DataRow dr in dt.Rows) {
-                if (cp.Utils.EncodeBoolean(dr[0])) { return true; }
-                failCnt++;
-            }
-            return failCnt < 3;
+            return AuthenticationLockoutPolicy.isLoginAllowed(dt.Rows.Cast<DataRow>().Select(row => cp.Utils.EncodeBoolean(row[0])));
         }
     }
 }

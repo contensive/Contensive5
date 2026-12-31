@@ -77,6 +77,10 @@
   <ItemGroup>
     <!-- Processor is strong-named and this project is not, so InternalsVisibleTo cannot be used. Pure internal helpers are compiled in as linked source. -->
     <Compile Include="..\Processor\Controllers\SessionFingerprintPolicy.cs" Link="Linked\SessionFingerprintPolicy.cs" />
+    <Compile Include="..\Processor\Controllers\HeaderSessionPolicy.cs" Link="Linked\HeaderSessionPolicy.cs" />
+    <Compile Include="..\Processor\Controllers\FormLoginHistory.cs" Link="Linked\FormLoginHistory.cs" />
+    <Compile Include="..\Processor\Controllers\OtpVerifyPolicy.cs" Link="Linked\OtpVerifyPolicy.cs" />
+    <Compile Include="..\Processor\Controllers\LogRedactionPolicy.cs" Link="Linked\LogRedactionPolicy.cs" />
     <Compile Include="..\Processor\Controllers\RequestScopedCache.cs" Link="Linked\RequestScopedCache.cs" />
     <Compile Include="..\Processor\Controllers\TableColumnNameCache.cs" Link="Linked\TableColumnNameCache.cs" />
     <Compile Include="..\Processor\Controllers\CrawlerPatternLoader.cs" Link="Linked\CrawlerPatternLoader.cs" />
@@ -85,6 +89,13 @@
     <Compile Include="..\Processor\Controllers\PageCacheEngine.cs" Link="Linked\PageCacheEngine.cs" />
     <Compile Include="..\Processor\Controllers\PageCacheObserveAggregator.cs" Link="Linked\PageCacheObserveAggregator.cs" />
     <Compile Include="..\..\addons\aoStatus\server\Status\PerformanceDiagnosticsController.cs" Link="Linked\PerformanceDiagnosticsController.cs" />
+    <Compile Include="..\IisUtil\PreloadSettings.cs" Link="Linked\PreloadSettings.cs" />
+    <Compile Include="..\IisUtil\SiteAudit.cs" Link="Linked\SiteAudit.cs" />
+    <Compile Include="..\..\addons\aoStatus\server\Status\ServerDiagnosticsAge.cs" Link="Linked\ServerDiagnosticsAge.cs" />
+    <Compile Include="..\IisUtil\IisFolders.cs" Link="Linked\IisFolders.cs" />
+    <Compile Include="..\Cli\Controllers\SiteFolderAccess.cs" Link="Linked\SiteFolderAccess.cs" />
+    <Compile Include="..\Cli\Controllers\SiteFolderPath.cs" Link="Linked\SiteFolderPath.cs" />
     <Compile Include="..\iisDefaultSite\PreRouteSecurityFilter.cs" Link="Linked\PreRouteSecurityFilter.cs" />
+    <Compile Include="..\Models\Models\Domain\AuthenticationLockoutPolicy.cs" Link="Linked\AuthenticationLockoutPolicy.cs" />
   </ItemGroup>
 </Project>

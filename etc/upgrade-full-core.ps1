@@ -338,8 +338,10 @@ else {
                     #   to unchecking "delete all existing content" in the IIS wizard).
                     # -disableLink flags and includeAcls match the IIS Manager defaults.
                     # -skip rules preserve site-specific config files.
+                    # -skip setAcl keeps the site's folder permissions. Without it the package reduces the app pool's
+                    #   access to www from modify to read.
                     Write-Host "  [$appName] Framework site - importing via Web Deploy"
-                    $msdeployCmd = "`"$msdeployExe`" -verb:sync -source:package=`"$frameworkZipPath`" -dest:auto,includeAcls=`"False`" -setParam:name=`"IIS Web Application Name`",value=`"$appName`" -enableRule:DoNotDeleteRule -disableLink:AppPoolExtension -disableLink:ContentExtension -disableLink:CertificateExtension -skip:objectName=filePath,absolutePath=WebAppSettings\.config$ -skip:objectName=filePath,absolutePath=WebRewrite\.config$"
+                    $msdeployCmd = "`"$msdeployExe`" -verb:sync -source:package=`"$frameworkZipPath`" -dest:auto,includeAcls=`"False`" -setParam:name=`"IIS Web Application Name`",value=`"$appName`" -enableRule:DoNotDeleteRule -disableLink:AppPoolExtension -disableLink:ContentExtension -disableLink:CertificateExtension -skip:objectName=filePath,absolutePath=WebAppSettings\.config$ -skip:objectName=filePath,absolutePath=WebRewrite\.config$ -skip:objectName=setAcl"
                     $msdeployOutput = cmd /c $msdeployCmd 2>&1
                     if ($LASTEXITCODE -ne 0) {
                         Write-Host "  [$appName] Web Deploy output:" -ForegroundColor Red
