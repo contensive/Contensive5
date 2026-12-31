@@ -98,6 +98,11 @@ namespace Contensive.Processor.Addons.Housekeeping {
                     env.log("Found a missing hourly period in the visit summary table [" + DateofMissingSummary + "], it only has [" + HoursPerDay + "] hourly summaries.");
                     NextSummaryStartDate = DateofMissingSummary;
                 }
+                //
+                // -- summarizePeriod does nothing on an older database. Log it here, once per run
+                if (string.CompareOrdinal(env.core.siteProperties.dataBuildVersion, CoreController.codeVersion()) < 0) {
+                    logger.Warn($"{env.core.logCommonMessage}, visit summaries skipped, the database version [{env.core.siteProperties.dataBuildVersion}] is older than the code version [{CoreController.codeVersion()}]. Run the upgrade.");
+                }
                 {
                     //
                     // Now summarize all visits during all hourly periods between OldestDateAdded and the previous Hour
@@ -184,9 +189,6 @@ namespace Contensive.Processor.Addons.Housekeeping {
         private static void summarizePeriod(HouseKeepEnvironmentModel env, DateTime StartTimeDate, DateTime EndTimeDate, int HourDuration, string BuildVersion, DateTime OldestVisitSummaryWeCareAbout) {
             try {
                 //
-                if (string.CompareOrdinal(BuildVersion, CoreController.codeVersion()) < 0) {
-                    logger.Warn($"{env.core.logCommonMessage}, visit summary skipped, the database version [{BuildVersion}] is older than the code version [{CoreController.codeVersion()}]. Run the upgrade.");
-                }
                 if (string.CompareOrdinal(BuildVersion, CoreController.codeVersion()) >= 0) {
                     DateTime PeriodStart = default;
                     PeriodStart = StartTimeDate;
