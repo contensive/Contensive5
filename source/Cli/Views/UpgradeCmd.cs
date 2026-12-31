@@ -249,10 +249,12 @@ namespace Contensive.CLI {
             if (errors == null || errors.Count == 0) { return; }
             Console.WriteLine();
             Console.ForegroundColor = ConsoleColor.Yellow;
-            Console.WriteLine($"  INSTALLATION WARNINGS ({errors.Count} issue(s) during collection installation):");
+            Console.WriteLine($"  INSTALLATION WARNINGS ({errors.Count} issue(s)):");
             Console.ResetColor();
             foreach (string error in errors) {
+                if (error.Contains("DATA MIGRATION STOPPED")) { Console.ForegroundColor = ConsoleColor.Red; }
                 Console.WriteLine($"    {error}");
+                Console.ResetColor();
             }
             Console.WriteLine();
         }

@@ -184,6 +184,9 @@ namespace Contensive.Processor.Addons.Housekeeping {
         private static void summarizePeriod(HouseKeepEnvironmentModel env, DateTime StartTimeDate, DateTime EndTimeDate, int HourDuration, string BuildVersion, DateTime OldestVisitSummaryWeCareAbout) {
             try {
                 //
+                if (string.CompareOrdinal(BuildVersion, CoreController.codeVersion()) < 0) {
+                    logger.Warn($"{env.core.logCommonMessage}, visit summary skipped, the database version [{BuildVersion}] is older than the code version [{CoreController.codeVersion()}]. Run the upgrade.");
+                }
                 if (string.CompareOrdinal(BuildVersion, CoreController.codeVersion()) >= 0) {
                     DateTime PeriodStart = default;
                     PeriodStart = StartTimeDate;

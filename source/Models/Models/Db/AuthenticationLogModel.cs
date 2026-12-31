@@ -52,7 +52,7 @@ namespace Contensive.Models.Db {
             log(cp, userid, false, "login fail", AuthenticationLockoutPolicy.loginMethodLockout, "refused, account locked");
         }
         /// <summary>
-        /// record an OTP event that is not a wrong code. Kept for audit but not counted by the lockout policy.
+        /// record a refused OTP event that is not a wrong code. Kept for audit, like a wrong code it is not counted by the lockout policy.
         /// </summary>
         /// <param name="cp"></param>
         /// <param name="userid"></param>
