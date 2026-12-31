@@ -60,10 +60,10 @@
 	</div>
 	<input type="hidden" name="email" value="{{otpEmail}}">
 	<div class="pt-2 d-grid gap-2">
-		<button class="btn btn-success btn-block" type="submit">Verify Code</button>
+		<button class="btn btn-success btn-block" type="submit" onclick="this.form.querySelector('input[name=Type]').value='otpEmailVfy01'">Verify Code</button>
 		<div class="d-flex gap-2">
-			<button class="btn btn-outline-secondary flex-fill" type="submit" onclick="document.querySelector('input[name=Type]').value='otpEmailRsn01'">Resend Code</button>
-			<button class="btn btn-outline-secondary flex-fill" type="submit" onclick="document.querySelector('input[name=Type]').value='otpEmailCnl01'">Cancel</button>
+			<button class="btn btn-outline-secondary flex-fill" type="submit" formnovalidate onclick="this.form.querySelector('input[name=Type]').value='otpEmailRsn01'">Resend Code</button>
+			<button class="btn btn-outline-secondary flex-fill" type="submit" formnovalidate onclick="this.form.querySelector('input[name=Type]').value='otpEmailCnl01'">Cancel</button>
 		</div>
 	</div>
 </div>
