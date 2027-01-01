@@ -1325,8 +1325,9 @@ namespace Contensive.Processor.Controllers {
                 }
                 string ipArgs = string.Join(" ", blockedIpAddresses
                     .Where(ip => !string.IsNullOrWhiteSpace(ip))
-                    .Select(ip => ip.Trim())
-                    .Where(ip => IPAddress.TryParse(ip, out _))
+                    // pass the parsed address, the text can have more in it
+                    .Select(ip => IPAddress.TryParse(ip.Trim(), out IPAddress address) ? address.ToString() : "")
+                    .Where(ip => ip.Length > 0)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Select(ip => $"--ip \"{ip}\""));
                 string arguments = $"sync-ip-blocks --name \"{siteName}\" {ipArgs}";
@@ -1341,6 +1342,7 @@ namespace Contensive.Processor.Controllers {
                 // read in the background, because ReadToEnd would wait past the timeout
                 var stderrTask = process.StandardError.ReadToEndAsync();
                 if (!process.WaitForExit(60000)) {
+                    // iisutil is not stopped, it may be saving. The next sync compares the list again
                     throw new GenericException("syncIpBlocksToIIS failed, iisutil did not finish within 60 seconds");
                 }
                 string stderr = stderrTask.Result;

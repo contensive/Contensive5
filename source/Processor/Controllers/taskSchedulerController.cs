@@ -124,11 +124,7 @@ namespace Contensive.Processor.Controllers {
                     update ccAggregateFunctions
                     set 
                         ProcessRunOnce=0,
-                        ProcessNextRun = CASE ProcessInterval
-                                WHEN null THEN null
-                                WHEN 0 THEN null
-                                ELSE DATEADD(MINUTE, ProcessInterval, GETDATE())
-                            END
+                        ProcessNextRun=CASE WHEN ProcessInterval>0 THEN DATEADD(MINUTE, ProcessInterval, GETDATE()) ELSE null END
                     output inserted.ID,inserted.name,inserted.argumentlist
                     where
                         (active>0)

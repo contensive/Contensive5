@@ -101,6 +101,12 @@ public class IpBlockSettingsTests {
     }
     //
     [TestMethod]
+    public void ipv6_zoneIsRemoved_andMappedIpv4IsIpv4() {
+        assertOneSave("/+\"[ipAddress='fe80::1',allowed='false']\" /+\"[ipAddress='1.2.3.4',allowed='false']\"", emptyServer, emptyServer, "fe80::1%4", "::ffff:1.2.3.4", "1.2.3.4");
+        assertNoSave(getXml(deny("fe80::1") + deny("1.2.3.4")), emptyServer, "fe80::1%4", "::ffff:1.2.3.4");
+    }
+    //
+    [TestMethod]
     public void inheritedEntries_areKept() {
         string serverXml = getXml(deny("9.9.9.9") + "<add ipAddress=\"8.8.8.8\" allowed=\"true\" />");
         string siteXml = getXml(deny("9.9.9.9") + "<add ipAddress=\"8.8.8.8\" allowed=\"true\" />" + deny("1.1.1.1"));
