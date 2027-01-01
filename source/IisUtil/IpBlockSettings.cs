@@ -56,7 +56,8 @@ namespace Contensive.IisUtil {
         internal static List<string> getSyncArguments(string siteName, string siteXml, string serverXml, IEnumerable<string> ipAddresses) {
             XElement siteSection = getSection(siteXml);
             List<XElement> entries = siteSection.Elements("add").ToList();
-            var serverEntries = new HashSet<string>(getSection(serverXml).Elements("add").Select(x => $"{getKey(x)}|{isAllowed(x)}"));
+            XElement serverSection = getSection(serverXml);
+            var serverEntries = new HashSet<string>(serverSection.Elements("add").Select(x => $"{getKey(x)}|{isAllowed(x)}"));
             List<string> requested = ipAddresses.Select(normalizeRequestedIp).Distinct().ToList();
             //
             var removes = new List<string>();
@@ -71,7 +72,9 @@ namespace Contensive.IisUtil {
                 }
             }
             var changes = new List<string>();
-            if (!defaultTo(attr(siteSection, "allowUnlisted"), "true").Equals("true", StringComparison.OrdinalIgnoreCase)) {
+            // appcmd may leave out a value the site inherits, so use the server value if the site has none
+            string allowUnlisted = defaultTo(attr(siteSection, "allowUnlisted"), defaultTo(attr(serverSection, "allowUnlisted"), "true"));
+            if (!allowUnlisted.Equals("true", StringComparison.OrdinalIgnoreCase)) {
                 changes.Add("/allowUnlisted:true");
             }
             changes.AddRange(removes);
