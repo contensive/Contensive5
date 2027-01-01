@@ -104,6 +104,9 @@ public class IpBlockSettingsTests {
     public void ipv6_zoneIsRemoved_andMappedIpv4IsIpv4() {
         assertOneSave("/+\"[ipAddress='fe80::1',allowed='false']\" /+\"[ipAddress='1.2.3.4',allowed='false']\"", emptyServer, emptyServer, "fe80::1%4", "::ffff:1.2.3.4", "1.2.3.4");
         assertNoSave(getXml(deny("fe80::1") + deny("1.2.3.4")), emptyServer, "fe80::1%4", "::ffff:1.2.3.4");
+        // a mapped entry that is already in IIS is replaced
+        assertOneSave("/-\"[ipAddress='::ffff:1.2.3.4']\" /+\"[ipAddress='1.2.3.4',allowed='false']\"", getXml(deny("::ffff:1.2.3.4")), emptyServer, "1.2.3.4");
+        assertOneSave("/-\"[ipAddress='::ffff:1.2.3.4']\"", getXml(deny("::ffff:1.2.3.4") + deny("1.2.3.4")), emptyServer, "1.2.3.4");
     }
     //
     [TestMethod]

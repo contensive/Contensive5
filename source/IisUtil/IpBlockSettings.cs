@@ -57,7 +57,7 @@ namespace Contensive.IisUtil {
             XElement siteSection = getSection(siteXml);
             List<XElement> entries = siteSection.Elements("add").ToList();
             var serverEntries = new HashSet<string>(getSection(serverXml).Elements("add").Select(x => $"{getKey(x)}|{isAllowed(x)}"));
-            List<string> requested = ipAddresses.Select(normalizeIp).Distinct().ToList();
+            List<string> requested = ipAddresses.Select(normalizeRequestedIp).Distinct().ToList();
             //
             var removes = new List<string>();
             var updates = new List<string>();
@@ -146,14 +146,20 @@ namespace Contensive.IisUtil {
         }
         //
         /// <summary>
-        /// The same address always returns the same text, like 2001:DB8:0::1 and 2001:db8::1, or ::ffff:1.2.3.4 and 1.2.3.4.
+        /// The same address always returns the same text, like 2001:DB8:0::1 and 2001:db8::1.
         /// The zone of an IPv6 address (%4) is removed, because one value that IIS refuses would stop all changes.
         /// </summary>
         private static string normalizeIp(string ip) {
             if (!IPAddress.TryParse(ip, out IPAddress address)) { return ip; }
-            if (address.IsIPv4MappedToIPv6) { return address.MapToIPv4().ToString(); }
             if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) { address.ScopeId = 0; }
             return address.ToString();
+        }
+        //
+        /// <summary>
+        /// Also request ::ffff:1.2.3.4 as 1.2.3.4. Not done for entries read from IIS, so an entry like that is replaced.
+        /// </summary>
+        private static string normalizeRequestedIp(string ip) {
+            return IPAddress.TryParse(ip, out IPAddress address) && address.IsIPv4MappedToIPv6 ? address.MapToIPv4().ToString() : normalizeIp(ip);
         }
         //
         private static string attr(XElement element, string name) {
