@@ -90,6 +90,7 @@
     <Compile Include="..\Processor\Controllers\PageCacheObserveAggregator.cs" Link="Linked\PageCacheObserveAggregator.cs" />
     <Compile Include="..\..\addons\aoStatus\server\Status\PerformanceDiagnosticsController.cs" Link="Linked\PerformanceDiagnosticsController.cs" />
     <Compile Include="..\IisUtil\PreloadSettings.cs" Link="Linked\PreloadSettings.cs" />
+    <Compile Include="..\IisUtil\IpBlockSettings.cs" Link="Linked\IpBlockSettings.cs" />
     <Compile Include="..\IisUtil\SiteAudit.cs" Link="Linked\SiteAudit.cs" />
     <Compile Include="..\..\addons\aoStatus\server\Status\ServerDiagnosticsAge.cs" Link="Linked\ServerDiagnosticsAge.cs" />
     <Compile Include="..\IisUtil\IisFolders.cs" Link="Linked\IisFolders.cs" />
