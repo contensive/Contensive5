@@ -76,6 +76,10 @@ public class IpBlockSettingsTests {
     [TestMethod]
     public void allowUnlisted_isTurnedOn() {
         assertOneSave("/allowUnlisted:true", getXml(deny("1.1.1.1"), "allowUnlisted=\"false\""), emptyServer, "1.1.1.1");
+        // off for the server, and the site has no value or its own
+        string serverXml = getXml("", "allowUnlisted=\"false\"");
+        assertOneSave("/allowUnlisted:true", getXml(deny("1.1.1.1"), ""), serverXml, "1.1.1.1");
+        assertNoSave(getXml(deny("1.1.1.1")), serverXml, "1.1.1.1");
     }
     //
     [TestMethod]

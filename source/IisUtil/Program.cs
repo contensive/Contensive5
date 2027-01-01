@@ -580,6 +580,27 @@ namespace Contensive.IisUtil {
                 })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
+            // One sync at a time. The caller stops waiting after 60 seconds, and a sync that is still saving would make the next one compare with an old list.
+            using var mutex = new System.Threading.Mutex(false, @"Global\ContensiveIisUtilSyncIpBlocks");
+            bool isOwner;
+            try {
+                isOwner = mutex.WaitOne(TimeSpan.FromSeconds(45));
+            } catch (System.Threading.AbandonedMutexException) {
+                // the other sync was stopped, this one owns the mutex now
+                isOwner = true;
+            }
+            if (!isOwner) {
+                Console.Error.WriteLine("sync-ip-blocks: another sync is still running");
+                return 2;
+            }
+            try {
+                return SyncIpBlocks(siteName, ipAddresses);
+            } finally {
+                mutex.ReleaseMutex();
+            }
+        }
+        //
+        static int SyncIpBlocks(string siteName, List<string> ipAddresses) {
             // Each save can restart the site, so save only if the list changed. A failed read throws, it is not an empty list.
             string siteXml = RunAppCmdOrThrow(IpBlockSettings.getListSiteArguments(siteName));
             string serverXml = RunAppCmdOrThrow(IpBlockSettings.getListServerArguments());
