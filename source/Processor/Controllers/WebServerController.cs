@@ -1310,8 +1310,9 @@ namespace Contensive.Processor.Controllers {
         //====================================================================================================
         /// <summary>
         /// Sync a list of blocked IP addresses to the IIS ipSecurity deny list for the specified site.
-        /// Clears existing deny entries and replaces them with the provided list.
+        /// Replaces the site's existing entries with the provided list. Nothing is saved to IIS if the list is unchanged.
         /// Requires admin privileges — must run from the TaskService process, not the app pool worker.
+        /// Throws if the sync fails, so the caller can try again. Does nothing if not running on Windows.
         /// </summary>
         /// <param name="core">The core controller instance.</param>
         /// <param name="siteName">The IIS site name to apply the IP blocks to.</param>
@@ -1324,8 +1325,9 @@ namespace Contensive.Processor.Controllers {
                 }
                 string ipArgs = string.Join(" ", blockedIpAddresses
                     .Where(ip => !string.IsNullOrWhiteSpace(ip))
-                    .Select(ip => ip.Trim())
-                    .Where(ip => IPAddress.TryParse(ip, out _))
+                    // pass the parsed address, the text can have more in it
+                    .Select(ip => IPAddress.TryParse(ip.Trim(), out IPAddress address) ? address.ToString() : "")
+                    .Where(ip => ip.Length > 0)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Select(ip => $"--ip \"{ip}\""));
                 string arguments = $"sync-ip-blocks --name \"{siteName}\" {ipArgs}";
@@ -1337,13 +1339,20 @@ namespace Contensive.Processor.Controllers {
                 process.StartInfo.CreateNoWindow = true;
                 process.StartInfo.RedirectStandardError = true;
                 process.Start();
-                string stderr = process.StandardError.ReadToEnd();
-                process.WaitForExit(60000);
+                // read in the background, because ReadToEnd would wait past the timeout
+                var stderrTask = process.StandardError.ReadToEndAsync();
+                if (!process.WaitForExit(60000)) {
+                    // iisutil is not stopped, it may be saving. The next sync compares the list again
+                    throw new GenericException("syncIpBlocksToIIS failed, iisutil did not finish within 60 seconds");
+                }
+                string stderr = stderrTask.Result;
                 if (process.ExitCode != 0) {
                     logger.Warn($"{core.logCommonMessage},syncIpBlocksToIIS failed, exit code [{process.ExitCode}], stderr [{stderr}]");
+                    throw new GenericException($"syncIpBlocksToIIS failed, exit code [{process.ExitCode}], stderr [{stderr}]");
                 }
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
+                throw;
             }
         }
         //

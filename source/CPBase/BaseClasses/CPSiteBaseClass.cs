@@ -379,8 +379,10 @@ namespace Contensive.BaseClasses {
         //====================================================================================================
         /// <summary>
         /// Sync a list of blocked IP addresses to the IIS ipSecurity deny list for the current site.
-        /// Clears existing deny entries and replaces them with the provided list.
+        /// Replaces the site's existing entries with the provided list. Nothing is saved to IIS if the list is unchanged.
+        /// A changed list is saved to the IIS configuration, which can restart the site.
         /// Requires admin privileges — must be called from a scheduled addon running in the TaskService process.
+        /// Throws an exception if the sync fails, so the caller can try again. Does nothing if not running on Windows.
         /// </summary>
         /// <param name="blockedIpAddresses">List of IP addresses to deny.</param>
         public abstract void SyncIpBlocksToIIS(System.Collections.Generic.List<string> blockedIpAddresses);

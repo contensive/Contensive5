@@ -560,7 +560,8 @@ namespace Contensive.IisUtil {
         //
         // ====================================================================================================
         // sync-ip-blocks --name <siteName> --ip <addr> [--ip <addr> ...]
-        // Uses appcmd to clear and reset the ipSecurity section for the site.
+        // Makes the site deny exactly these addresses (ipSecurity). Saves nothing if the list is unchanged, and once if it changed.
+        // Windows limits the command line to 32767 characters, about 1,400 IPv4 addresses. A longer list cannot be passed in.
         // ====================================================================================================
         //
         static int CmdSyncIpBlocks(string[] args) {
@@ -579,29 +580,36 @@ namespace Contensive.IisUtil {
                 })
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            // Clear existing ipSecurity collection by removing allowUnlisted attribute and clearing the collection
-            // This removes all existing deny/allow entries
+            // One sync at a time. The caller stops waiting after 60 seconds, and a sync that is still saving would make the next one compare with an old list.
+            using var mutex = new System.Threading.Mutex(false, @"Global\ContensiveIisUtilSyncIpBlocks");
+            bool isOwner;
             try {
-                RunAppCmdOrThrow($"set config \"{siteName}\" /section:system.webServer/security/ipSecurity /-\"[ipAddress='*']\" /commit:apphost");
-            } catch {
-                // Ignore if no entries exist
+                isOwner = mutex.WaitOne(TimeSpan.FromSeconds(45));
+            } catch (System.Threading.AbandonedMutexException) {
+                // the other sync was stopped, this one owns the mutex now
+                isOwner = true;
             }
-            RunAppCmdOrThrow($"clear config \"{siteName}\" /section:system.webServer/security/ipSecurity /commit:apphost");
-            RunAppCmdOrThrow($"set config \"{siteName}\" /section:system.webServer/security/ipSecurity /allowUnlisted:true /commit:apphost");
-            // Add each deny entry
-            foreach (string ipAddress in ipAddresses) {
-                // Check if entry already exists before adding to prevent duplicates
-                var (exitCode, stdout, _) = RunAppCmd($"list config \"{siteName}\" /section:system.webServer/security/ipSecurity");
-                if (exitCode == 0 && stdout.Contains($"ipAddress=\"{ipAddress}\"")) {
-                    // Entry already exists, remove it first
-                    try {
-                        RunAppCmdOrThrow($"set config \"{siteName}\" /section:system.webServer/security/ipSecurity /-\"[ipAddress='{ipAddress}']\" /commit:apphost");
-                    } catch {
-                        // Ignore if removal fails
-                    }
-                }
-                RunAppCmdOrThrow($"set config \"{siteName}\" /section:system.webServer/security/ipSecurity /+\"[ipAddress='{ipAddress}',allowed='false']\" /commit:apphost");
+            if (!isOwner) {
+                Console.Error.WriteLine("sync-ip-blocks: another sync is still running");
+                return 2;
             }
+            try {
+                return SyncIpBlocks(siteName, ipAddresses);
+            } finally {
+                mutex.ReleaseMutex();
+            }
+        }
+        //
+        static int SyncIpBlocks(string siteName, List<string> ipAddresses) {
+            // Each save can restart the site, so save only if the list changed. A failed read throws, it is not an empty list.
+            string siteXml = RunAppCmdOrThrow(IpBlockSettings.getListSiteArguments(siteName));
+            string serverXml = RunAppCmdOrThrow(IpBlockSettings.getListServerArguments());
+            List<string> commands = IpBlockSettings.getSyncArguments(siteName, siteXml, serverXml, ipAddresses);
+            if (commands.Count == 0) {
+                Console.WriteLine($"No change to the {ipAddresses.Count} IP blocks of site [{siteName}]");
+                return 0;
+            }
+            foreach (string command in commands) { RunAppCmdOrThrow(command); }
             Console.WriteLine($"Synced {ipAddresses.Count} IP blocks to site [{siteName}]");
             return 0;
         }
