@@ -176,12 +176,12 @@ namespace Contensive.Processor.Controllers {
                     }
                 }
                 //
-                // -- ProcessNextRun has passed
+                // -- ProcessNextRun has passed. Without an interval it runs once, so clear ProcessNextRun
                 sql = $@"
                     update ccAggregateFunctions
                     set 
                         ProcessRunOnce=0,
-	                    ProcessNextRun=DATEADD(MINUTE, ProcessInterval, GETDATE())
+	                    ProcessNextRun=CASE WHEN ProcessInterval>0 THEN DATEADD(MINUTE, ProcessInterval, GETDATE()) ELSE null END
                     output inserted.ID,inserted.name,inserted.argumentlist
                     where
                         (active>0)
