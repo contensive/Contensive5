@@ -209,7 +209,12 @@ namespace Contensive.Processor.Controllers {
                 _globalInvalidationDate = null;
                 remoteCacheInitialized = false;
                 if (!allowCache) { return; }
-                if (!core.serverConfig.enableRemoteCache) { return; }
+                if (!core.serverConfig.enableRemoteCache) {
+                    //
+                    // -- read the clear marker before this core stores anything
+                    _ = clearMarker?.getClearDate();
+                    return;
+                }
                 //
                 // -- Redis implementation
                 string cacheEndpoint = core.serverConfig.awsElastiCacheConfigurationEndpoint;
@@ -772,6 +777,9 @@ namespace Contensive.Processor.Controllers {
                 CacheKeyHashClass keyHash = createKeyHash(cacheNameGlobalInvalidationDate);
                 storeCacheDocument(keyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = core.dateTimeNowMonotonic });
                 _globalInvalidationDate = null;
+                //
+                // -- local cache: tell the other processes of this site. An install holds this back and does it once at the end
+                _ = clearMarker?.write();
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
                 throw;
@@ -788,6 +796,73 @@ namespace Contensive.Processor.Controllers {
             }
         }
         private bool pageCacheEpochBumpInProgress;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The marker file that tells the other processes of this site that the cache was cleared. Null with the remote cache, where the clear date is shared.
+        /// </summary>
+        private CacheClearMarker clearMarker {
+            get {
+                if (!allowCache || core.serverConfig.enableRemoteCache) { return null; }
+                if (_clearMarker != null) { return _clearMarker; }
+                //
+                // -- always the local folder, also when the site files are in remote storage
+                string folder = core.appConfig?.localPrivatePath;
+                if (string.IsNullOrEmpty(folder)) { return null; }
+                string appName = core.appConfig.name;
+                _clearMarker = CacheClearMarker.getShared(folder, CoreController.getUtcNowMonotonic, (ex, message) => logger.Error(ex, $"app [{appName}],{message}"));
+                return _clearMarker;
+            }
+        }
+        private CacheClearMarker _clearMarker;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Use around an install, upgrade or uninstall: using var installScope = core.cache.beginInstall();
+        /// An install calls invalidateAll many times, and an ASP.NET site restarts each time it sees a clear. Until the outermost scope ends, invalidateAll
+        /// only clears the cache of this process. When it ends, also after an exception, this request drops its own lists and the other processes are told once.
+        /// Scopes can be nested.
+        /// </summary>
+        public IDisposable beginInstall() {
+            return new InstallScope(this);
+        }
+        private int installScopeDepth;
+        //
+        private sealed class InstallScope : IDisposable {
+            private readonly CacheController cache;
+            private readonly CacheClearMarker marker;
+            private bool scopeEnded;
+            //
+            public InstallScope(CacheController cache) {
+                this.cache = cache;
+                cache.installScopeDepth++;
+                marker = cache.clearMarker;
+                marker?.hold();
+            }
+            //
+            public void Dispose() {
+                if (scopeEnded) { return; }
+                scopeEnded = true;
+                cache.installScopeDepth--;
+                marker?.release();
+                if (cache.installScopeDepth > 0) { return; }
+                //
+                // -- two steps, a problem in the first must not stop the signal. Never throw, that would hide the result or the exception of the install
+                try {
+                    //
+                    // -- this request drops its own lists. Does not write the marker
+                    cache.core.cacheRuntime.clear();
+                } catch (Exception ex) {
+                    logger.Error(ex, $"{cache.core.logCommonMessage},the lists of this request could not be cleared at the end of an install");
+                }
+                if (marker == null) { return; }
+                try {
+                    cache.invalidateAll();
+                } catch (Exception ex) {
+                    logger.Error(ex, $"{cache.core.logCommonMessage},the cache could not be cleared at the end of an install");
+                }
+            }
+        }
         //
         //====================================================================================================
         /// <summary>
@@ -965,6 +1040,7 @@ namespace Contensive.Processor.Controllers {
         //====================================================================================================
         /// <summary>
         /// returns the system globalInvalidationDate. This is the date/time when the entire cache was last cleared. Every cache object saved before this date is considered invalid.
+        /// With local cache, a clear in another process counts too (CacheClearMarker). That part is not kept for the life of the core, so a long-lived core also sees it.
         /// </summary>
         /// <value></value>
         /// <returns></returns>
@@ -995,7 +1071,9 @@ namespace Contensive.Processor.Controllers {
                     _globalInvalidationDate = new DateTime(1990, 8, 7);
                     storeCacheDocument(globalInvalidationDateKeyHash, new CacheDocumentClass(core.dateTimeNowMockable) { saveDate = GenericController.getDate(_globalInvalidationDate) });
                 }
-                return GenericController.getDate(_globalInvalidationDate);
+                DateTime ownDate = GenericController.getDate(_globalInvalidationDate);
+                DateTime markerDate = clearMarker?.getClearDate() ?? DateTime.MinValue;
+                return (markerDate > ownDate) ? markerDate : ownDate;
             }
         }
         private DateTime? _globalInvalidationDate;
@@ -1004,7 +1082,8 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Page cache (S0 C15): read the global invalidation date and return false if that read throws. tryGetCacheDocument counts such
         /// an exception as a hit (fail open); the page cache calls this first and treats false as a miss (fail closed).
-        /// After a successful read the date is kept for this request, so later reads in this request do not repeat it.
+        /// After a successful read the date is kept for this request, so later reads in this request do not repeat it. With local cache it can still
+        /// move forward when another process clears the cache.
         /// </summary>
         internal bool tryReadGlobalInvalidationDate() {
             try {
@@ -1018,7 +1097,7 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// The global invalidation date as a number, for process-wide caches that must follow invalidateAll in every process that shares the remote cache.
+        /// The global invalidation date as a number, for process-wide caches that must follow invalidateAll in every process of the site.
         /// Returns false if it cannot be read; the caller must then not use its cached data.
         /// </summary>
         internal bool tryGetGlobalInvalidationStamp(out long stamp) {

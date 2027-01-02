@@ -83,6 +83,7 @@
     <Compile Include="..\Processor\Controllers\LogRedactionPolicy.cs" Link="Linked\LogRedactionPolicy.cs" />
     <Compile Include="..\Processor\Controllers\RequestScopedCache.cs" Link="Linked\RequestScopedCache.cs" />
     <Compile Include="..\Processor\Controllers\TableColumnNameCache.cs" Link="Linked\TableColumnNameCache.cs" />
+    <Compile Include="..\Processor\Controllers\CacheClearMarker.cs" Link="Linked\CacheClearMarker.cs" />
     <Compile Include="..\Processor\Controllers\CrawlerPatternLoader.cs" Link="Linked\CrawlerPatternLoader.cs" />
     <Compile Include="..\Processor\Controllers\SharedRedisConnectionPool.cs" Link="Linked\SharedRedisConnectionPool.cs" />
     <Compile Include="..\Processor\Controllers\PageCachePolicy.cs" Link="Linked\PageCachePolicy.cs" />

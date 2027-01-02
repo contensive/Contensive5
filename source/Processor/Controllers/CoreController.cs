@@ -144,12 +144,19 @@ namespace Contensive.Processor.Controllers {
                 if (_mockNow != null) {
                     return (DateTime)_mockNow;
                 }
-                while (true) {
-                    long last = System.Threading.Interlocked.Read(ref lastMonotonicTicks);
-                    long next = Math.Max(DateTime.UtcNow.Ticks, last + 1);
-                    if (System.Threading.Interlocked.CompareExchange(ref lastMonotonicTicks, next, last) == last) {
-                        return new DateTime(next, DateTimeKind.Utc);
-                    }
+                return getUtcNowMonotonic();
+            }
+        }
+        //
+        /// <summary>
+        /// dateTimeNowMonotonic without a core. Never mocked.
+        /// </summary>
+        internal static DateTime getUtcNowMonotonic() {
+            while (true) {
+                long last = System.Threading.Interlocked.Read(ref lastMonotonicTicks);
+                long next = Math.Max(DateTime.UtcNow.Ticks, last + 1);
+                if (System.Threading.Interlocked.CompareExchange(ref lastMonotonicTicks, next, last) == last) {
+                    return new DateTime(next, DateTimeKind.Utc);
                 }
             }
         }

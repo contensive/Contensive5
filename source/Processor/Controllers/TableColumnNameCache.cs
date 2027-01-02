@@ -15,7 +15,8 @@ namespace Contensive.Processor.Controllers {
     /// Consistency rules:
     /// 1. A schema change made through DbController in this process clears the application's entries after the statement runs.
     /// 2. A schema change made by another process (task service, cli) is seen when the cache-wide invalidation stamp changes. Installs and metadata changes call invalidateAll,
-    ///    which moves the stamp for every process that shares the remote cache. Without a shared cache it is seen when the entry expires, so entries live a short time.
+    ///    which moves the stamp for every process of the site: through the remote cache, or through the marker file (CacheClearMarker) with local cache.
+    ///    A change that does not call invalidateAll is seen when the entry expires, so entries live a short time.
     /// 3. A read that started before a clear is returned to its caller but is not stored, so it cannot bring back old columns.
     /// 4. A table with no columns (a missing table) is never stored, so a new table is seen at once.
     /// 5. Callers always get their own copy, so a caller that changes its set cannot change the cache.
