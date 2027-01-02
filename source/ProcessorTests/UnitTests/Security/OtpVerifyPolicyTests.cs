@@ -79,6 +79,36 @@ public class OtpVerifyPolicyTests {
     }
     //
     [TestMethod]
+    [DataRow(0, 5, 5)]
+    [DataRow(-1, 5, 5)]
+    [DataRow(int.MinValue, 10, 10)]
+    [DataRow(1, 5, 1)]
+    [DataRow(25, 10, 25)]
+    public void SavedLimit_BlankZeroOrNegativeIsTheDefault(int saved, int defaultLimit, int expected) {
+        // -- a blank site property is read as 0
+        Assert.AreEqual(expected, OtpVerifyPolicy.getLimit(saved, defaultLimit));
+    }
+    //
+    [TestMethod]
+    public void DefaultLimits() {
+        Assert.AreEqual(5, OtpVerifyPolicy.defaultMaxVerifyAttempts);
+        Assert.AreEqual(5, OtpVerifyPolicy.defaultMaxSendsPerHour);
+        Assert.AreEqual(10, OtpVerifyPolicy.defaultMaxSendsPerIpPerHour);
+    }
+    //
+    [TestMethod]
+    [DataRow("request", false, "")]
+    [DataRow("verify", false, "")]
+    [DataRow("request", true, "request")]
+    [DataRow("verify", true, "verify")]
+    [DataRow("login", false, "login")]
+    [DataRow("", false, "")]
+    [DataRow(null, false, null)]
+    public void EmailCodeForms_AreIgnoredWhenEmailCodeLoginIsOff(string posted, bool allowed, string expected) {
+        Assert.AreEqual(expected, OtpVerifyPolicy.getAllowedFormType(posted, allowed, ["request", "verify"]));
+    }
+    //
+    [TestMethod]
     public void NoActiveCodes_IsAWrongCode() {
         Assert.AreEqual(OtpGuessOutcome.wrongCode, guess([], "123456"));
     }

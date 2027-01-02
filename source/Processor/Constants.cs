@@ -152,11 +152,15 @@ namespace Contensive.Processor {
         /// </summary>
         internal const string sitePropertyName_AllowLoginByEmailOtp = "AllowLoginByEmailOtp";
         /// <summary>
-        /// Maximum number of OTP emails that can be sent to a single address per hour
+        /// Maximum number of OTP emails that can be sent to a single address per hour. Blank, 0 or negative is the default
         /// </summary>
         internal const string sitePropertyName_OtpMaxSendsPerHour = "OtpMaxSendsPerHour";
         /// <summary>
-        /// Maximum number of verification attempts allowed per OTP code
+        /// Maximum number of OTP emails that can be requested from a single IP address per hour. Blank, 0 or negative is the default
+        /// </summary>
+        internal const string sitePropertyName_OtpMaxSendsPerIpPerHour = "OtpMaxSendsPerIpPerHour";
+        /// <summary>
+        /// Maximum number of verification attempts allowed per OTP code. Blank, 0 or negative is the default
         /// </summary>
         internal const string sitePropertyName_OtpMaxVerifyAttempts = "OtpMaxVerifyAttempts";
         /// <summary>

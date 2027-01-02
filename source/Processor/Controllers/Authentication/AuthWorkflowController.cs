@@ -84,6 +84,10 @@ namespace Contensive.Processor.Controllers {
                     userErrorMessage = "Invalid form submission.";
                     processFormType = "";
                 }
+                //
+                // -- if email code login is off, ignore a posted email code form and show the normal login form
+                bool allowLoginByEmailOtp = core.siteProperties.getBoolean(sitePropertyName_AllowLoginByEmailOtp, true);
+                processFormType = OtpVerifyPolicy.getAllowedFormType(processFormType, allowLoginByEmailOtp, [FormTypeLoginByEmailOtpRequest, FormTypeLoginByEmailOtpVerify, FormTypeLoginByEmailOtpResend, FormTypeLoginByEmailOtpCancel]);
                 if (processFormType == FormTypeLogin) {
                     //
                     // -- process a previous login for instance, and return blank if it is successful (legacy workflow)
@@ -227,7 +231,6 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- check if the user clicked the "Login with Email Code" link
                 //
-                bool allowLoginByEmailOtp = core.siteProperties.getBoolean(sitePropertyName_AllowLoginByEmailOtp, true);
                 string requestMethod = core.docProperties.getText("method");
                 if (allowLoginByEmailOtp && requestMethod == "loginbyemailotp") {
                     return getLoginOtpEmailForm(core, userErrorMessage);

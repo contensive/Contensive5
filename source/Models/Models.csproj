@@ -4,6 +4,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
 	  <RootNamespace>Contensive.Models</RootNamespace>
 	  <AssemblyName>ContensiveDbModels</AssemblyName>
+	  <AssemblyVersion>20.0.0.0</AssemblyVersion>
 	  <LangVersion>latest</LangVersion>
 	  <SignAssembly>True</SignAssembly>
 	  <AssemblyOriginatorKeyFile>CPModelKey.snk</AssemblyOriginatorKeyFile>
