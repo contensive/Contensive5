@@ -4,6 +4,7 @@ using Contensive.Models.Db;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using static Contensive.Processor.Constants;
 
 namespace Contensive.Processor.Controllers {
     //
@@ -42,23 +43,21 @@ namespace Contensive.Processor.Controllers {
         private static CreateOtpResult createAndSendNewOtp(CPBaseClass cp, string email, bool cancelUnusedCodes) {
             //
             // -- rate limit: count OTP records for this email in the last hour
-            int maxSendsPerHour = cp.Site.GetInteger("OtpMaxSendsPerHour", 5);
-            if (maxSendsPerHour > 0) {
-                string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where email={cp.Db.EncodeSQLText(email)} and dateadded>dateadd(hour,-1,getdate())";
-                using (var cs = cp.CSNew()) {
-                    if (cs.OpenSQL(rateSql)) {
-                        int recentCount = cs.GetInteger("cnt");
-                        if (recentCount >= maxSendsPerHour) {
-                            int userIdForLog = findUserIdByEmail(cp, email);
-                            if (userIdForLog > 0) {
-                                AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp send rate limited");
-                            }
-                            return new CreateOtpResult {
-                                success = false,
-                                isNewUser = false,
-                                rateLimited = true
-                            };
+            int maxSendsPerHour = OtpVerifyPolicy.getLimit(cp.Site.GetInteger(sitePropertyName_OtpMaxSendsPerHour, OtpVerifyPolicy.defaultMaxSendsPerHour), OtpVerifyPolicy.defaultMaxSendsPerHour);
+            string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where email={cp.Db.EncodeSQLText(email)} and dateadded>dateadd(hour,-1,getdate())";
+            using (var cs = cp.CSNew()) {
+                if (cs.OpenSQL(rateSql)) {
+                    int recentCount = cs.GetInteger("cnt");
+                    if (recentCount >= maxSendsPerHour) {
+                        int userIdForLog = findUserIdByEmail(cp, email);
+                        if (userIdForLog > 0) {
+                            AuthenticationLogModel.logOtpNotCounted(cp, userIdForLog, "otp send rate limited");
                         }
+                        return new CreateOtpResult {
+                            success = false,
+                            isNewUser = false,
+                            rateLimited = true
+                        };
                     }
                 }
             }
@@ -117,7 +116,7 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Verify an OTP code for a given email. If valid, marks the OTP as used.
         /// Every submit is one guess against each of the email's active codes. A code accepts no guess after
-        /// OtpMaxVerifyAttempts (0 is no limit), and can be used successfully once.
+        /// OtpMaxVerifyAttempts guesses (blank or 0 is the default, 5), and can be used successfully once.
         /// The same code submitted again in this request (a second login widget) gets the first result, and is
         /// not counted or logged again.
         /// Returns the verification result including whether the code was expired.
@@ -152,7 +151,7 @@ namespace Contensive.Processor.Controllers {
                     countedCodes.Add(new OtpCandidate(cp.Utils.EncodeInteger(row["id"]), cp.Utils.EncodeText(row["otp"]), cp.Utils.EncodeInteger(row["verifyAttempts"])));
                 }
             }
-            int maxAttempts = cp.Site.GetInteger("OtpMaxVerifyAttempts", 5);
+            int maxAttempts = OtpVerifyPolicy.getLimit(cp.Site.GetInteger(sitePropertyName_OtpMaxVerifyAttempts, OtpVerifyPolicy.defaultMaxVerifyAttempts), OtpVerifyPolicy.defaultMaxVerifyAttempts);
             OtpGuessOutcome outcome = OtpVerifyPolicy.evaluate(countedCodes, submittedCode, maxAttempts, out int matchedId);
             if (outcome == OtpGuessOutcome.accept) {
                 //
@@ -240,8 +239,7 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         public static bool isIpRateLimited(CPBaseClass cp, string requestIp) {
             if (string.IsNullOrEmpty(requestIp)) { return false; }
-            int maxSendsPerIpPerHour = cp.Site.GetInteger("OtpMaxSendsPerIpPerHour", 10);
-            if (maxSendsPerIpPerHour <= 0) { return false; }
+            int maxSendsPerIpPerHour = OtpVerifyPolicy.getLimit(cp.Site.GetInteger(sitePropertyName_OtpMaxSendsPerIpPerHour, OtpVerifyPolicy.defaultMaxSendsPerIpPerHour), OtpVerifyPolicy.defaultMaxSendsPerIpPerHour);
             string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where requestIp={cp.Db.EncodeSQLText(requestIp)} and dateadded>dateadd(hour,-1,getdate())";
             using (var cs = cp.CSNew()) {
                 if (cs.OpenSQL(rateSql)) {

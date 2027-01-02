@@ -12,6 +12,39 @@ namespace Contensive.Processor.Controllers {
     /// </summary>
     internal static class OtpVerifyPolicy {
         /// <summary>
+        /// wrong guesses allowed per code, if the site does not set its own limit
+        /// </summary>
+        internal const int defaultMaxVerifyAttempts = 5;
+        /// <summary>
+        /// codes sent to one email address per hour, if the site does not set its own limit
+        /// </summary>
+        internal const int defaultMaxSendsPerHour = 5;
+        /// <summary>
+        /// codes requested from one IP address per hour, if the site does not set its own limit
+        /// </summary>
+        internal const int defaultMaxSendsPerIpPerHour = 10;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The limit to use. A saved value that is blank (read as 0), 0 or negative is the default, so a limit cannot be switched off by accident.
+        /// </summary>
+        /// <param name="savedLimit">the site property value</param>
+        /// <param name="defaultLimit"></param>
+        internal static int getLimit(int savedLimit, int defaultLimit)
+            => savedLimit > 0 ? savedLimit : defaultLimit;
+        //
+        //====================================================================================================
+        /// <summary>
+        /// The login form type to process. If email code login is off, a posted email code form is ignored (blank), and the normal login form is shown.
+        /// </summary>
+        /// <param name="formType">the posted form type</param>
+        /// <param name="allowLoginByEmailOtp">the site allows email code login</param>
+        /// <param name="otpFormTypes">the form types of email code login</param>
+        internal static string getAllowedFormType(string formType, bool allowLoginByEmailOtp, IEnumerable<string> otpFormTypes)
+            => !allowLoginByEmailOtp && otpFormTypes.Contains(formType) ? "" : formType;
+        //
+        //====================================================================================================
+        /// <summary>
         /// true if a code may still be compared with this guess. A limit of 0 or less is no limit
         /// </summary>
         /// <param name="attemptNumber">guesses against the code, including this one</param>
