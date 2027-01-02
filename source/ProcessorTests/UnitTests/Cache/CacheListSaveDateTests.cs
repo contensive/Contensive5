@@ -135,16 +135,20 @@ public class CacheListSaveDateTests {
     }
     //
     [TestMethod]
-    public void addonListAndRouteMap_areKept_ifAnAddonWithoutGuidIsRepaired() {
+    [DataRow(false)]
+    [DataRow(true)]
+    public void addonListAndRouteMap_areKept_ifAnAddonWithoutGuidIsRepaired(bool buildRouteMap) {
         addons.Add(("noGuid", ""));
         onQuery = sql => {
             //
             // -- the repaired record is in the database at the second read
             if (addonReads == 1) { addons[1] = ("noGuid", "{repaired}"); }
         };
-        DateTime dateCreated = createCore().routeMap.dateCreated;
+        CoreController core = createCore();
+        if (buildRouteMap) { _ = core.routeMap; } else { _ = core.cacheRuntime.addonCache; }
         Assert.AreEqual(2, addonReads, "the list is read again after the repair");
         Assert.IsTrue(isCached("addonCache"));
+        DateTime dateCreated = core.routeMap.dateCreated;
         Assert.AreEqual(dateCreated, createCore().routeMap.dateCreated);
         Assert.AreEqual(2, addonReads);
     }
