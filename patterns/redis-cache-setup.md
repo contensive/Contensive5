@@ -7,10 +7,23 @@ Contensive supports three cache modes: local memory, local file, and remote (Red
 | Mode | Config property | Use case | Notes |
 |------|----------------|----------|-------|
 | **Remote (Redis)** | `enableRemoteCache` | Production, scale-out | Required when running multiple application instances. All instances share the same cache through Redis, ensuring consistency. |
-| **Local Memory** | `enableLocalMemoryCache` | Single-server deployments only | Uses .NET `MemoryCache`. Each application instance has its own isolated cache, so this mode must not be used in scale-out (multi-instance) deployments — instances will serve stale data because cache invalidation on one instance is invisible to the others. |
+| **Local Memory** | `enableLocalMemoryCache` | Single-server deployments only | Uses .NET `MemoryCache`. Each process has its own cache. Processes on the same server tell each other when the whole cache is cleared, see [Clearing local memory cache](#clearing-local-memory-cache). Servers do not, so never use this mode with more than one server. |
 | **Local File** | `enableLocalFileCache` | Debugging only | Writes cache entries to disk files under `appCache/` using mutex-based locking. This mode is slow, does not scale, and exists only for debugging cache behavior by inspecting serialized cache documents on disk. Do not use in production. |
 
-For any deployment running behind a load balancer or with more than one application process, use Redis.
+For any deployment with more than one server, use Redis.
+
+### Clearing local memory cache
+
+The website, the Task Service and `cc.exe` are separate processes, and each has its own local memory cache. An install from the Add-on Manager runs in `cc.exe`, not in the website.
+
+- When one process clears the whole cache (`cp.Cache.InvalidateAll()`), it also writes `cacheCleared.txt` in the site's local private folder. The other processes check this file at most once a second, and then stop using everything they cached before.
+- An install, upgrade or uninstall writes the file once, when it ends, also if it fails. You do not have to clear the cache after an install.
+- An ASP.NET (.NET Framework) site restarts once after each clear, because its list of addresses is built again. Do not call `InvalidateAll()` often from a background process.
+- Only clearing the whole cache is shared. `Invalidate`, `InvalidateTable` and a saved record only clear the cache of the process that calls them. Use Redis if the other processes must see those too.
+- The app pool account, the Task Service account and administrators must be able to change files in the private folder. See Folder access in [iis-configuration.md](iis-configuration.md). If the file cannot be written or read, the site keeps working, the problem is in the log, and you have to clear the cache by hand.
+- You can delete the file. It is made again at the next clear.
+
+With Redis the file is not used. The clear date is in Redis, and every process reads it there.
 
 ## Prerequisites
 
@@ -279,5 +292,6 @@ redis-cli -h <endpoint> -p 6379 INFO stats | grep -E "keyspace_hits|keyspace_mis
 | `RedisConnectionException` on startup | Redis not available, DNS not resolving | Check ElastiCache cluster status; verify DNS resolution from app server |
 | Timeout exceptions on read/write | Network latency or Redis overloaded | Check CloudWatch CPU/memory; consider upgrading node type |
 | Cache misses but Redis has the key | `globalInvalidationDate` is newer than cached data | This is expected after `invalidateAll()`; data will be re-cached on next access |
+| Local memory cache: a new add-on gives a blank page or 404 | The website did not see the clear | Look for `cache clear marker` in the log, and check that the accounts above can write the private folder |
 | `remote cache write failed` in logs | Transient Redis error | The application falls back to local cache automatically; check Redis health if persistent |
 | `remote cache read failed, falling back to local` | Transient Redis error during read | Same as above; reads fall through to local memory/file cache |
