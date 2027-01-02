@@ -1514,7 +1514,10 @@ namespace Contensive.Processor.Controllers {
         /// or as an INCLUDE column. sp_helpindex only reports key columns, so this method
         /// queries sys.index_columns directly to find all indexes that depend on the column.
         /// </summary>
-        public void dropIndexesReferencingColumn(string tableName, string columnName) {
+        /// <param name="tableName"></param>
+        /// <param name="columnName"></param>
+        /// <param name="tellOtherProcesses">false if the caller tells the other processes of the site itself, once after all its changes</param>
+        public void dropIndexesReferencingColumn(string tableName, string columnName, bool tellOtherProcesses = true) {
             try {
                 if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(columnName)) { return; }
                 if (!Regex.IsMatch(tableName, @"^[a-zA-Z0-9_]+$")) { throw new ArgumentException($"Invalid identifier: {tableName}"); }
@@ -1534,7 +1537,11 @@ namespace Contensive.Processor.Controllers {
                     if (!Regex.IsMatch(indexName, @"^[a-zA-Z0-9_]+$")) { continue; }
                     executeNonQuery($"DROP INDEX [{indexName}] ON [{tableName}];");
                 }
-                core.cache.invalidateAll();
+                if (tellOtherProcesses) {
+                    core.cache.invalidateAll();
+                } else {
+                    core.cache.invalidateAllInThisProcess();
+                }
                 core.cacheRuntime.clear();
             } catch (Exception ex) {
                 logger.Error(ex, $"{core.logCommonMessage}");
