@@ -845,6 +845,19 @@ namespace Contensive.Processor.Controllers {
                                 // ----- Login By Email - show email entry form for unauthenticated users
                                 if (core.session.isAuthenticated) {
                                     ContentBlocked = false;
+                                } else if (!core.siteProperties.getBoolean(sitePropertyName_AllowLoginByEmailOtp, true)) {
+                                    //
+                                    // -- email code login is off, the email form would be refused. Show the login form, as a page blocked with login does
+                                    result = core.addon.execute(core.cacheRuntime.addonCache.create(addonGuidLoginForm), new CPUtilsBaseClass.addonExecuteContext {
+                                        addonType = CPUtilsBaseClass.addonContext.ContextPage,
+                                        errorContextMessage = $"calling login form addon [{addonGuidLoginForm}] because content box is blocked with login by email, and login by email is off"
+                                    });
+                                    //
+                                    // -- the form just logged the user in, show the content
+                                    if (core.session.isAuthenticated) {
+                                        result = "";
+                                        ContentBlocked = false;
+                                    }
                                 } else {
                                     result = core.cpParent.Layout.GetLayout(Constants.layoutLoginByEmailGuid, Constants.layoutLoginByEmailName, Constants.layoutLoginByEmailCdnPathFilename);
                                 }

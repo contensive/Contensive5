@@ -45,7 +45,7 @@ namespace Contensive.Processor.Controllers {
         //
         //====================================================================================================
         /// <summary>
-        /// true if a code may still be compared with this guess. A limit of 0 or less is no limit
+        /// true if a code may still be compared with this guess. A limit of 0 or less is no limit, but a saved limit goes through getLimit first and is never 0
         /// </summary>
         /// <param name="attemptNumber">guesses against the code, including this one</param>
         /// <param name="maxAttempts"></param>
