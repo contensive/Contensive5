@@ -45,10 +45,12 @@ public class CacheClearMarkerTests {
         private readonly Func<DateTime> systemClock;
         public readonly CacheClearMarker marker;
         public readonly List<string> log = new();
+        public readonly int id = Interlocked.Increment(ref lastId);
+        private static int lastId = 1000000;
         //
         public FakeProcess(string folder, Func<DateTime> systemClock, Func<TimeSpan> elapsed) {
             this.systemClock = systemClock;
-            marker = new CacheClearMarker(folder, now, elapsed, (ex, message) => log.Add(message));
+            marker = new CacheClearMarker(folder, now, elapsed, (ex, message) => log.Add(message), id);
             // -- the CacheController constructor does this
             marker.getClearDate();
         }
@@ -234,6 +236,60 @@ public class CacheClearMarkerTests {
         Assert.IsTrue(website.isValid("routeMap"), "one clear for the whole install");
     }
     //
+    [TestMethod]
+    public void overlappingInstalls_writeOnce_whenTheLastOneEnds() {
+        FakeProcess installer = createProcess();
+        installer.marker.hold();
+        installer.marker.hold();
+        installer.invalidateAll();
+        Assert.IsFalse(installer.marker.release(), "the other install is still running");
+        Assert.IsFalse(installer.invalidateAll());
+        Assert.IsTrue(installer.marker.release(), "the last one tells the others, also if only the first one changed something");
+        Assert.IsTrue(installer.invalidateAll());
+    }
+    //
+    [TestMethod]
+    public void installThatChangedNothing_hasNothingToTell() {
+        FakeProcess installer = createProcess();
+        installer.marker.hold();
+        Assert.IsFalse(installer.marker.release());
+        //
+        // -- and a change in an earlier install is not remembered
+        installer.marker.hold();
+        installer.marker.noteChange();
+        Assert.IsTrue(installer.marker.release());
+        installer.marker.hold();
+        Assert.IsFalse(installer.marker.release());
+    }
+    //
+    // ==================================================================================================== an install that is killed
+    //
+    [TestMethod]
+    public void killedInstall_isFoundOnce() {
+        FakeProcess service = createProcess();
+        FakeProcess installer = createProcess();
+        installer.marker.hold();
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id), "nothing changed yet");
+        installer.invalidateAll();
+        //
+        // -- the process is killed here. Another process id is not affected
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id + 1000));
+        Assert.IsTrue(service.marker.takeUnfinishedInstall(installer.id));
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id));
+    }
+    //
+    [TestMethod]
+    public void finishedInstall_leavesNothingBehind() {
+        FakeProcess service = createProcess();
+        FakeProcess installer = createProcess();
+        installer.marker.hold();
+        installer.invalidateAll();
+        Assert.IsTrue(installer.marker.release());
+        Assert.IsTrue(installer.invalidateAll());
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id));
+        CollectionAssert.AreEqual(new[] { pathFilename }, Directory.GetFiles(folder));
+    }
+    //
     // ==================================================================================================== criterion 6
     //
     [TestMethod]
@@ -331,6 +387,87 @@ public class CacheClearMarkerTests {
         Assert.IsTrue(installer.invalidateAll());
         wait(1);
         Assert.IsFalse(website.isValid("a"));
+    }
+    //
+    // -- a folder with the name of the marker cannot be opened: UnauthorizedAccessException, and File.Exists returns false, the same as when access is denied
+    [TestMethod]
+    public void deniedFile_isLogged_andDoesNotThrow() {
+        Directory.CreateDirectory(pathFilename);
+        FakeProcess website = createProcess();
+        website.store("a");
+        for (int i = 0; i < 10; i++) { Assert.IsTrue(website.isValid("a")); wait(1); }
+        Assert.AreEqual(1, website.log.Count, "a marker that cannot be read must be in the log");
+        Assert.IsFalse(website.invalidateAll());
+        Assert.AreEqual(2, website.log.Count);
+    }
+    //
+    [TestMethod]
+    public void failedFirstRead_theNextReadUsesTheDateInTheFile() {
+        createProcess().invalidateAll();
+        wait(60);
+        FakeProcess website;
+        using (new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+            website = createProcess();
+            website.store("a");
+        }
+        wait(1);
+        Assert.IsTrue(website.isValid("a"), "the clear was before this process started");
+        //
+        // -- a clear while the first read fails
+        using (new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+            website = createProcess();
+            website.store("a");
+        }
+        wait(0.5);
+        createProcess().invalidateAll();
+        wait(0.5);
+        Assert.IsFalse(website.isValid("a"));
+        website.store("a");
+        wait(5);
+        Assert.IsTrue(website.isValid("a"));
+    }
+    //
+    [TestMethod]
+    public void lockedFile_isWrittenLater_byAProcessThatKeepsRunning() {
+        FakeProcess service = createProcess();
+        FakeProcess website = createProcess();
+        service.invalidateAll();
+        wait(1);
+        website.isValid("");
+        website.store("a");
+        using (new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { Assert.IsFalse(service.invalidateAll()); }
+        service.isValid("");
+        wait(1);
+        service.isValid("");
+        wait(1);
+        Assert.IsTrue(website.isValid("a"), "the time to try again is not reached");
+        wait(CacheClearMarker.writeAgainInterval.TotalSeconds);
+        service.isValid("");
+        wait(1);
+        Assert.IsFalse(website.isValid("a"));
+        //
+        // -- once
+        website.store("a");
+        for (int i = 0; i < 30; i++) { wait(1); service.isValid(""); Assert.IsTrue(website.isValid("a")); }
+    }
+    //
+    [TestMethod]
+    public void lockedFile_isWritten_whenAnInstallerWaits() {
+        FakeProcess website = createProcess();
+        FakeProcess installer = createProcess();
+        installer.invalidateAll();
+        wait(1);
+        website.isValid("");
+        website.store("a");
+        var stream = new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using (Task unlock = Task.Run(() => { Thread.Sleep(1000); stream.Dispose(); })) {
+            Assert.IsFalse(installer.invalidateAll());
+            Assert.IsTrue(installer.marker.finishWrite(TimeSpan.FromSeconds(10)));
+            unlock.Wait();
+        }
+        wait(1);
+        Assert.IsFalse(website.isValid("a"));
+        Assert.IsTrue(installer.marker.finishWrite(TimeSpan.FromHours(1)), "nothing to write, no wait");
     }
     //
     [TestMethod]

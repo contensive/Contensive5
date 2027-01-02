@@ -5,8 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
-using System.Runtime.Serialization;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Contensive.Processor.Tests.UnitTests.Cache;
 //
@@ -38,22 +38,7 @@ public class CacheControllerClearMarkerTests {
         if (Directory.Exists(folder)) { Directory.Delete(folder, true); }
     }
     //
-    private CoreController createCore(bool enableRemoteCache = false) {
-#pragma warning disable SYSLIB0050 // no replacement that also exists in net48
-        var core = (CoreController)FormatterServices.GetUninitializedObject(typeof(CoreController));
-#pragma warning restore SYSLIB0050
-        // -- no finalizer, the core was never constructed
-        GC.SuppressFinalize(core);
-        core.serverConfig = new ServerConfigModel { enableLocalMemoryCache = true, enableLocalFileCache = false, enableRemoteCache = enableRemoteCache, awsElastiCacheConfigurationEndpoint = "" };
-        core.appConfig = new AppConfigModel { name = appName, enabled = true, localPrivatePath = folder };
-        //
-        // -- the constructor sets these, CacheRuntimeController.clear needs them
-        foreach (string name in new[] { "metaDataDictionary", "tableSchemaDictionary" }) {
-            PropertyInfo property = typeof(CacheRuntimeController).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic);
-            property.SetValue(core.cacheRuntime, Activator.CreateInstance(property.PropertyType));
-        }
-        return core;
-    }
+    private CoreController createCore(bool enableRemoteCache = false) => CacheTestCore.create(appName, folder, enableRemoteCache);
     //
     private static void waitForCheck() => Thread.Sleep(1100);
     //
@@ -144,7 +129,12 @@ public class CacheControllerClearMarkerTests {
     public void install_writesTheMarker_whenItThrows() {
         CoreController core = createCore();
         Assert.ThrowsException<InvalidOperationException>(() => {
-            using (core.cache.beginInstall()) { throw new InvalidOperationException("install failed"); }
+            using (core.cache.beginInstall()) {
+                //
+                // -- a record was saved, but the install did not reach its own clear
+                core.cache.invalidateTableDependencyKey("ccaggregatefunctions");
+                throw new InvalidOperationException("install failed");
+            }
         });
         Assert.IsTrue(System.IO.File.Exists(pathFilename));
         //
@@ -159,9 +149,170 @@ public class CacheControllerClearMarkerTests {
         CoreController core = createCore();
         // -- CacheRuntimeController.clear needs private files, and that throws for a disabled app
         core.appConfig.enabled = false;
-        using (core.cache.beginInstall()) { }
+        using (core.cache.beginInstall()) { core.cache.invalidateAll(); }
         Assert.IsTrue(System.IO.File.Exists(pathFilename));
     }
+    //
+    [TestMethod]
+    public void install_thatChangedNothing_writesNothing() {
+        CoreController core = createCore();
+        using (core.cache.beginInstall()) { using (core.cache.beginInstall()) { core.cache.storeObject("key", "value"); } }
+        Assert.AreEqual(0, Directory.GetFiles(folder).Length);
+        Assert.AreEqual("value", core.cache.getText("key"));
+    }
+    //
+    [TestMethod]
+    public void overlappingInstalls_onTwoThreads_writeOnce() {
+        using var bothStarted = new Barrier(2);
+        using var firstEnded = new ManualResetEventSlim();
+        Task first = Task.Run(() => {
+            CoreController core = createCore();
+            using (core.cache.beginInstall()) {
+                bothStarted.SignalAndWait();
+                core.cache.invalidateAll();
+            }
+            Assert.IsFalse(System.IO.File.Exists(pathFilename), "the second install is still running");
+            firstEnded.Set();
+        });
+        Task second = Task.Run(() => {
+            CoreController core = createCore();
+            using (core.cache.beginInstall()) {
+                bothStarted.SignalAndWait();
+                firstEnded.Wait(TimeSpan.FromSeconds(30));
+            }
+            Assert.IsTrue(System.IO.File.Exists(pathFilename));
+        });
+        Task.WaitAll(first, second);
+    }
+    //
+    [TestMethod]
+    public void lockedMarker_atTheEndOfAnInstall_isWritten_butAPageDoesNotWait() {
+        createCore().cache.invalidateAll();
+        string content = System.IO.File.ReadAllText(pathFilename);
+        //
+        // -- a page request
+        CoreController page = createCore();
+        typeof(CoreController).GetProperty("isWebRequest").SetValue(page, true);
+        using (new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            using (page.cache.beginInstall()) { page.cache.invalidateAll(); }
+            Assert.IsTrue(timer.ElapsedMilliseconds < 2000, $"{timer.ElapsedMilliseconds} ms");
+        }
+        Assert.AreEqual(content, System.IO.File.ReadAllText(pathFilename));
+        //
+        // -- cc or a background process
+        var stream = new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Task unlock = Task.Run(() => { Thread.Sleep(3000); stream.Dispose(); });
+        CoreController installer = createCore();
+        using (installer.cache.beginInstall()) { installer.cache.invalidateAll(); }
+        unlock.Wait();
+        Assert.AreNotEqual(content, System.IO.File.ReadAllText(pathFilename));
+    }
+    //
+    [TestMethod]
+    public void killedInstall_clearsTheCacheOnce_andOtherEndedTasksDoNothing() {
+        const int installerId = 123456789;
+        var installer = new CacheClearMarker(folder, () => DateTime.UtcNow, null, null, installerId);
+        installer.hold();
+        installer.write();
+        //
+        // -- finishInstallOfEndedProcess is what the task runner calls
+        MethodInfo processEnded = typeof(CacheController).GetMethod("finishInstallOfEndedProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+        CoreController service = createCore();
+        processEnded.Invoke(service.cache, new object[] { installerId + 1 });
+        Assert.IsFalse(System.IO.File.Exists(pathFilename), "a task that was not an install");
+        processEnded.Invoke(service.cache, new object[] { installerId });
+        string content = System.IO.File.ReadAllText(pathFilename);
+        processEnded.Invoke(service.cache, new object[] { installerId });
+        Assert.AreEqual(content, System.IO.File.ReadAllText(pathFilename), "only once");
+    }
+    //
+    // -- cc --housekeep
+    [TestMethod]
+    public void invalidateAllInThisProcess_doesNotWriteTheMarker() {
+        CoreController core = createCore();
+        core.cache.storeObject("key", "old");
+        core.cache.invalidateAllInThisProcess();
+        Assert.AreEqual("", core.cache.getText("key"));
+        Assert.IsFalse(System.IO.File.Exists(pathFilename));
+    }
+    //
+    [TestMethod]
+    [DataRow(-1, 500, false)] // nvarchar(max)
+    [DataRow(255, 500, true)]
+    [DataRow(500, 500, false)]
+    [DataRow(1000, 500, false)]
+    public void housekeeping_widensOnlyAColumnThatIsTooShort(int columnLength, int textLength, bool expected) {
+        MethodInfo isColumnTooShort = typeof(Contensive.Processor.Addons.Housekeeping.ContentFieldClass).GetMethod("isColumnTooShort", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.AreEqual(expected, isColumnTooShort.Invoke(null, new object[] { columnLength, textLength }));
+    }
+    //
+    // ==================================================================================================== an address the iis site does not know
+    //
+    private static Func<bool> createClearedCheck(CoreController core, DateTime saveDate)
+        => (Func<bool>)typeof(CacheController).GetMethod("createClearedCheck", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(core.cache, new object[] { saveDate });
+    //
+    // -- a site that starts: the core reads the marker, then the routes are built
+    private Func<bool> startSite(bool enableRemoteCache = false) {
+        CoreController core = createCore(enableRemoteCache);
+        _ = core.cache;
+        return createClearedCheck(core, core.dateTimeNowMonotonic);
+    }
+    //
+    [TestMethod]
+    public void unknownAddress_isCheckedAgain_onlyAfterAClear() {
+        Func<bool> routesCleared = startSite();
+        Assert.IsFalse(routesCleared(), "no marker file");
+        Assert.IsTrue(otherProcess.write());
+        waitForCheck();
+        Assert.IsTrue(routesCleared());
+        //
+        // -- default.aspx restarted the site
+        routesCleared = startSite();
+        Assert.IsFalse(routesCleared());
+        waitForCheck();
+        Assert.IsFalse(routesCleared(), "the same address must get the normal 404, or the site restarts again and again");
+        //
+        // -- a clear in the website itself
+        createCore().cache.invalidateAll();
+        Assert.IsTrue(routesCleared());
+    }
+    //
+    // -- a new folder is a new process here, the marker of a folder is kept for the life of the process
+    [TestMethod]
+    [DataRow(30)]
+    [DataRow(-30)]
+    public void unknownAddress_afterARestart_withAnotherClock_isNotCheckedAgain(int days) {
+        Assert.IsTrue(new CacheClearMarker(folder, () => DateTime.UtcNow.AddDays(days), null, null).write());
+        Func<bool> routesCleared = startSite();
+        Assert.IsFalse(routesCleared());
+        waitForCheck();
+        Assert.IsFalse(routesCleared());
+        Assert.IsTrue(new CacheClearMarker(folder, () => DateTime.UtcNow.AddDays(days), null, null).write());
+        waitForCheck();
+        Assert.IsTrue(routesCleared(), "a new clear is seen whatever its date is");
+    }
+    //
+    [TestMethod]
+    public void unknownAddress_withAnUnreadableMarker_isNotCheckedAgain() {
+        Directory.CreateDirectory(pathFilename);
+        Func<bool> routesCleared = startSite();
+        Assert.IsFalse(routesCleared());
+        waitForCheck();
+        Assert.IsFalse(routesCleared());
+    }
+    //
+    [TestMethod]
+    public void unknownAddress_withRemoteCacheOrAnUnknownRouteDate_isNotCheckedAgain() {
+        Func<bool> remote = startSite(enableRemoteCache: true);
+        Func<bool> unknown = createClearedCheck(createCore(), DateTime.MinValue);
+        Assert.IsTrue(otherProcess.write());
+        waitForCheck();
+        Assert.IsFalse(remote());
+        Assert.IsFalse(unknown());
+    }
+    //
+    // ==================================================================================================== other clears
     //
     [TestMethod]
     public void cacheRuntimeClear_doesNotWriteTheMarker() {

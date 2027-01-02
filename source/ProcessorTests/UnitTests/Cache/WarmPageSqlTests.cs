@@ -168,18 +168,20 @@ public class WarmPageSqlTests {
     }
     //
     // -- job 20270101-contensive5-cache-after-install: the addon list was read, then the cache was cleared, then the same request built the route map.
-    // -- the old list must not stay in the cache inside a route map with a new date
+    // -- the old list must not stay in the cache inside a route map with a new date.
+    // -- The list is emptied here, so an old list can be recognized and the link aliases of the test app make no difference
     [TestMethod]
     public void routeMap_builtFromAListReadBeforeAClear_isNotUsedByTheNextRequest() {
         using CPClass cp = new(testAppName);
-        _ = cp.core.cacheRuntime.addonCache;
+        Assert.IsTrue(cp.core.cacheRuntime.addonCache.remoteMethodIdList.Count > 0, "the base collection has remote methods");
+        cp.core.cacheRuntime.addonCache.remoteMethodIdList.Clear();
         using (CPClass cpClear = new(testAppName)) { cpClear.core.cache.invalidateAll(); }
         cp.core.cache.invalidate(RouteMapModel.cacheNameRouteMap);
-        DateTime dateCreated = cp.core.routeMap.dateCreated;
+        _ = cp.core.routeMap;
         using CPClass cpNext = new(testAppName);
-        Assert.AreNotEqual(dateCreated, cpNext.core.routeMap.dateCreated);
+        Assert.IsTrue(cpNext.core.routeMap.routeDictionary.Values.Any(x => x.routeType == RouteMapModel.RouteTypeEnum.remoteMethod));
         //
-        // -- the next request read new lists, so its route map is kept
+        // -- and that route map is kept
         using CPClass cpLast = new(testAppName);
         Assert.AreEqual(cpNext.core.routeMap.dateCreated, cpLast.core.routeMap.dateCreated);
     }
