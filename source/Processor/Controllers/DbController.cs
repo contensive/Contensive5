@@ -1516,8 +1516,18 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         /// <param name="tableName"></param>
         /// <param name="columnName"></param>
+        public void dropIndexesReferencingColumn(string tableName, string columnName) {
+            dropIndexesReferencingColumn(tableName, columnName, true);
+        }
+        //
+        //========================================================================
+        /// <summary>
+        /// Drop all indexes on a table that reference a given column, and choose if the other processes of the site are told to clear their cache.
+        /// </summary>
+        /// <param name="tableName"></param>
+        /// <param name="columnName"></param>
         /// <param name="tellOtherProcesses">false if the caller tells the other processes of the site itself, once after all its changes</param>
-        public void dropIndexesReferencingColumn(string tableName, string columnName, bool tellOtherProcesses = true) {
+        public void dropIndexesReferencingColumn(string tableName, string columnName, bool tellOtherProcesses) {
             try {
                 if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(columnName)) { return; }
                 if (!Regex.IsMatch(tableName, @"^[a-zA-Z0-9_]+$")) { throw new ArgumentException($"Invalid identifier: {tableName}"); }

@@ -851,6 +851,17 @@ namespace Contensive.Processor.Models.Domain {
         //
         //====================================================================================================
         /// <summary>
+        /// update cache for a metadata model, with the current date as save date
+        /// </summary>
+        /// <param name="core"></param>
+        /// <param name="contentId"></param>
+        /// <param name="metaData"></param>
+        public static void setCache(CoreController core, int contentId, ContentMetadataModel metaData) {
+            setCache(core, contentId, metaData, core.dateTimeNowMonotonic);
+        }
+        //
+        //====================================================================================================
+        /// <summary>
         /// update cache for a metadata model
         /// </summary>
         /// <param name="core"></param>
