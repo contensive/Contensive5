@@ -100,10 +100,6 @@ namespace Contensive.Processor.Models.Domain {
                 //
                 // -- create route map and add records from each contributor
                 core.profiler?.markRebuild("routeMap");
-                //
-                // -- save date is read before the data, so a clear during the build invalidates this entry.
-                // -- The lists may have been read earlier in this request, then the route map is as old as they are
-                DateTime saveDate = core.cacheRuntime.loadRouteLists();
                 result = new RouteMapModel {
                     dateCreated = core.dateTimeNowMockable,
                     routeDictionary = new Dictionary<string, RouteClass>()
@@ -126,6 +122,11 @@ namespace Contensive.Processor.Models.Domain {
                         routeType = RouteTypeEnum.admin
                     });
                 }
+                //
+                // -- load the lists, after the admin route so that one also works if this fails.
+                // -- The save date is read before the data, so a clear during the build invalidates this entry.
+                // -- The lists may have been read earlier in this request, then the route map is as old as they are
+                DateTime saveDate = core.cacheRuntime.loadRouteLists();
                 //
                 // -- add remote methods
                 foreach (var remoteMethod in core.cacheRuntime.addonCache.getRemoteMethodAddonList()) {
