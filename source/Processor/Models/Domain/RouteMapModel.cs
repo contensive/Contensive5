@@ -88,6 +88,9 @@ namespace Contensive.Processor.Models.Domain {
                 //
                 // -- create route map and add records from each contributor
                 core.profiler?.markRebuild("routeMap");
+                //
+                // -- save date is read before the data, so a clear during the build invalidates this entry
+                DateTime saveDate = core.dateTimeNowMonotonic;
                 result = new RouteMapModel {
                     dateCreated = core.dateTimeNowMockable,
                     routeDictionary = new Dictionary<string, RouteClass>()
@@ -111,7 +114,8 @@ namespace Contensive.Processor.Models.Domain {
                     });
                 }
                 //
-                // -- add remote methods
+                // -- add remote methods. The addon list may have been read earlier in this request, then the route map is as old as the list
+                saveDate = getEarlier(saveDate, core.cacheRuntime.addonCacheDate);
                 foreach (var remoteMethod in core.cacheRuntime.addonCache.getRemoteMethodAddonList()) {
                     string localRoute = RouteController.normalizeRoute(remoteMethod.name);
                     if (!string.IsNullOrWhiteSpace(localRoute)) {
@@ -163,7 +167,9 @@ namespace Contensive.Processor.Models.Domain {
                 // -- add link aliases
                 // 221119 - each destination (pageid+qsSuffix) may have mulitple urls (name). if not primary (highest id) link alias for this page/qs, forward to the first
                 Dictionary<string, string> usedPages = [];
-                foreach (KeyValuePair<string,LinkAliasModel> kvp in core.cacheRuntime.linkAliasNameDict ) {
+                Dictionary<string, LinkAliasModel> linkAliasNameDict = core.cacheRuntime.linkAliasNameDict;
+                saveDate = getEarlier(saveDate, core.cacheRuntime.linkAliasStoreDate);
+                foreach (KeyValuePair<string,LinkAliasModel> kvp in linkAliasNameDict) {
                     LinkAliasModel linkAlias = kvp.Value;   
                     string localRoute = RouteController.normalizeRoute(linkAlias.name);
                     if (string.IsNullOrEmpty(localRoute)) {
@@ -253,7 +259,7 @@ namespace Contensive.Processor.Models.Domain {
                         linkAliasQSList = linkAliasQSList
                     });
                 }
-                setCache(core, result);
+                setCache(core, result, saveDate);
                 return result;
             } catch (Exception ex) {
                 // -- log error but return what you can. Without routes the application fails hard.
@@ -263,19 +269,22 @@ namespace Contensive.Processor.Models.Domain {
             }
         }
         //
+        private static DateTime getEarlier(DateTime a, DateTime b) => (a < b) ? a : b;
+        //
         //====================================================================================================
         /// <summary>
         /// save the model afer it is created. Depends on addons, linkAlias and LinkForwards
         /// </summary>
         /// <param name="core"></param>
         /// <param name="routeDictionary"></param>
-        private static void setCache(CoreController core, RouteMapModel routeDictionary) {
+        /// <param name="saveDate">read before the data</param>
+        private static void setCache(CoreController core, RouteMapModel routeDictionary, DateTime saveDate) {
             var dependentKeyList = new List<CacheKeyHashClass> {
                 core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
                 core.cache.createTableDependencyKeyHash(LinkAliasModel.tableMetadata.tableNameLower),
                 core.cache.createTableDependencyKeyHash(LinkForwardModel.tableMetadata.tableNameLower)
             };
-            core.cache.storeObject(cacheNameRouteMap, routeDictionary, dependentKeyList);
+            core.cache.storeObject(cacheNameRouteMap, routeDictionary, dependentKeyList, saveDate);
         }
         //
         //====================================================================================================

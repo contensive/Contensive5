@@ -166,4 +166,21 @@ public class WarmPageSqlTests {
         cp.core.cache.storeObject(key, "new", new List<CacheKeyHashClass> { cp.core.cache.createTableDependencyKeyHash(table) }, cp.core.dateTimeNowMonotonic);
         Assert.AreEqual("new", cp.core.cache.getObject<string>(key));
     }
+    //
+    // -- job 20270101-contensive5-cache-after-install: the addon list was read, then the cache was cleared, then the same request built the route map.
+    // -- the old list must not stay in the cache inside a route map with a new date
+    [TestMethod]
+    public void routeMap_builtFromAListReadBeforeAClear_isNotUsedByTheNextRequest() {
+        using CPClass cp = new(testAppName);
+        _ = cp.core.cacheRuntime.addonCache;
+        using (CPClass cpClear = new(testAppName)) { cpClear.core.cache.invalidateAll(); }
+        cp.core.cache.invalidate(RouteMapModel.cacheNameRouteMap);
+        DateTime dateCreated = cp.core.routeMap.dateCreated;
+        using CPClass cpNext = new(testAppName);
+        Assert.AreNotEqual(dateCreated, cpNext.core.routeMap.dateCreated);
+        //
+        // -- the next request read new lists, so its route map is kept
+        using CPClass cpLast = new(testAppName);
+        Assert.AreEqual(cpNext.core.routeMap.dateCreated, cpLast.core.routeMap.dateCreated);
+    }
 }
