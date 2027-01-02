@@ -105,23 +105,63 @@ namespace Contensive.Processor.Controllers {
                 logger.Trace($"{core.logCommonMessage},CacheRuntime.addonCache constuctor");
                 //
                 // -- populate local version from cache
+                _addonCacheDate = core.dateTimeNowMonotonic;
                 _addonCache = core.cache.getObject<CacheStore_AddonModel>(cacheName_addonCache);
                 if(_addonCache != null && !_addonCache.isEmpty) { return _addonCache; }
                 //
                 // -- rebuild cache
                 core.profiler?.markRebuild("addonCache");
-                _addonCache = new CacheStore_AddonModel(core);
                 List<CacheKeyHashClass> dependencyList = [
                     core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
                     core.cache.createTableDependencyKeyHash(AddonIncludeRuleModel.tableMetadata.tableNameLower)
                 ];
+                for (int attempt = 1; attempt <= 2; attempt++) {
+                    //
+                    // -- save date is read before the data, so a clear or an addon saved during the read invalidates this entry
+                    _addonCacheDate = core.dateTimeNowMonotonic;
+                    _addonCache = new CacheStore_AddonModel(core);
+                    //
+                    // -- building the list saves an addon that has no guid or name. Then read it again, or it is stored already invalid
+                    if (!core.cache.isInvalidatedSince(_addonCacheDate, dependencyList)) { break; }
+                }
                 //
                 // -- save cache
-                core.cache.storeObject(cacheName_addonCache, _addonCache, dependencyList);
+                core.cache.storeObject(cacheName_addonCache, _addonCache, dependencyList, _addonCacheDate);
                 return _addonCache;
             }
         }
         private CacheStore_AddonModel _addonCache;
+        //
+        /// <summary>
+        /// When this request read addonCache. Anything built from that list and cached must be saved with a date that is not later, or an old list gets a new date.
+        /// </summary>
+        internal DateTime addonCacheDate {
+            get {
+                _ = addonCache;
+                return _addonCacheDate;
+            }
+        }
+        private DateTime _addonCacheDate;
+        //
+        /// <summary>
+        /// Load the lists the route map is built from, and return the save date for the route map. Loading one of them can save a record (an addon without guid,
+        /// a page without link alias), and then the date of the other one is too old. Both are then read again, or the route map is stored already invalid and
+        /// an ASP.NET site restarts once more.
+        /// </summary>
+        internal DateTime loadRouteLists() {
+            List<CacheKeyHashClass> dependencyList = [
+                core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
+                core.cache.createTableDependencyKeyHash(LinkAliasModel.tableMetadata.tableNameLower)
+            ];
+            for (int attempt = 1; ; attempt++) {
+                DateTime addonDate = addonCacheDate;
+                _ = linkAliasNameDict;
+                DateTime saveDate = (addonDate < linkAliasStoreDate) ? addonDate : linkAliasStoreDate;
+                if ((attempt == 2) || !core.cache.isInvalidatedSince(saveDate, dependencyList)) { return saveDate; }
+                clearAddon();
+                clearLinkAlias();
+            }
+        }
         internal const string cacheName_addonCache = "addonCache";
         //
         //===================================================================================================
@@ -142,12 +182,15 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- rebuild cache
                 core.profiler?.markRebuild("addonRules");
+                //
+                // -- save date is read before the data, so a clear or a rule saved during the read invalidates this entry
+                DateTime saveDate = core.dateTimeNowMonotonic;
                 _addonRulesCache = new CacheStore_AddonRulesModel(core);
                 List<CacheKeyHashClass> dependencyList = [
                     core.cache.createTableDependencyKeyHash(AddonTemplateRuleModel.tableMetadata.tableNameLower),
                     core.cache.createTableDependencyKeyHash(AddonPageRuleModel.tableMetadata.tableNameLower)
                 ];
-                core.cache.storeObject(cacheName_addonRulesCache, _addonRulesCache, dependencyList);
+                core.cache.storeObject(cacheName_addonRulesCache, _addonRulesCache, dependencyList, saveDate);
                 return _addonRulesCache;
             }
         }
@@ -284,6 +327,9 @@ namespace Contensive.Processor.Controllers {
             get {
                 if (_assemblyFileDict != null) { return _assemblyFileDict; }
                 //
+                // -- entries are added to this list during the request and it is saved again, so it keeps the date it was read
+                _assemblyFileDictDate = core.dateTimeNowMonotonic;
+                //
                 // -- if remote-mode collections.xml file is updated, invalidate cache
                 if (!core.privateFiles.localFileStale(AddonController.getPrivateFilesAddonPath() + "Collections.xml")) {
                     _assemblyFileDict = core.cache.getObject<ConcurrentDictionary<string, AssemblyFileDetails>>(AssemblyFileDictCacheName);
@@ -296,6 +342,7 @@ namespace Contensive.Processor.Controllers {
         }
         //
         private ConcurrentDictionary<string, AssemblyFileDetails> _assemblyFileDict;
+        private DateTime _assemblyFileDictDate;
         private const string AssemblyFileDictCacheName = "assemblyFileDict";
         //
         private void assemblyFileDict_Clear() {
@@ -314,7 +361,7 @@ namespace Contensive.Processor.Controllers {
                 core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
                 core.cache.createTableDependencyKeyHash(AddonCollectionModel.tableMetadata.tableNameLower)
             };
-            core.cache.storeObject(AssemblyFileDictCacheName, _assemblyFileDict, dependentKeyList);
+            core.cache.storeObject(AssemblyFileDictCacheName, _assemblyFileDict, dependentKeyList, _assemblyFileDictDate);
         }
         //
         //===================================================================================================
@@ -357,6 +404,7 @@ namespace Contensive.Processor.Controllers {
             //
             // -- load from db
             core.profiler?.markRebuild("layoutDict");
+            DateTime saveDate = core.dateTimeNowMonotonic;
             layoutDict = new LayoutDict();
             foreach (LayoutModel record in DbBaseModel.createList<LayoutModel>(core.cpParent)) {
                 if (!layoutDict.layoutIdDict.ContainsKey(record.id)) {
@@ -372,7 +420,7 @@ namespace Contensive.Processor.Controllers {
             //
             // -- update cache
             var dependentKeyHastList = new List<CacheKeyHashClass>() { core.cache.createTableDependencyKeyHash(LayoutModel.tableMetadata.tableNameLower) };
-            core.cache.storeObject(cacheKey, layoutDict, dependentKeyHastList);
+            core.cache.storeObject(cacheKey, layoutDict, dependentKeyHastList, saveDate);
             return layoutDict;
         }
         //
@@ -444,6 +492,11 @@ namespace Contensive.Processor.Controllers {
         }
         //
         /// <summary>
+        /// When this request read the link alias lists. Same use as addonCacheDate.
+        /// </summary>
+        internal DateTime linkAliasStoreDate { get; private set; }
+        //
+        /// <summary>
         /// load and return the LinkAlias dictionaries
         /// </summary>
         /// <returns></returns>
@@ -452,6 +505,7 @@ namespace Contensive.Processor.Controllers {
             logger.Trace($"{core.logCommonMessage},CacheRuntime.getLinkAliasStore");
             //
             string cacheKey = "LinkAliasStore";
+            linkAliasStoreDate = core.dateTimeNowMonotonic;
             LinkAliasStoreModel linkAliasStore = core.cache.getObject<LinkAliasStoreModel>(cacheKey);
             if (linkAliasStore != null) { return linkAliasStore; }
             //
@@ -460,6 +514,9 @@ namespace Contensive.Processor.Controllers {
             //
             // -- load from db
             core.profiler?.markRebuild("linkAliasStore");
+            //
+            // -- after verifyPageUrl, which can save link aliases
+            linkAliasStoreDate = core.dateTimeNowMonotonic;
             linkAliasStore = new LinkAliasStoreModel();
             foreach (LinkAliasModel linkAlias in DbBaseModel.createList<LinkAliasModel>(core.cpParent,"","id desc")) {
                 if (!linkAliasStore.linkAliasIdDict.ContainsKey(linkAlias.id)) {
@@ -479,7 +536,7 @@ namespace Contensive.Processor.Controllers {
             //
             // -- update cache
             var dependentKeyHastList = new List<CacheKeyHashClass>() { core.cache.createTableDependencyKeyHash(LinkAliasModel.tableMetadata.tableNameLower) };
-            core.cache.storeObject(cacheKey, linkAliasStore, dependentKeyHastList);
+            core.cache.storeObject(cacheKey, linkAliasStore, dependentKeyHastList, linkAliasStoreDate);
             return linkAliasStore;
         }
         //
@@ -578,6 +635,7 @@ namespace Contensive.Processor.Controllers {
             //
             // -- load from db
             core.profiler?.markRebuild("contentStore");
+            DateTime saveDate = core.dateTimeNowMonotonic;
             ContentStore = new ContentStoreModel();
             foreach (ContentModel Content in DbBaseModel.createList<ContentModel>(core.cpParent)) {
                 if (!ContentStore.ContentIdDict.ContainsKey(Content.id)) {
@@ -595,7 +653,7 @@ namespace Contensive.Processor.Controllers {
             //
             // -- update cache
             var dependentKeyHastList = new List<CacheKeyHashClass>() { core.cache.createTableDependencyKeyHash(ContentModel.tableMetadata.tableNameLower) };
-            core.cache.storeObject(cacheKey, ContentStore, dependentKeyHastList);
+            core.cache.storeObject(cacheKey, ContentStore, dependentKeyHastList, saveDate);
             return ContentStore;
         }
         //

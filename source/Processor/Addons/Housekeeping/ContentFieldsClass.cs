@@ -48,12 +48,18 @@ namespace Contensive.Processor.Addons.Housekeeping {
                 string sql = "delete from ccfields from ccfields left join cccontent on cccontent.id=ccfields.contentId where cccontent.id is null";
                 env.core.db.executeNonQuery(sql);
                 //
-                // -- verify text field lengths match textLength metadata
-                verifyTextFieldLengths(env);
-                //
-                // -- verify longtext fields are nvarchar(max) in the database
-                verifyLongTextFieldsAreMax(env);
-
+                // -- the website and the other processes are told once, and only if a column changed. An ASP.NET site restarts for it
+                bool columnChanged = false;
+                try {
+                    //
+                    // -- verify text field lengths match textLength metadata
+                    verifyTextFieldLengths(env, ref columnChanged);
+                    //
+                    // -- verify longtext fields are nvarchar(max) in the database
+                    verifyLongTextFieldsAreMax(env, ref columnChanged);
+                } finally {
+                    if (columnChanged) { env.core.cache.tellOtherProcesses(); }
+                }
             } catch (Exception ex) {
                 logger.Error(ex, $"{env.core.logCommonMessage}");
                 LogController.logAlarm(env.core, "Housekeep, exception, ex [" + ex + "]");
@@ -67,7 +73,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
         /// For text fields with textLength set, verify the database column length matches.
         /// If the db column is shorter than textLength, widen it. Handles index drop/recreate.
         /// </summary>
-        private static void verifyTextFieldLengths(HouseKeepEnvironmentModel env) {
+        private static void verifyTextFieldLengths(HouseKeepEnvironmentModel env, ref bool columnChanged) {
             try {
                 env.log("HousekeepDaily, verifying text field lengths");
                 //
@@ -105,7 +111,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
                         }
                     }
                     if (matchedColumn == null) { continue; }
-                    if (matchedColumn.CHARACTER_MAXIMUM_LENGTH >= textLength) { continue; }
+                    if (!isColumnTooShort(matchedColumn.CHARACTER_MAXIMUM_LENGTH, textLength)) { continue; }
                     //
                     // -- column is shorter than required, widen it
                     env.log($"HousekeepDaily, widening [{tableName}].[{fieldName}] from nvarchar({matchedColumn.CHARACTER_MAXIMUM_LENGTH}) to nvarchar({textLength})");
@@ -118,10 +124,11 @@ namespace Contensive.Processor.Addons.Housekeeping {
                             droppedKeyIndexes.Add(index);
                         }
                     }
-                    env.core.db.dropIndexesReferencingColumn(tableName, fieldName);
+                    env.core.db.dropIndexesReferencingColumn(tableName, fieldName, false);
                     //
                     // -- alter the column
                     env.core.db.executeNonQuery($"ALTER TABLE {tableName} ALTER COLUMN {fieldName} nvarchar({textLength}) NULL");
+                    columnChanged = true;
                     //
                     // -- recreate dropped key-column indexes (INCLUDE-only indexes are not
                     // -- tracked in sp_helpindex schema, so they cannot be recreated here)
@@ -136,6 +143,11 @@ namespace Contensive.Processor.Addons.Housekeeping {
             }
         }
         //
+        /// <summary>
+        /// True if a column has to be widened to hold textLength characters. SQL Server reports -1 for nvarchar(max), which is never too short.
+        /// </summary>
+        internal static bool isColumnTooShort(int columnLength, int textLength) => (columnLength != -1) && (columnLength < textLength);
+        //
         //====================================================================================================
         /// <summary>
         /// LongText (3), HTML (21), and HTMLCode (23) fields should be nvarchar(max) in SQL Server.
@@ -143,7 +155,7 @@ namespace Contensive.Processor.Addons.Housekeeping {
         /// This handles cases where a field was created with a limited size before being changed to LongText.
         /// In SQL Server, CHARACTER_MAXIMUM_LENGTH = -1 means nvarchar(max).
         /// </summary>
-        private static void verifyLongTextFieldsAreMax(HouseKeepEnvironmentModel env) {
+        private static void verifyLongTextFieldsAreMax(HouseKeepEnvironmentModel env, ref bool columnChanged) {
             try {
                 env.log("HousekeepDaily, verifying longtext fields are nvarchar(max)");
                 //
@@ -197,16 +209,18 @@ namespace Contensive.Processor.Addons.Housekeeping {
                     env.log($"HousekeepDaily, widening [{tableName}].[{fieldName}] from {dataType}({matchedColumn.CHARACTER_MAXIMUM_LENGTH}) to nvarchar(max)");
                     //
                     // -- drop all indexes referencing this column (key or INCLUDE columns)
-                    env.core.db.dropIndexesReferencingColumn(tableName, fieldName);
+                    env.core.db.dropIndexesReferencingColumn(tableName, fieldName, false);
                     //
                     // -- legacy text/ntext cannot be altered directly to nvarchar(max),
                     // -- convert to varchar(max) first (SQL Server allows text->varchar(max))
                     if (isLegacyText || isLegacyNtext) {
                         env.core.db.executeNonQuery($"ALTER TABLE {tableName} ALTER COLUMN {fieldName} varchar(max) NULL");
+                        columnChanged = true;
                     }
                     //
                     // -- alter the column to nvarchar(max)
                     env.core.db.executeNonQuery($"ALTER TABLE {tableName} ALTER COLUMN {fieldName} nvarchar(max) NULL");
+                    columnChanged = true;
                     //
                     // -- do not recreate dropped indexes because the column is now
                     // -- nvarchar(max), which SQL Server does not allow as an index key

@@ -67,6 +67,18 @@ namespace Contensive.Processor.Models.Domain {
         /// </summary>
         public DateTime dateCreated { get; set; }
         //
+        /// <summary>
+        /// The save date of this route map in the cache. Internal, so it is not part of the cached json. DateTime.MinValue if not known.
+        /// </summary>
+        internal DateTime saveDate { get; private set; }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// For core only. Returns a check the iis app can call for an address it does not know: true if the cache was cleared after this route map was built,
+        /// so a request to the default page builds a new one. It uses no core and no database.
+        /// </summary>
+        public Func<bool> createClearedCheck(CoreController core) => core.cache.createClearedCheck(saveDate);
+        //
         //====================================================================================================
         /// <summary>
         /// public dictionary of routes in the model
@@ -109,6 +121,20 @@ namespace Contensive.Processor.Models.Domain {
                         virtualRoute = adminMapRoute,
                         routeType = RouteTypeEnum.admin
                     });
+                }
+                //
+                // -- load the lists, after the admin route so that one also works if this fails.
+                // -- The save date is read before the data, so a clear during the build invalidates this entry.
+                // -- The lists may have been read earlier in this request, then the route map is as old as they are
+                DateTime saveDate = DateTime.MinValue;
+                bool listsLoaded = false;
+                try {
+                    saveDate = core.cacheRuntime.loadRouteLists();
+                    listsLoaded = true;
+                } catch (Exception ex) {
+                    //
+                    // -- continue, the remote methods do not need the link aliases
+                    logger.Error(ex, $"{core.logCommonMessage}, the lists for the route map could not be loaded. The route map has no link aliases and is not cached");
                 }
                 //
                 // -- add remote methods
@@ -156,6 +182,9 @@ namespace Contensive.Processor.Models.Domain {
                         });
                     }
                 }
+                //
+                // -- without the link aliases the route map is not complete, so it is not cached and the next request builds it again
+                if (!listsLoaded) { return result; }
                 //
                 // -- build landing page dictionary (maps pageId to canonical domain root, or empty string if config error)
                 Dictionary<int, string> landingPageDict = buildLandingPageDictionary(core);
@@ -253,7 +282,8 @@ namespace Contensive.Processor.Models.Domain {
                         linkAliasQSList = linkAliasQSList
                     });
                 }
-                setCache(core, result);
+                result.saveDate = saveDate;
+                setCache(core, result, saveDate);
                 return result;
             } catch (Exception ex) {
                 // -- log error but return what you can. Without routes the application fails hard.
@@ -269,13 +299,14 @@ namespace Contensive.Processor.Models.Domain {
         /// </summary>
         /// <param name="core"></param>
         /// <param name="routeDictionary"></param>
-        private static void setCache(CoreController core, RouteMapModel routeDictionary) {
+        /// <param name="saveDate">read before the data</param>
+        private static void setCache(CoreController core, RouteMapModel routeDictionary, DateTime saveDate) {
             var dependentKeyList = new List<CacheKeyHashClass> {
                 core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
                 core.cache.createTableDependencyKeyHash(LinkAliasModel.tableMetadata.tableNameLower),
                 core.cache.createTableDependencyKeyHash(LinkForwardModel.tableMetadata.tableNameLower)
             };
-            core.cache.storeObject(cacheNameRouteMap, routeDictionary, dependentKeyList);
+            core.cache.storeObject(cacheNameRouteMap, routeDictionary, dependentKeyList, saveDate);
         }
         //
         //====================================================================================================

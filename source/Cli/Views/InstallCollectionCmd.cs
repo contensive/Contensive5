@@ -56,7 +56,8 @@ namespace Contensive.CLI {
                 var nonCritialErrorList = new List<string>();
                 if (string.IsNullOrEmpty(appName)) {
                     foreach (var kvp in cpServer.core.serverConfig.apps) {
-                        using (CPClass cpApp = new(kvp.Key)) {
+                        using (CPClass cpApp = new(kvp.Key))
+                        using (cpApp.core.cache.beginInstall()) {
                             var context = new Stack<string>();
                             context.Push("command line interface install command [" + collectionName + ", " + collectionGuid + "]");
                             ErrorReturnModel returnErrorMessage = new();
@@ -68,7 +69,8 @@ namespace Contensive.CLI {
                         }
                     }
                 } else {
-                    using (CPClass cpApp = new(appName)) {
+                    using (CPClass cpApp = new(appName))
+                    using (cpApp.core.cache.beginInstall()) {
                         var context = new Stack<string>();
                         context.Push("command line interface install command [" + collectionName + ", " + collectionGuid + "]");
                         ErrorReturnModel returnErrorMessage = new();

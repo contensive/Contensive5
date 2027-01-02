@@ -4,6 +4,8 @@
     // Lightweight catch-all handler for URLs that don't match any Contensive route.
     // Runs the PreRouteSecurityFilter (in-memory check, no Contensive session)
     // and returns 403 for blocked IPs or 404 for clean unmatched requests.
+    // If the cache was cleared after the site loaded its routes, for example by an install, a clean unmatched
+    // request goes to default.aspx instead of 404, because the address can be new.
     //
     void Page_Load() {
         //
@@ -40,6 +42,11 @@
                 Response.StatusCode = 403;
                 Response.StatusDescription = "Forbidden";
                 Response.Write("403 Forbidden");
+            } else if (ConfigurationClass.isRouteMapCleared()) {
+                //
+                // -- the address can be new, for example after an install. default.aspx answers with the current routes, or its own 404, and restarts the site
+                Server.Transfer("~/default.aspx");
+                return;
             } else {
                 Response.StatusCode = 404;
                 Response.StatusDescription = "Not Found";

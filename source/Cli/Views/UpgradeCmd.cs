@@ -44,13 +44,15 @@ namespace Contensive.CLI {
                 // -- upgrade app
                 using CPClass upgradeApp = new Contensive.Processor.CPClass(appName);
                 if (upgradeApp.GetAppConfig().enabled) {
-                    var errors = BuildController.upgrade(upgradeApp.core, false, repair);
-                    if (errors.Count > 0) {
-                        foreach (string error in errors) {
-                            allErrors.Add($"[{appName}] {error}");
+                    using (upgradeApp.core.cache.beginInstall()) {
+                        var errors = BuildController.upgrade(upgradeApp.core, false, repair);
+                        if (errors.Count > 0) {
+                            foreach (string error in errors) {
+                                allErrors.Add($"[{appName}] {error}");
+                            }
                         }
+                        upgradeApp.Cache.InvalidateAll();
                     }
-                    upgradeApp.Cache.InvalidateAll();
                     recycleApp(upgradeApp);
                 }
             } else {
@@ -59,13 +61,15 @@ namespace Contensive.CLI {
                 foreach (var kvp in cp.core.serverConfig.apps) {
                     using CPClass upgradeApp = new CPClass(kvp.Key);
                     if (upgradeApp.GetAppConfig().enabled) {
-                        var errors = BuildController.upgrade(upgradeApp.core, false, repair);
-                        if (errors.Count > 0) {
-                            foreach (string error in errors) {
-                                allErrors.Add($"[{kvp.Key}] {error}");
+                        using (upgradeApp.core.cache.beginInstall()) {
+                            var errors = BuildController.upgrade(upgradeApp.core, false, repair);
+                            if (errors.Count > 0) {
+                                foreach (string error in errors) {
+                                    allErrors.Add($"[{kvp.Key}] {error}");
+                                }
                             }
+                            upgradeApp.Cache.InvalidateAll();
                         }
-                        upgradeApp.Cache.InvalidateAll();
                         recycleApp(upgradeApp);
                     }
                 }

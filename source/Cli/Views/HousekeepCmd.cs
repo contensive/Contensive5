@@ -19,7 +19,9 @@ namespace Contensive.CLI {
                 using (Contensive.Processor.CPClass cpApp = new Contensive.Processor.CPClass(appName)) {
                     cpApp.Doc.SetProperty("force", true);
                     cpApp.executeAddon(Contensive.Processor.Constants.addonGuidHousekeep, BaseClasses.CPUtilsBaseClass.addonContext.ContextSimple);
-                    cpApp.Cache.InvalidateAll();
+                    //
+                    // -- only this process. Housekeeping must not restart the website
+                    cpApp.core.cache.invalidateAllInThisProcess();
                 }
             } else {
                 //
@@ -29,7 +31,9 @@ namespace Contensive.CLI {
                     using (Contensive.Processor.CPClass cpApp = new Contensive.Processor.CPClass(housekeepAppName)) {
                         cpApp.Doc.SetProperty("force", true);
                         cpApp.executeAddon(Contensive.Processor.Constants.addonGuidHousekeep, BaseClasses.CPUtilsBaseClass.addonContext.ContextSimple);
-                        cpApp.Cache.InvalidateAll();
+                        //
+                        // -- only this process. Housekeeping must not restart the website
+                        cpApp.core.cache.invalidateAllInThisProcess();
                     }
                 }
             }

@@ -229,6 +229,10 @@ void InvalidateTable(string tableName)
 void invalidateTableDependencyKey(string tableName)
 ```
 
+`InvalidateAll()` and `ClearAll()` clear the whole cache for every process of the site: the website, the Task Service and `cc.exe`. With local memory cache the other processes follow within about a second. The other methods only clear the cache of the process that calls them, unless the site uses Redis.
+
+Installs, upgrades and uninstalls already clear the cache when they end. Do not call `InvalidateAll()` often from a background process: an ASP.NET (.NET Framework) site restarts after each call. See [Clearing local memory cache](redis-cache-setup.md#clearing-local-memory-cache).
+
 ### Key Creation
 
 ```csharp
