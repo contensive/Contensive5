@@ -41,6 +41,10 @@ namespace Contensive.Processor.Controllers {
                     returnUserError = $"Collection not found for guid [{collectionGuid}].";
                     return false;
                 }
+                //
+                // -- the website and the other processes are told to clear their cache once, when the uninstall ends
+                using IDisposable installScope = core.cache.beginInstall();
+                //
                 logger.Info($"{core.logCommonMessage}, uninstallCollection [{collection.name}], guid [{collectionGuid}], id [{collection.id}]");
                 //
                 // -- get collection folder config before we delete the db record (needed for file cleanup)

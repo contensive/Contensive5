@@ -62,7 +62,8 @@ namespace Contensive.CLI {
         /// <param name="collectionPhysicalPathFilename"></param>
         private static void installCollectionFile( string appName, string collectionPhysicalPathFilename, bool skipCdefInstall) {
             string logPrefix = "CLI";
-            using (CPClass cpApp = new CPClass(appName)) {
+            using (CPClass cpApp = new CPClass(appName))
+            using (cpApp.core.cache.beginInstall()) {
                 var contextLog = new Stack<string>();
                 contextLog.Push("command line interface install command [" + collectionPhysicalPathFilename + "]");
                 //

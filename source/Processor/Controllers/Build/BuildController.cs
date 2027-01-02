@@ -33,6 +33,9 @@ namespace Contensive.Processor.Controllers.Build {
         /// <param name="isNewBuild"></param>
         /// <param name="repair"></param>
         public static List<string> upgrade(CoreController core, bool isNewBuild, bool repair) {
+            //
+            // -- the website and the other processes are told to clear their cache once, when the outermost install ends
+            using IDisposable installScope = core.cache.beginInstall();
             var installationErrors = new List<string>();
             try {
                 //

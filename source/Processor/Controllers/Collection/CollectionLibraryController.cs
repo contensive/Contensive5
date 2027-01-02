@@ -238,6 +238,9 @@ namespace Contensive.Processor.Controllers {
         /// <param name="collectionsInstalledList"></param>
         /// <returns></returns>
         public static bool installCollectionFromLibrary(CoreController core, bool isDependency, Stack<string> contextLog, string collectionGuid, ref ErrorReturnModel return_ErrorMessage, bool IsNewBuild, bool installDependencies, ref List<string> nonCriticalErrorList, string logPrefix, ref List<string> collectionsInstalledList, bool skipCdefInstall) {
+            //
+            // -- the website and the other processes are told to clear their cache once, when the outermost install ends
+            using IDisposable installScope = core.cache.beginInstall();
             bool UpgradeOK = true;
             try {
                 //

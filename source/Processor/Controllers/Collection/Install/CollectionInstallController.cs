@@ -54,6 +54,9 @@ namespace Contensive.Processor.Controllers {
         /// <param name="logPrefix"></param>
         /// <param name="collectionsInstalledList">A list of collection guids that are already installed this pass. All collections that install will be added to it. </param>
         public static void installBaseCollection(CoreController core, Stack<string> contextLog, bool isNewBuild, bool installDependencies, ref List<string> nonCriticalErrorList, string logPrefix, List<string> collectionsInstalledList, bool skipCdefInstall) {
+            //
+            // -- the website and the other processes are told to clear their cache once, when the outermost install ends
+            using IDisposable installScope = core.cache.beginInstall();
             try {
                 contextLog.Push("installBaseCollection");
                 traceContextLog(core, contextLog);
@@ -176,6 +179,9 @@ namespace Contensive.Processor.Controllers {
         /// <param name="isDependency"></param>
         /// <returns></returns>
         public static bool installCollectionFromCollectionFolder(CoreController core, bool isDependency, Stack<string> contextLog, string collectionGuid, ref ErrorReturnModel return_ErrorMessage, bool IsNewBuild, bool installDependencies, ref List<string> nonCriticalErrorList, string logPrefix, ref List<string> collectionsInstalledList, bool includeBaseMetaDataInstall, ref List<string> collectionsDownloaded, bool skipCdefInstall, string contextHint = "") {
+            //
+            // -- the website and the other processes are told to clear their cache once, when the outermost install ends
+            using IDisposable installScope = core.cache.beginInstall();
             bool result = false;
             string collectionNameForLog = "";
             try {
@@ -1186,6 +1192,9 @@ namespace Contensive.Processor.Controllers {
         /// <param name="collectionsDownloaded">List of collections that have been downloaded during this istall pass but have not been installed yet. Do no need to download them again.</param>
         /// <returns></returns>
         public static bool installCollectionsFromTempFolder(CoreController core, bool isDependency, Stack<string> contextLog, string installTempPath, ref ErrorReturnModel return_ErrorMessage, ref List<string> collectionsInstalledList, bool IsNewBuild, bool installDependencies, ref List<string> nonCriticalErrorList, string logPrefix, bool includeBaseMetaDataInstall, ref List<string> collectionsDownloaded, bool skipCdefInstall) {
+            //
+            // -- the website and the other processes are told to clear their cache once, when the outermost install ends
+            using IDisposable installScope = core.cache.beginInstall();
             bool returnSuccess = false;
             try {
                 contextLog.Push(MethodInfo.GetCurrentMethod().Name + ", [" + installTempPath + "]");
@@ -1233,6 +1242,9 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         /// <param name="skipCdefInstall">if true, skip all cdef during install. </param>
         public static bool installCollectionFromTempFile(CoreController core, bool isDependency, Stack<string> contextLog, string tempPathFilename, ref ErrorReturnModel return_ErrorMessage, ref string return_CollectionGUID, bool IsNewBuild, bool installDependencies, ref List<string> nonCriticalErrorList, string logPrefix, ref List<string> collectionsInstalledList, bool skipCdefInstall) {
+            //
+            // -- the website and the other processes are told to clear their cache once, when the outermost install ends
+            using IDisposable installScope = core.cache.beginInstall();
             bool returnSuccess = true;
             try {
                 contextLog.Push(MethodInfo.GetCurrentMethod().Name + ", [" + tempPathFilename + "]");
