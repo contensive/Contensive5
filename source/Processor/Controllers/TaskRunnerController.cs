@@ -206,6 +206,7 @@ namespace Contensive.Processor.Controllers {
                                 process.StartInfo.WorkingDirectory = workingDirectory;
                                 process.StartInfo.Arguments = arguments;
                                 process.StartInfo.WindowStyle = ProcessWindowStyle.Hidden;
+                                DateTime processStartedUtc = DateTime.UtcNow;
                                 process.Start();
                                 //
                                 // -- determine how long to wait
@@ -234,7 +235,7 @@ namespace Contensive.Processor.Controllers {
                                 }
                                 //
                                 // -- an install that did not reach its end has not told the website to clear its cache
-                                cp.core.cache.finishInstallOfEndedProcess(process.Id);
+                                cp.core.cache.finishInstallOfEndedProcess(process.Id, processStartedUtc);
                                 if (killed) {
                                     //
                                     // -- mark the task as failed immediately so housekeeping doesn't have to catch it

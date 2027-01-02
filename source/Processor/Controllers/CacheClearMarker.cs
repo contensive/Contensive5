@@ -29,8 +29,9 @@ namespace Contensive.Processor.Controllers {
     /// 7. Nothing in this class throws because of the file.
     /// 8. A write that failed is tried again at a later check, so a process that keeps running still tells the others. Only the end of an install outside
     ///    a web request waits for it (finishWrite), because that process is about to exit.
-    /// 9. An install that changed something leaves a pending file with its process id until the marker is written. The task runner looks for it
-    ///    when a task process has ended, so an install that was killed still tells the others.
+    /// 9. An install that changed something, and a write that found the marker locked, leave a pending file with the process id until the marker is written.
+    ///    The task runner looks for it when a task process has ended, so an install that was killed still tells the others. An ASP.NET site that restarts
+    ///    keeps its process id, so it looks for its own file at the first check. A file from before the process started belongs to an older process.
     /// </remarks>
     internal sealed class CacheClearMarker {
         //
@@ -171,6 +172,9 @@ namespace Contensive.Processor.Controllers {
                     // -- without the folder there is nothing to wait for
                     writePending = ex is not DirectoryNotFoundException;
                     writeAgainAt = elapsed() + writeAgainInterval;
+                    //
+                    // -- locked. An ASP.NET site can restart before the next try. Not when access is denied, then trying again does not help
+                    if (writePending && ex is IOException) { createPendingFile(); }
                     if (isLogDue(ref writeProblemLogged)) {
                         logProblem?.Invoke(ex, $"cache clear marker [{pathFilename}] could not be written. It is tried again while this process runs. Until then, other processes of this site can use old cache entries");
                     }
@@ -218,11 +222,7 @@ namespace Contensive.Processor.Controllers {
                 if (holdCount == 0) { return false; }
                 if (!changedInHold) {
                     changedInHold = true;
-                    try {
-                        File.WriteAllText(pendingPathFilename, "An install is running in this process, or it did not end normally.");
-                    } catch (Exception) {
-                        // -- only needed if this process is killed. A folder that cannot be written is logged when the marker is written
-                    }
+                    createPendingFile();
                 }
                 return true;
             }
@@ -232,18 +232,49 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Call when another process has ended. True, once, if an install in it did not write the marker. The caller then clears the cache.
         /// </summary>
-        internal bool takeUnfinishedInstall(int processId) {
+        /// <param name="processId"></param>
+        /// <param name="startedUtc">a time just before that process was started. An older file is from another process that had the same id, it is only deleted</param>
+        internal bool takeUnfinishedInstall(int processId, DateTime startedUtc) {
             string unfinished = getPendingPathFilename(processId);
             if (!File.Exists(unfinished)) { return false; }
+            bool isOld = false;
             try {
+                isOld = File.GetLastWriteTimeUtc(unfinished) < startedUtc;
                 File.Delete(unfinished);
             } catch (Exception ex) {
                 logProblem?.Invoke(ex, $"file [{unfinished}] could not be deleted");
             }
-            return true;
+            return !isOld;
+        }
+        //
+        /// <summary>
+        /// True, once, if this process did not write the marker before its ASP.NET site restarted. If the file cannot be deleted the answer is false,
+        /// or every restart would clear the cache again.
+        /// </summary>
+        private bool takeOwnPendingFile() {
+            lock (holdLock) {
+                if (changedInHold || !File.Exists(pendingPathFilename)) { return false; }
+                try {
+                    using Process process = Process.GetCurrentProcess();
+                    bool isOld = File.GetLastWriteTimeUtc(pendingPathFilename) < process.StartTime.ToUniversalTime();
+                    File.Delete(pendingPathFilename);
+                    return !isOld;
+                } catch (Exception ex) {
+                    logProblem?.Invoke(ex, $"file [{pendingPathFilename}] could not be read or deleted");
+                    return false;
+                }
+            }
         }
         //
         private string getPendingPathFilename(int processId) => Path.Combine(Path.GetDirectoryName(pathFilename), $"cacheClearPending{processId}.txt");
+        //
+        private void createPendingFile() {
+            try {
+                File.WriteAllText(pendingPathFilename, "This process still has to tell the other processes of the site that the cache was cleared, or it ended before it did.");
+            } catch (Exception) {
+                // -- only needed if this process is killed or its site restarts. A folder that cannot be written is logged when the marker is written
+            }
+        }
         //
         private void deletePendingFile() {
             //
@@ -267,6 +298,9 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         private void check() {
             Interlocked.Exchange(ref nextCheckTicks, (elapsed() + checkInterval).Ticks);
+            //
+            // -- a write that failed before this ASP.NET site restarted
+            if (!checkedOnce && !writePending && takeOwnPendingFile()) { writePending = true; }
             //
             // -- a write that failed earlier, one try without waiting
             if (writePending && (Volatile.Read(ref holdCount) == 0) && (elapsed() >= writeAgainAt)) { tryWrite(1); }

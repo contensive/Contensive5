@@ -803,12 +803,18 @@ namespace Contensive.Processor.Controllers {
         //
         /// <summary>
         /// The task runner calls this when a task process has ended. If an install in that process did not reach its end, for example because it was killed,
-        /// the cache is cleared for every process of the site.
+        /// the cache is cleared for every process of the site. Never throws, the task runner still has to save the result of the task.
         /// </summary>
-        internal void finishInstallOfEndedProcess(int processId) {
-            if (clearMarker?.takeUnfinishedInstall(processId) != true) { return; }
-            logger.Warn($"{core.logCommonMessage},process [{processId}] ended during an install, the cache is cleared");
-            invalidateAll();
+        /// <param name="processId"></param>
+        /// <param name="startedUtc">a time just before the process was started</param>
+        internal void finishInstallOfEndedProcess(int processId, DateTime startedUtc) {
+            try {
+                if (clearMarker?.takeUnfinishedInstall(processId, startedUtc) != true) { return; }
+                logger.Warn($"{core.logCommonMessage},process [{processId}] ended before it told the other processes about a cache clear, for example during an install. The cache is cleared");
+                invalidateAll();
+            } catch (Exception ex) {
+                logger.Error(ex, $"{core.logCommonMessage},the cache could not be cleared after process [{processId}] ended");
+            }
         }
         //
         /// <summary>

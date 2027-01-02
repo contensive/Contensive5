@@ -19,6 +19,7 @@ public class CacheClearMarkerTests {
     //
     private string folder;
     private TimeSpan elapsed = TimeSpan.Zero;
+    private readonly DateTime started = DateTime.UtcNow.AddMinutes(-1);
     private DateTime clock = new(2027, 1, 1, 12, 0, 0, DateTimeKind.Utc);
     //
     private string pathFilename => Path.Combine(folder, CacheClearMarker.filename);
@@ -45,12 +46,13 @@ public class CacheClearMarkerTests {
         private readonly Func<DateTime> systemClock;
         public readonly CacheClearMarker marker;
         public readonly List<string> log = new();
-        public readonly int id = Interlocked.Increment(ref lastId);
+        public readonly int id;
         private static int lastId = 1000000;
         //
-        public FakeProcess(string folder, Func<DateTime> systemClock, Func<TimeSpan> elapsed) {
+        public FakeProcess(string folder, Func<DateTime> systemClock, Func<TimeSpan> elapsed, int id = 0) {
+            this.id = (id != 0) ? id : Interlocked.Increment(ref lastId);
             this.systemClock = systemClock;
-            marker = new CacheClearMarker(folder, now, elapsed, (ex, message) => log.Add(message), id);
+            marker = new CacheClearMarker(folder, now, elapsed, (ex, message) => log.Add(message), this.id);
             // -- the CacheController constructor does this
             marker.getClearDate();
         }
@@ -269,13 +271,13 @@ public class CacheClearMarkerTests {
         FakeProcess service = createProcess();
         FakeProcess installer = createProcess();
         installer.marker.hold();
-        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id), "nothing changed yet");
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id, started), "nothing changed yet");
         installer.invalidateAll();
         //
         // -- the process is killed here. Another process id is not affected
-        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id + 1000));
-        Assert.IsTrue(service.marker.takeUnfinishedInstall(installer.id));
-        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id));
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id + 1000, started));
+        Assert.IsTrue(service.marker.takeUnfinishedInstall(installer.id, started));
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id, started));
     }
     //
     [TestMethod]
@@ -286,8 +288,89 @@ public class CacheClearMarkerTests {
         installer.invalidateAll();
         Assert.IsTrue(installer.marker.release());
         Assert.IsTrue(installer.invalidateAll());
-        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id));
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(installer.id, started));
         CollectionAssert.AreEqual(new[] { pathFilename }, Directory.GetFiles(folder));
+    }
+    //
+    [TestMethod]
+    public void pendingFileOfAnOlderProcess_isDeletedAndIgnored() {
+        FakeProcess service = createProcess();
+        FakeProcess stopped = createProcess();
+        stopped.marker.hold();
+        stopped.invalidateAll();
+        //
+        // -- later a task gets the same process id
+        Assert.IsFalse(service.marker.takeUnfinishedInstall(stopped.id, DateTime.UtcNow.AddMinutes(1)));
+        Assert.AreEqual(0, Directory.GetFiles(folder).Length);
+        //
+        // -- and a process that finds it for its own id. The file is older than this test process
+        System.IO.File.WriteAllText(pendingPathFilename(stopped.id), "");
+        System.IO.File.SetLastWriteTimeUtc(pendingPathFilename(stopped.id), DateTime.UtcNow.AddYears(-1));
+        _ = restart(stopped);
+        Assert.AreEqual(0, Directory.GetFiles(folder).Length, "no marker, so no other process clears its cache");
+    }
+    //
+    // ==================================================================================================== an ASP.NET site that restarts, in the same process
+    //
+    private string pendingPathFilename(int id) => Path.Combine(folder, $"cacheClearPending{id}.txt");
+    //
+    private FakeProcess restart(FakeProcess process) => new(folder, () => clock, () => elapsed, process.id);
+    //
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void lockedFile_isWrittenAfterARestart(bool install) {
+        FakeProcess service = createProcess();
+        FakeProcess website = createProcess();
+        website.invalidateAll();
+        wait(1);
+        service.isValid("");
+        service.store("a");
+        using (new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+            if (install) {
+                website.marker.hold();
+                website.invalidateAll();
+                Assert.IsTrue(website.marker.release());
+            }
+            Assert.IsFalse(website.invalidateAll());
+        }
+        website = restart(website);
+        website.store("routeMap");
+        wait(1);
+        Assert.IsFalse(service.isValid("a"), "the other process is told after the restart");
+        CollectionAssert.AreEqual(new[] { pathFilename }, Directory.GetFiles(folder));
+        //
+        // -- and only once, and the site does not restart again
+        service.store("a");
+        for (int i = 0; i < 30; i++) { wait(1); Assert.IsTrue(website.isValid("routeMap")); Assert.IsTrue(service.isValid("a")); }
+        website = restart(website);
+        wait(1);
+        Assert.IsTrue(service.isValid("a"));
+    }
+    //
+    [TestMethod]
+    public void lockedFile_stillLockedAfterTheRestart_restartsTheSiteOnceMore() {
+        FakeProcess website = createProcess();
+        website.invalidateAll();
+        wait(1);
+        using (new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+            Assert.IsFalse(website.invalidateAll());
+            website = restart(website);
+            website.store("routeMap");
+            wait(1);
+            Assert.IsTrue(website.isValid("routeMap"));
+        }
+        //
+        // -- a route map that is not valid restarts the site
+        int restarts = 0;
+        for (int i = 0; i < 60; i++) {
+            wait(1);
+            if (website.isValid("routeMap")) { continue; }
+            restarts++;
+            website = restart(website);
+            website.store("routeMap");
+        }
+        Assert.AreEqual(1, restarts);
     }
     //
     // ==================================================================================================== criterion 6
@@ -459,9 +542,9 @@ public class CacheClearMarkerTests {
         wait(1);
         website.isValid("");
         website.store("a");
-        var stream = new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        using var stream = new FileStream(pathFilename, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.IsFalse(installer.invalidateAll());
         using (Task unlock = Task.Run(() => { Thread.Sleep(1000); stream.Dispose(); })) {
-            Assert.IsFalse(installer.invalidateAll());
             Assert.IsTrue(installer.marker.finishWrite(TimeSpan.FromSeconds(10)));
             unlock.Wait();
         }

@@ -212,6 +212,7 @@ public class CacheControllerClearMarkerTests {
     [TestMethod]
     public void killedInstall_clearsTheCacheOnce_andOtherEndedTasksDoNothing() {
         const int installerId = 123456789;
+        DateTime started = DateTime.UtcNow.AddMinutes(-1);
         var installer = new CacheClearMarker(folder, () => DateTime.UtcNow, null, null, installerId);
         installer.hold();
         installer.write();
@@ -219,12 +220,30 @@ public class CacheControllerClearMarkerTests {
         // -- finishInstallOfEndedProcess is what the task runner calls
         MethodInfo processEnded = typeof(CacheController).GetMethod("finishInstallOfEndedProcess", BindingFlags.Instance | BindingFlags.NonPublic);
         CoreController service = createCore();
-        processEnded.Invoke(service.cache, new object[] { installerId + 1 });
+        processEnded.Invoke(service.cache, new object[] { installerId + 1, started });
         Assert.IsFalse(System.IO.File.Exists(pathFilename), "a task that was not an install");
-        processEnded.Invoke(service.cache, new object[] { installerId });
+        processEnded.Invoke(service.cache, new object[] { installerId, started });
         string content = System.IO.File.ReadAllText(pathFilename);
-        processEnded.Invoke(service.cache, new object[] { installerId });
+        processEnded.Invoke(service.cache, new object[] { installerId, started });
         Assert.AreEqual(content, System.IO.File.ReadAllText(pathFilename), "only once");
+    }
+    //
+    // -- the task runner marks the task as failed after this call
+    [TestMethod]
+    public void killedInstall_anErrorInTheClear_doesNotStopTheTaskRunner() {
+        const int installerId = 123456788;
+        var installer = new CacheClearMarker(folder, () => DateTime.UtcNow, null, null, installerId);
+        installer.hold();
+        installer.write();
+        CoreController service = createCore();
+        _ = service.cache.getText("key");
+        //
+        // -- without an app configuration invalidateAll throws
+        service.appConfig = null;
+        Assert.ThrowsException<NullReferenceException>(() => service.cache.invalidateAll());
+        MethodInfo processEnded = typeof(CacheController).GetMethod("finishInstallOfEndedProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+        processEnded.Invoke(service.cache, new object[] { installerId, DateTime.UtcNow.AddMinutes(-1) });
+        Assert.AreEqual(0, Directory.GetFiles(folder).Length, "the pending file was found");
     }
     //
     // -- cc --housekeep
