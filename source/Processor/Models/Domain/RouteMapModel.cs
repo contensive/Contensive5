@@ -126,7 +126,16 @@ namespace Contensive.Processor.Models.Domain {
                 // -- load the lists, after the admin route so that one also works if this fails.
                 // -- The save date is read before the data, so a clear during the build invalidates this entry.
                 // -- The lists may have been read earlier in this request, then the route map is as old as they are
-                DateTime saveDate = core.cacheRuntime.loadRouteLists();
+                DateTime saveDate = DateTime.MinValue;
+                bool listsLoaded = false;
+                try {
+                    saveDate = core.cacheRuntime.loadRouteLists();
+                    listsLoaded = true;
+                } catch (Exception ex) {
+                    //
+                    // -- continue, the remote methods do not need the link aliases
+                    logger.Error(ex, $"{core.logCommonMessage}, the lists for the route map could not be loaded. The route map has no link aliases and is not cached");
+                }
                 //
                 // -- add remote methods
                 foreach (var remoteMethod in core.cacheRuntime.addonCache.getRemoteMethodAddonList()) {
@@ -173,6 +182,9 @@ namespace Contensive.Processor.Models.Domain {
                         });
                     }
                 }
+                //
+                // -- without the link aliases the route map is not complete, so it is not cached and the next request builds it again
+                if (!listsLoaded) { return result; }
                 //
                 // -- build landing page dictionary (maps pageId to canonical domain root, or empty string if config error)
                 Dictionary<int, string> landingPageDict = buildLandingPageDictionary(core);

@@ -113,6 +113,25 @@ public class CacheListSaveDateTests {
         Assert.IsTrue(next.routeMap.routeDictionary.ContainsKey("secondmethod"), string.Join(",", next.routeMap.routeDictionary.Keys));
     }
     //
+    [TestMethod]
+    [DataRow("left join ccLinkAliases")] // verifyPageUrl
+    [DataRow(" from ccLinkAliases ")]
+    public void routeMap_keepsTheRemoteMethods_ifTheLinkAliasesCannotBeRead(string failingSql) {
+        int failed = 0;
+        onQuery = sql => {
+            if (sql.IndexOf(failingSql, StringComparison.OrdinalIgnoreCase) < 0) { return; }
+            failed++;
+            throw new InvalidOperationException("the database does not answer");
+        };
+        CoreController core = createCore();
+        Assert.IsTrue(core.routeMap.routeDictionary.ContainsKey("firstmethod"), string.Join(",", core.routeMap.routeDictionary.Keys));
+        Assert.AreEqual(1, failed, "the same request does not try it again");
+        Assert.IsFalse(isCached(RouteMapModel.cacheNameRouteMap), "a route map without link aliases must not be kept");
+        onQuery = null;
+        Assert.IsTrue(createCore().routeMap.routeDictionary.ContainsKey("firstmethod"));
+        Assert.IsTrue(isCached(RouteMapModel.cacheNameRouteMap));
+    }
+    //
     // ==================================================================================================== building a list saves a record
     //
     [TestMethod]
@@ -184,6 +203,11 @@ public class CacheListSaveDateTests {
         ContentMetadataModel.setCache(core, 1, new ContentMetadataModel(), saveDate);
         Assert.IsNull(ContentMetadataModel.getCache(createCore(), 1));
         ContentMetadataModel.setCache(core, 1, new ContentMetadataModel(), core.dateTimeNowMonotonic);
+        Assert.IsNotNull(ContentMetadataModel.getCache(createCore(), 1));
+        //
+        // -- the old signature
+        createOtherCore().cache.invalidateAll();
+        ContentMetadataModel.setCache(core, 1, new ContentMetadataModel());
         Assert.IsNotNull(ContentMetadataModel.getCache(createCore(), 1));
     }
 }
