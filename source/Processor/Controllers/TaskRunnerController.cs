@@ -226,10 +226,16 @@ namespace Contensive.Processor.Controllers {
                                 } else {
                                     process.WaitForExit(timeoutMsec);
                                 }
-                                if (!process.HasExited) {
+                                bool killed = !process.HasExited;
+                                if (killed) {
                                     logger.Error($"{cp.core.logCommonMessage},TaskRunner killing process, task timed out, app [{appKVP.Value.name}], task [{task.name}]");
                                     process.Kill();
                                     process.WaitForExit();
+                                }
+                                //
+                                // -- an install that did not reach its end has not told the website to clear its cache
+                                cp.core.cache.finishInstallOfEndedProcess(process.Id);
+                                if (killed) {
                                     //
                                     // -- mark the task as failed immediately so housekeeping doesn't have to catch it
                                     task.dateCompleted = cp.core.dateTimeNowMockable;

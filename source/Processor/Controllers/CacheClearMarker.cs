@@ -27,6 +27,10 @@ namespace Contensive.Processor.Controllers {
     /// 5. A file that is missing, locked or not complete changes nothing. It is read again at the next check.
     /// 6. The file is overwritten, never replaced, so it keeps the permissions it inherited from the private folder.
     /// 7. Nothing in this class throws because of the file.
+    /// 8. A write that failed is tried again at a later check, so a process that keeps running still tells the others. Only the end of an install outside
+    ///    a web request waits for it (finishWrite), because that process is about to exit.
+    /// 9. An install that changed something leaves a pending file with its process id until the marker is written. The task runner looks for it
+    ///    when a task process has ended, so an install that was killed still tells the others.
     /// </remarks>
     internal sealed class CacheClearMarker {
         //
@@ -43,6 +47,13 @@ namespace Contensive.Processor.Controllers {
         //
         private const int writeAttempts = 5;
         private const int writeRetryMsec = 50;
+        //
+        /// <summary>pause between the tries of finishWrite</summary>
+        private static readonly TimeSpan finishWriteStep = TimeSpan.FromMilliseconds(250);
+        //
+        /// <summary>a failed write is tried again after this time, by the next check</summary>
+        internal static readonly TimeSpan writeAgainInterval = TimeSpan.FromSeconds(10);
+        //
         private const string dateFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
         private const int dateLength = 28;
         private const int contentLength = dateLength + 1 + 32;
@@ -64,7 +75,16 @@ namespace Contensive.Processor.Controllers {
         private int readFailures;
         private TimeSpan? readProblemLogged;
         private TimeSpan? writeProblemLogged;
+        //
+        /// <summary>the last write failed, and the other processes still have to be told</summary>
+        private volatile bool writePending;
+        private TimeSpan writeAgainAt;
+        //
+        private readonly object holdLock = new();
         private int holdCount;
+        private bool changedInHold;
+        //
+        private readonly string pendingPathFilename;
         //
         //====================================================================================================
         /// <summary>
@@ -73,8 +93,14 @@ namespace Contensive.Processor.Controllers {
         /// <param name="utcNow">the clock used for cache save dates, strictly increasing</param>
         /// <param name="elapsed">elapsed time source for the check interval. Null uses a monotonic timer, tests provide their own</param>
         /// <param name="logProblem">called when the file cannot be read or written, not more than once per logInterval for each</param>
-        internal CacheClearMarker(string folder, Func<DateTime> utcNow, Func<TimeSpan> elapsed, Action<Exception, string> logProblem) {
+        /// <param name="processId">0 for this process, tests provide their own</param>
+        internal CacheClearMarker(string folder, Func<DateTime> utcNow, Func<TimeSpan> elapsed, Action<Exception, string> logProblem, int processId = 0) {
             pathFilename = Path.Combine(folder, filename);
+            if (processId == 0) {
+                using Process process = Process.GetCurrentProcess();
+                processId = process.Id;
+            }
+            pendingPathFilename = getPendingPathFilename(processId);
             this.utcNow = utcNow;
             if (elapsed == null) {
                 Stopwatch timer = Stopwatch.StartNew();
@@ -118,18 +144,40 @@ namespace Contensive.Processor.Controllers {
         /// Does nothing while an install holds the signal, the install writes it when it ends.
         /// </summary>
         /// <returns>true if the file was written</returns>
-        internal bool write() {
+        internal bool write() => !noteChange() && tryWrite(writeAttempts);
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Wait until a write that failed succeeds, for example because another program has the file open. Only for a process that is about to exit, never in a
+        /// web request. Other threads are not blocked during the wait. Stops when a new install holds the signal, that install then writes it.
+        /// </summary>
+        /// <returns>true if nothing is left to write</returns>
+        internal bool finishWrite(TimeSpan maxWait) {
+            for (long tries = maxWait.Ticks / finishWriteStep.Ticks; writePending && (tries > 0); tries--) {
+                Thread.Sleep(finishWriteStep);
+                if (noteChange()) { return false; }
+                tryWrite(1);
+            }
+            return !writePending;
+        }
+        //
+        private bool tryWrite(int attempts) {
             lock (fileLock) {
-                if (Volatile.Read(ref holdCount) > 0) { return false; }
                 string id = Guid.NewGuid().ToString("N");
                 try {
-                    writeFile($"{utcNow().ToString(dateFormat, CultureInfo.InvariantCulture)} {id}");
+                    writeFile($"{utcNow().ToString(dateFormat, CultureInfo.InvariantCulture)} {id}", attempts);
                 } catch (Exception ex) {
+                    //
+                    // -- without the folder there is nothing to wait for
+                    writePending = ex is not DirectoryNotFoundException;
+                    writeAgainAt = elapsed() + writeAgainInterval;
                     if (isLogDue(ref writeProblemLogged)) {
-                        logProblem?.Invoke(ex, $"cache clear marker [{pathFilename}] could not be written. Other processes of this site can use old cache entries until the cache is cleared there");
+                        logProblem?.Invoke(ex, $"cache clear marker [{pathFilename}] could not be written. It is tried again while this process runs. Until then, other processes of this site can use old cache entries");
                     }
                     return false;
                 }
+                writePending = false;
+                deletePendingFile();
                 //
                 // -- a marker another process wrote just before this one is overwritten and can no longer be seen, so the date is read after the write
                 knownId = id;
@@ -143,12 +191,72 @@ namespace Contensive.Processor.Controllers {
         /// <summary>
         /// Start of an install. write does nothing until every hold is released.
         /// </summary>
-        internal void hold() => Interlocked.Increment(ref holdCount);
+        internal void hold() {
+            lock (holdLock) { Volatile.Write(ref holdCount, holdCount + 1); }
+        }
         //
         /// <summary>
-        /// End of an install. The caller then clears the cache, which writes the marker if no other install is running in this process.
+        /// End of an install.
         /// </summary>
-        internal void release() => Interlocked.Decrement(ref holdCount);
+        /// <returns>true if this was the last install running in this process and something changed. The caller then clears the cache, which writes the marker</returns>
+        internal bool release() {
+            lock (holdLock) {
+                Volatile.Write(ref holdCount, holdCount - 1);
+                if ((holdCount > 0) || !changedInHold) { return false; }
+                changedInHold = false;
+                return true;
+            }
+        }
+        //
+        /// <summary>
+        /// Something in the cache was cleared. During an install this is remembered, so an install that changed nothing does not clear the cache of the others.
+        /// </summary>
+        /// <returns>true if an install holds the signal</returns>
+        internal bool noteChange() {
+            if (Volatile.Read(ref holdCount) == 0) { return false; }
+            lock (holdLock) {
+                if (holdCount == 0) { return false; }
+                if (!changedInHold) {
+                    changedInHold = true;
+                    try {
+                        File.WriteAllText(pendingPathFilename, "An install is running in this process, or it did not end normally.");
+                    } catch (Exception) {
+                        // -- only needed if this process is killed. A folder that cannot be written is logged when the marker is written
+                    }
+                }
+                return true;
+            }
+        }
+        //
+        //====================================================================================================
+        /// <summary>
+        /// Call when another process has ended. True, once, if an install in it did not write the marker. The caller then clears the cache.
+        /// </summary>
+        internal bool takeUnfinishedInstall(int processId) {
+            string unfinished = getPendingPathFilename(processId);
+            if (!File.Exists(unfinished)) { return false; }
+            try {
+                File.Delete(unfinished);
+            } catch (Exception ex) {
+                logProblem?.Invoke(ex, $"file [{unfinished}] could not be deleted");
+            }
+            return true;
+        }
+        //
+        private string getPendingPathFilename(int processId) => Path.Combine(Path.GetDirectoryName(pathFilename), $"cacheClearPending{processId}.txt");
+        //
+        private void deletePendingFile() {
+            //
+            // -- keep it if a new install started and already changed something
+            lock (holdLock) {
+                if (changedInHold) { return; }
+                try {
+                    File.Delete(pendingPathFilename);
+                } catch (Exception) {
+                    // -- harmless, at most one extra clear when a later task process gets the same id
+                }
+            }
+        }
         //
         //====================================================================================================
         //
@@ -159,14 +267,10 @@ namespace Contensive.Processor.Controllers {
         /// </summary>
         private void check() {
             Interlocked.Exchange(ref nextCheckTicks, (elapsed() + checkInterval).Ticks);
+            //
+            // -- a write that failed earlier, one try without waiting
+            if (writePending && (Volatile.Read(ref holdCount) == 0) && (elapsed() >= writeAgainAt)) { tryWrite(1); }
             try {
-                if (!File.Exists(pathFilename)) {
-                    //
-                    // -- normal until the first clear. If the file was deleted, keep what is known
-                    knownIdValid = true;
-                    readFailures = 0;
-                    return;
-                }
                 if (!tryParse(readFile(), out DateTime fileDate, out string id)) { throw new InvalidDataException("The content is not complete."); }
                 readFailures = 0;
                 if (knownIdValid && (id == knownId)) { return; }
@@ -177,6 +281,12 @@ namespace Contensive.Processor.Controllers {
                 knownId = id;
                 knownIdValid = true;
                 if (clearDate.Ticks > Interlocked.Read(ref clearDateTicks)) { Interlocked.Exchange(ref clearDateTicks, clearDate.Ticks); }
+            } catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException) {
+                //
+                // -- normal until the first clear. If the file was deleted, keep what is known.
+                // -- File.Exists is not used, it also returns false when access is denied, and that must be logged
+                knownIdValid = true;
+                readFailures = 0;
             } catch (Exception ex) {
                 readFailures++;
                 if ((readFailures >= readFailuresBeforeLog) && isLogDue(ref readProblemLogged)) {
@@ -214,7 +324,7 @@ namespace Contensive.Processor.Controllers {
             return Encoding.ASCII.GetString(buffer, 0, length);
         }
         //
-        private void writeFile(string content) {
+        private void writeFile(string content, int attempts) {
             byte[] bytes = Encoding.ASCII.GetBytes(content);
             for (int attempt = 1; ; attempt++) {
                 try {
@@ -224,7 +334,7 @@ namespace Contensive.Processor.Controllers {
                     stream.Write(bytes, 0, bytes.Length);
                     stream.SetLength(bytes.Length);
                     return;
-                } catch (IOException ex) when ((attempt < writeAttempts) && ex is not DirectoryNotFoundException) {
+                } catch (IOException ex) when ((attempt < attempts) && ex is not DirectoryNotFoundException) {
                     Thread.Sleep(writeRetryMsec);
                 }
             }
