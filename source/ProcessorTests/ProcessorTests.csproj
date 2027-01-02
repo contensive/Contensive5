@@ -97,6 +97,12 @@
     <Compile Include="..\IisUtil\IisFolders.cs" Link="Linked\IisFolders.cs" />
     <Compile Include="..\Cli\Controllers\SiteFolderAccess.cs" Link="Linked\SiteFolderAccess.cs" />
     <Compile Include="..\Cli\Controllers\SiteFolderPath.cs" Link="Linked\SiteFolderPath.cs" />
+    <!-- CacheWiringTests reads the calls these commands make, it does not run them. CompatibilityCmd is only here because the others call it -->
+    <Compile Include="..\Cli\Views\HousekeepCmd.cs" Link="Linked\HousekeepCmd.cs" />
+    <Compile Include="..\Cli\Views\InstallCollectionCmd.cs" Link="Linked\InstallCollectionCmd.cs" />
+    <Compile Include="..\Cli\Views\InstallCollectionFileCmd.cs" Link="Linked\InstallCollectionFileCmd.cs" />
+    <Compile Include="..\Cli\Views\UpgradeCmd.cs" Link="Linked\UpgradeCmd.cs" />
+    <Compile Include="..\Cli\Views\CompatibilityCmd.cs" Link="Linked\CompatibilityCmd.cs" />
     <Compile Include="..\iisDefaultSite\PreRouteSecurityFilter.cs" Link="Linked\PreRouteSecurityFilter.cs" />
     <Compile Include="..\Models\Models\Domain\AuthenticationLockoutPolicy.cs" Link="Linked\AuthenticationLockoutPolicy.cs" />
   </ItemGroup>
