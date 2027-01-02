@@ -50,7 +50,7 @@ Patterns and blocked IPs reload from the database every 5 minutes. Only one thre
 
 ### IIS (iisDefaultSite)
 
-A catch-all route `{*url}` is registered **after** all Contensive routes in `ConfigurationClass.loadRouteMap()`. It maps to `SecurityCatchAll.aspx`, a minimal page that calls `PreRouteSecurityFilter.Check()` and returns 403 or 404. The catch-all is re-added on every route reload so it survives `RouteTable.Routes.Clear()`.
+A catch-all route `{*url}` is registered **after** all Contensive routes in `ConfigurationClass.loadRouteMap()`. It maps to `SecurityCatchAll.aspx`, a minimal page that calls `PreRouteSecurityFilter.Check()` and returns 403 or 404. If the cache was cleared after the site loaded its routes, for example by an install, a request that is not blocked goes to `default.aspx` instead of 404: the address can be new. `default.aspx` answers with the current routes, or its own 404, and restarts the site. After the restart the same address gets the normal 404. With Redis this check is off. The catch-all is re-added on every route reload so it survives `RouteTable.Routes.Clear()`.
 
 `PreRouteSecurityFilter.Initialize()` is called in `Global.asax Application_Start`.
 

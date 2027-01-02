@@ -17,8 +17,11 @@ For any deployment with more than one server, use Redis.
 The website, the Task Service and `cc.exe` are separate processes, and each has its own local memory cache. An install from the Add-on Manager runs in `cc.exe`, not in the website.
 
 - When one process clears the whole cache (`cp.Cache.InvalidateAll()`), it also writes `cacheCleared.txt` in the site's local private folder. The other processes check this file at most once a second, and then stop using everything they cached before.
-- An install, upgrade or uninstall writes the file once, when it ends, also if it fails. You do not have to clear the cache after an install.
-- An ASP.NET (.NET Framework) site restarts once after each clear, because its list of addresses is built again. Do not call `InvalidateAll()` often from a background process.
+- An install, upgrade or uninstall writes the file once, when it ends, also if it fails. If it changed nothing, it does not write the file. You do not have to clear the cache after an install.
+- While an install runs in a background task, `cacheClearPending<process id>.txt` is in the same folder. If the task is stopped, for example because of its timeout, the Task Service finds this file and clears the cache. If you stop `cc` yourself during an install, clear the cache yourself.
+- If another program has `cacheCleared.txt` open, an install in the background or with `cc` waits up to 12 seconds for it. A page never waits for it: a process that keeps running tries again about every 10 seconds.
+- An ASP.NET (.NET Framework) site restarts once after each clear, at the next request that reaches `default.aspx`, because its list of addresses is built again. A request for an address the site does not know yet goes there too, so a new remote method or page works at once. Do not call `InvalidateAll()` often from a background process.
+- Housekeeping (`cc --housekeep` and the daily task) does not clear the cache of the website, unless it changed the length of a database column. Then it does so once.
 - Only clearing the whole cache is shared. `Invalidate`, `InvalidateTable` and a saved record only clear the cache of the process that calls them. Use Redis if the other processes must see those too.
 - The app pool account, the Task Service account and administrators must be able to change files in the private folder. See Folder access in [iis-configuration.md](iis-configuration.md). If the file cannot be written or read, the site keeps working, the problem is in the log, and you have to clear the cache by hand.
 - You can delete the file. It is made again at the next clear.
