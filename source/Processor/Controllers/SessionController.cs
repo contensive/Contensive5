@@ -136,7 +136,7 @@ namespace Contensive.Processor.Controllers {
                         // -- try browser language if available
                         string HTTP_Accept_Language = core.webServer.getBrowserAcceptLanguage();
                         if (!string.IsNullOrEmpty(HTTP_Accept_Language)) {
-                            List<LanguageModel> languageList = DbBaseModel.createList<LanguageModel>(core.cpParent, "(HTTP_Accept_Language='" + DbController.encodeSQLText( HTTP_Accept_Language ) + "')");
+                            List<LanguageModel> languageList = DbBaseModel.createList<LanguageModel>(core.cpParent, $"(HTTP_Accept_Language={DbController.encodeSQLText(HTTP_Accept_Language)})");
                             if (languageList.Count > 0) {
                                 _language = languageList[0];
                             }

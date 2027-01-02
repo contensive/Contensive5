@@ -1793,7 +1793,9 @@ namespace Contensive.Processor.Controllers {
             if (expression == null) { return "null"; }
             string returnResult = GenericController.getText(expression);
             if (string.IsNullOrEmpty(returnResult)) { return "null"; }
-            return " N'" + GenericController.strReplace(returnResult, "'", "''") + "'";
+            //
+            // -- ordinal replace
+            return $" N'{returnResult.Replace("'", "''")}'";
         }
         //
         // ====================================================================================================
@@ -1804,9 +1806,9 @@ namespace Contensive.Processor.Controllers {
         /// <returns></returns>
         public static string encodeSqlTextLike(string expression) {
             if (expression == null) { return ""; }
-            string working = expression.replace("[", "[[]", StringComparison.InvariantCultureIgnoreCase);
-            working = working.replace("%", "[%]", StringComparison.InvariantCultureIgnoreCase);
-            working = working.replace("_", "[_]", StringComparison.InvariantCultureIgnoreCase);
+            string working = expression.Replace("[", "[[]");
+            working = working.Replace("%", "[%]");
+            working = working.Replace("_", "[_]");
             return encodeSQLText("%" + working + "%");
         }
         //
