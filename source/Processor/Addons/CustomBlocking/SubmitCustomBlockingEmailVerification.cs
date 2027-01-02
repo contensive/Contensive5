@@ -33,9 +33,10 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                 }
                 //
                 // -- rate limit: count verification records for this email in the last hour
+                // -- dateadded is saved with this server's clock, so do not compare it to getdate(). Sql Server can be in another time zone
                 int maxSendsPerHour = cp.Site.GetInteger("VerificationMaxSendsPerHour", 5);
                 if (maxSendsPerHour > 0) {
-                    string rateSql = $"select count(*) as cnt from ccCustomBlockingVerificationEmails where emailSentTo={cp.Db.EncodeSQLText(emailInput)} and dateadded>dateadd(hour,-1,getdate())";
+                    string rateSql = $"select count(*) as cnt from ccCustomBlockingVerificationEmails where emailSentTo={cp.Db.EncodeSQLText(emailInput)} and dateadded>{cp.Db.EncodeSQLDate(DateTime.Now.AddHours(-1))}";
                     using (var cs = cp.CSNew()) {
                         if (cs.OpenSQL(rateSql)) {
                             int recentCount = cs.GetInteger("cnt");
@@ -54,7 +55,7 @@ namespace Contensive.Processor.Addons.CustomBlocking {
                 if (!string.IsNullOrEmpty(requestIp)) {
                     int maxSendsPerIpPerHour = cp.Site.GetInteger("VerificationMaxSendsPerIpPerHour", 10);
                     if (maxSendsPerIpPerHour > 0) {
-                        string ipRateSql = $"select count(*) as cnt from ccCustomBlockingVerificationEmails where requestIp={cp.Db.EncodeSQLText(requestIp)} and dateadded>dateadd(hour,-1,getdate())";
+                        string ipRateSql = $"select count(*) as cnt from ccCustomBlockingVerificationEmails where requestIp={cp.Db.EncodeSQLText(requestIp)} and dateadded>{cp.Db.EncodeSQLDate(DateTime.Now.AddHours(-1))}";
                         using (var cs = cp.CSNew()) {
                             if (cs.OpenSQL(ipRateSql)) {
                                 int recentIpCount = cs.GetInteger("cnt");

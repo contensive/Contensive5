@@ -43,8 +43,9 @@ namespace Contensive.Processor.Controllers {
         private static CreateOtpResult createAndSendNewOtp(CPBaseClass cp, string email, bool cancelUnusedCodes) {
             //
             // -- rate limit: count OTP records for this email in the last hour
+            // -- dateadded is saved with this server's clock, so do not compare it to getdate(). Sql Server can be in another time zone
             int maxSendsPerHour = OtpVerifyPolicy.getLimit(cp.Site.GetInteger(sitePropertyName_OtpMaxSendsPerHour, OtpVerifyPolicy.defaultMaxSendsPerHour), OtpVerifyPolicy.defaultMaxSendsPerHour);
-            string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where email={cp.Db.EncodeSQLText(email)} and dateadded>dateadd(hour,-1,getdate())";
+            string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where email={cp.Db.EncodeSQLText(email)} and dateadded>{cp.Db.EncodeSQLDate(DateTime.Now.AddHours(-1))}";
             using (var cs = cp.CSNew()) {
                 if (cs.OpenSQL(rateSql)) {
                     int recentCount = cs.GetInteger("cnt");
@@ -240,7 +241,7 @@ namespace Contensive.Processor.Controllers {
         public static bool isIpRateLimited(CPBaseClass cp, string requestIp) {
             if (string.IsNullOrEmpty(requestIp)) { return false; }
             int maxSendsPerIpPerHour = OtpVerifyPolicy.getLimit(cp.Site.GetInteger(sitePropertyName_OtpMaxSendsPerIpPerHour, OtpVerifyPolicy.defaultMaxSendsPerIpPerHour), OtpVerifyPolicy.defaultMaxSendsPerIpPerHour);
-            string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where requestIp={cp.Db.EncodeSQLText(requestIp)} and dateadded>dateadd(hour,-1,getdate())";
+            string rateSql = $"select count(*) as cnt from ccLoginByEmailOtp where requestIp={cp.Db.EncodeSQLText(requestIp)} and dateadded>{cp.Db.EncodeSQLDate(DateTime.Now.AddHours(-1))}";
             using (var cs = cp.CSNew()) {
                 if (cs.OpenSQL(rateSql)) {
                     return cs.GetInteger("cnt") >= maxSendsPerIpPerHour;
