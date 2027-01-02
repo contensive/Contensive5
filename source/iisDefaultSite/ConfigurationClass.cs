@@ -60,6 +60,14 @@ public class ConfigurationClass {
     // 
     // ====================================================================================================
     /// <summary>
+    /// True if the cache was cleared after this site loaded its routes, for example by an install in another process. An address this site does not know can then
+    /// be a new one. default.aspx builds the new routes and restarts the site. Always false with Redis. At most one small file read a second, no session, no database.
+    /// </summary>
+    public static bool isRouteMapCleared() => routesCleared();
+    private static volatile Func<bool> routesCleared = () => false;
+    // 
+    // ====================================================================================================
+    /// <summary>
     /// load the routemap
     /// </summary>
     /// <param name="cp"></param>
@@ -69,6 +77,7 @@ public class ConfigurationClass {
             LogController.logShortLine("configurationClass, loadRouteMap enter, [" + cp.Site.Name + "]", Contensive.BaseClasses.CPLogBaseClass.LogLevel.Trace);
             // 
             HttpContext.Current.Application["routeMapDateCreated"] = cp.routeMap.dateCreated;
+            routesCleared = cp.routeMap.createClearedCheck(cp.core);
             // 
             RouteTable.Routes.Clear();
             foreach (var newRouteKeyValuePair in cp.routeMap.routeDictionary) {

@@ -40,6 +40,11 @@
                 Response.StatusCode = 403;
                 Response.StatusDescription = "Forbidden";
                 Response.Write("403 Forbidden");
+            } else if (ConfigurationClass.isRouteMapCleared()) {
+                //
+                // -- the address can be new, for example after an install. default.aspx answers with the current routes, or its own 404, and restarts the site
+                Server.Transfer("~/default.aspx");
+                return;
             } else {
                 Response.StatusCode = 404;
                 Response.StatusDescription = "Not Found";
