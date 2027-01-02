@@ -327,6 +327,9 @@ namespace Contensive.Processor.Models.Domain {
                     // load Db version
                     //
                     core.profiler?.markRebuild("metadata");
+                    //
+                    // -- save date is read before the data, so a clear during the read invalidates this entry
+                    DateTime saveDate = core.dateTimeNowMonotonic;
                     HashSet<string> ccFieldsColumns = core.db.getTableColumnNames("ccFields");
                     string editGroupFieldSelect = $",{(ccFieldsColumns.Contains("EditGroup") ? "f.EditGroup" : "''")} as EditGroup";
                     string textLengthFieldSelect = $",{(ccFieldsColumns.Contains("TextLength") ? "f.TextLength" : "0")} as TextLength";
@@ -640,7 +643,7 @@ namespace Contensive.Processor.Models.Domain {
                         }
                     }
                     if (!fieldLoadException) {
-                        setCache(core, content.id, result);
+                        setCache(core, content.id, result, saveDate);
                     }
                 }
                 if (!fieldLoadException) {
@@ -853,8 +856,9 @@ namespace Contensive.Processor.Models.Domain {
         /// <param name="core"></param>
         /// <param name="contentId"></param>
         /// <param name="metaData"></param>
-        public static void setCache(CoreController core, int contentId, ContentMetadataModel metaData) {
-            core.cache.storeObject(createKey(core, contentId), metaData);
+        /// <param name="saveDate">core.dateTimeNowMonotonic, read before the data</param>
+        public static void setCache(CoreController core, int contentId, ContentMetadataModel metaData, DateTime saveDate) {
+            core.cache.storeObject(createKey(core, contentId), metaData, new List<CacheKeyHashClass>(), saveDate);
         }
         //
         //====================================================================================================

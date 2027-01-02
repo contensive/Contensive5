@@ -111,14 +111,19 @@ namespace Contensive.Processor.Controllers {
                 //
                 // -- rebuild cache
                 core.profiler?.markRebuild("addonCache");
-                //
-                // -- save date is read before the data, so a clear or an addon saved during the read invalidates this entry
-                _addonCacheDate = core.dateTimeNowMonotonic;
-                _addonCache = new CacheStore_AddonModel(core);
                 List<CacheKeyHashClass> dependencyList = [
                     core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
                     core.cache.createTableDependencyKeyHash(AddonIncludeRuleModel.tableMetadata.tableNameLower)
                 ];
+                for (int attempt = 1; attempt <= 2; attempt++) {
+                    //
+                    // -- save date is read before the data, so a clear or an addon saved during the read invalidates this entry
+                    _addonCacheDate = core.dateTimeNowMonotonic;
+                    _addonCache = new CacheStore_AddonModel(core);
+                    //
+                    // -- building the list saves an addon that has no guid or name. Then read it again, or it is stored already invalid
+                    if (!core.cache.isInvalidatedSince(_addonCacheDate, dependencyList)) { break; }
+                }
                 //
                 // -- save cache
                 core.cache.storeObject(cacheName_addonCache, _addonCache, dependencyList, _addonCacheDate);
@@ -137,6 +142,26 @@ namespace Contensive.Processor.Controllers {
             }
         }
         private DateTime _addonCacheDate;
+        //
+        /// <summary>
+        /// Load the lists the route map is built from, and return the save date for the route map. Loading one of them can save a record (an addon without guid,
+        /// a page without link alias), and then the date of the other one is too old. Both are then read again, or the route map is stored already invalid and
+        /// an ASP.NET site restarts once more.
+        /// </summary>
+        internal DateTime loadRouteLists() {
+            List<CacheKeyHashClass> dependencyList = [
+                core.cache.createTableDependencyKeyHash(AddonModel.tableMetadata.tableNameLower),
+                core.cache.createTableDependencyKeyHash(LinkAliasModel.tableMetadata.tableNameLower)
+            ];
+            for (int attempt = 1; ; attempt++) {
+                DateTime addonDate = addonCacheDate;
+                _ = linkAliasNameDict;
+                DateTime saveDate = (addonDate < linkAliasStoreDate) ? addonDate : linkAliasStoreDate;
+                if ((attempt == 2) || !core.cache.isInvalidatedSince(saveDate, dependencyList)) { return saveDate; }
+                clearAddon();
+                clearLinkAlias();
+            }
+        }
         internal const string cacheName_addonCache = "addonCache";
         //
         //===================================================================================================
