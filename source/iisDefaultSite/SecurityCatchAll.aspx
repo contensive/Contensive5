@@ -4,6 +4,8 @@
     // Lightweight catch-all handler for URLs that don't match any Contensive route.
     // Runs the PreRouteSecurityFilter (in-memory check, no Contensive session)
     // and returns 403 for blocked IPs or 404 for clean unmatched requests.
+    // If the cache was cleared after the site loaded its routes, for example by an install, a clean unmatched
+    // request goes to default.aspx instead of 404, because the address can be new.
     //
     void Page_Load() {
         //
