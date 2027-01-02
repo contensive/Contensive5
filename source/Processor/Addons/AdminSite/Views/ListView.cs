@@ -702,6 +702,34 @@ namespace Contensive.Processor.Addons.AdminSite {
                 throw;
             }
         }
+        //
+        //========================================================================================
+        /// <summary>
+        /// the sql form of a where-pair value, converted to the type of the field it is compared to
+        /// </summary>
+        /// <param name="fieldTypeId"></param>
+        /// <param name="value"></param>
+        /// <returns></returns>
+        public static string getWherePairSqlValue(CPContentBaseClass.FieldTypeIdEnum fieldTypeId, string value) {
+            switch (fieldTypeId) {
+                case CPContentBaseClass.FieldTypeIdEnum.Integer:
+                case CPContentBaseClass.FieldTypeIdEnum.AutoIdIncrement:
+                case CPContentBaseClass.FieldTypeIdEnum.MemberSelect:
+                case CPContentBaseClass.FieldTypeIdEnum.Lookup: {
+                        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int id)) { return "0"; }
+                        return id.ToString(CultureInfo.InvariantCulture);
+                    }
+                case CPContentBaseClass.FieldTypeIdEnum.Currency:
+                case CPContentBaseClass.FieldTypeIdEnum.Float: {
+                        if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)) { return "0"; }
+                        if (double.IsNaN(number) || double.IsInfinity(number)) { return "0"; }
+                        return number.ToString("R", CultureInfo.InvariantCulture);
+                    }
+                default: {
+                        return DbController.encodeSQLText(value);
+                    }
+            }
+        }
         //   
         //========================================================================================
         //
@@ -903,11 +931,8 @@ namespace Contensive.Processor.Addons.AdminSite {
                             var field = adminData.adminContent.fields[kvp.Key.ToLower()];
                             //
                             // found it, add it in the sql
-                            string sqlValue = adminData.wherePair[field.nameLc];
-                            if ((field.fieldTypeId != CPContentBaseClass.FieldTypeIdEnum.Currency) && (field.fieldTypeId != CPContentClass.FieldTypeIdEnum.Float) && (field.fieldTypeId != CPContentClass.FieldTypeIdEnum.Integer) && (field.fieldTypeId != CPContentClass.FieldTypeIdEnum.Lookup)) {
-                                sqlValue = DbController.encodeSQLText(sqlValue);
-                            }
-                            sqlWhere.Append("and(" + adminData.adminContent.tableName + "." + field.nameLc + "=" + sqlValue + ")");
+                            string sqlValue = getWherePairSqlValue(field.fieldTypeId, adminData.wherePair[field.nameLc]);
+                            sqlWhere.Append($"and({adminData.adminContent.tableName}.{field.nameLc}={sqlValue})");
                             break;
                         }
 
